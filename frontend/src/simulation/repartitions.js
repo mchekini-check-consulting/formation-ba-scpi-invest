@@ -12,18 +12,22 @@ const GRIS = '#b4b9c6';
 
 const arrondir = (n) => Math.round(n * 100) / 100;
 
-// Règle 11 : part d'un pays (ou secteur) = somme sur les lignes de (montant × part dans la
-// SCPI) ÷ montant des lignes prises en compte. Règle 12 : une SCPI sans répartition est
-// exclue du calcul et signalée (sansRepartition : noms). Règle 10 : de la plus forte à la
-// plus faible, au-delà de 8 les plus petites réunies dans « Autres ».
-// lignes : [{ scpi, montant }] (lignes « ok ») ; cle : 'pays' ou 'secteurs'
-export function repartition(lignes, cle) {
+// Pays : comme la fiche US-02 (carte), code ISO pour la carte et couleur selon la part ;
+// secteurs : couleurs du camembert de la fiche, avec un point dans la légende
+function habilleur(cle) {
+  if (cle === 'pays') {
+    return (p) => ({
+      ...p,
+      iso: p.nom === AUTRES ? null : pays(p.nom).iso,
+      couleur: couleurPays(p.part),
+    });
+  }
+  return (p, i) => ({ ...p, couleur: p.nom === AUTRES ? GRIS : COULEURS[i], point: true });
+}
+
+// Somme, par pays (ou secteur), de montant × part dans la SCPI
+function sommesParNom(avec, cle) {
   const nom = cle === 'pays' ? (libelle) => pays(libelle).nom : (libelle) => libelle;
-  const avec = lignes.filter((l) => l.scpi[cle]?.length > 0 && l.montant > 0);
-  const sansRepartition = [
-    ...new Set(lignes.filter((l) => !(l.scpi[cle]?.length > 0)).map((l) => l.scpi.nom)),
-  ];
-  const total = avec.reduce((s, l) => s + l.montant, 0);
   const sommes = new Map();
   for (const { scpi, montant } of avec) {
     for (const { libelle, part } of scpi[cle]) {
@@ -31,7 +35,21 @@ export function repartition(lignes, cle) {
       sommes.set(n, (sommes.get(n) ?? 0) + (montant * part) / 100);
     }
   }
-  const triees = [...sommes]
+  return sommes;
+}
+
+// Règle 11 : part d'un pays (ou secteur) = somme sur les lignes de (montant × part dans la
+// SCPI) ÷ montant des lignes prises en compte. Règle 12 : une SCPI sans répartition est
+// exclue du calcul et signalée (sansRepartition : noms). Règle 10 : de la plus forte à la
+// plus faible, au-delà de 8 les plus petites réunies dans « Autres ».
+// lignes : [{ scpi, montant }] (lignes « ok ») ; cle : 'pays' ou 'secteurs'
+export function repartition(lignes, cle) {
+  const avec = lignes.filter((l) => l.scpi[cle]?.length > 0 && l.montant > 0);
+  const sansRepartition = [
+    ...new Set(lignes.filter((l) => !(l.scpi[cle]?.length > 0)).map((l) => l.scpi.nom)),
+  ];
+  const total = avec.reduce((s, l) => s + l.montant, 0);
+  const triees = [...sommesParNom(avec, cle)]
     .map(([n, somme]) => ({ nom: n, part: total > 0 ? (somme / total) * 100 : 0 }))
     .sort((a, b) => b.part - a.part || a.nom.localeCompare(b.nom, 'fr'));
   // « Autres » du référentiel : toujours réuni avec les plus petites parts, en dernier
@@ -39,21 +57,12 @@ export function repartition(lignes, cle) {
   const nommees = triees.filter((p) => p.nom !== AUTRES);
   const gardees = nommees.slice(0, PARTS_MAX);
   const reste = [...nommees.slice(PARTS_MAX), ...autresReferentiel];
-  // Pays : comme la fiche US-02 (carte), code ISO pour la carte et couleur selon la part ;
-  // secteurs : couleurs du camembert de la fiche, avec un point dans la légende
-  const habiller =
-    cle === 'pays'
-      ? (p) => ({
-          ...p,
-          iso: p.nom === AUTRES ? null : pays(p.nom).iso,
-          couleur: couleurPays(p.part),
-        })
-      : (p, i) => ({ ...p, couleur: p.nom === AUTRES ? GRIS : COULEURS[i], point: true });
   const parts = gardees.map((p) => ({ ...p, part: arrondir(p.part) }));
   if (reste.length > 0) {
     parts.push({ nom: AUTRES, part: arrondir(reste.reduce((s, p) => s + p.part, 0)) });
   }
-  return { parts: parts.map(habiller), sansRepartition };
+  const habiller = habilleur(cle);
+  return { parts: parts.map((p, i) => habiller(p, i)), sansRepartition };
 }
 
 // Revenus annuels par SCPI (barres) : brut, et après fiscalité avec le taux d'impôt de

@@ -550,6 +550,42 @@ function ResultatVide() {
   );
 }
 
+// Encadré de la colonne de droite : la SCPI simulée, ou le détail par SCPI (total par an
+// seulement avec une seule période)
+function encadreDesScpi(lignes, periodes, total, net) {
+  if (lignes.length === 0) return null;
+  if (lignes.length === 1) return <VotreScpi ligne={lignes[0]} />;
+  const totalParAn =
+    periodes.length <= 1 ? { brut: total.annuel, net: net ? net.annuel : null } : null;
+  return <DetailParScpi lignes={lignes} total={totalParAn} />;
+}
+
+// Revenus de la colonne de gauche : tableau simple (1 période), cartes (2 à 4 périodes)
+// ou tableau en fourchettes (plus de 4)
+function blocRevenus({ total, net, duree, periodes, foyer, cartes, tableau }) {
+  if (cartes) return <CartesPeriodes periodes={periodes} foyer={foyer} />;
+  if (!tableau) return <TableauRevenus brut={total} net={net} duree={duree} />;
+  return (
+    <TableauRevenus
+      selonPeriode
+      duree={duree}
+      brut={{
+        annuel: fourchette(periodes, 'brut'),
+        mensuel: fourchette(periodes, 'mensuel'),
+        cumul: total.cumul,
+      }}
+      net={
+        net && {
+          annuel: fourchette(periodes, 'net'),
+          mensuel: fourchette(periodes, 'netMensuel'),
+          cumul: net.cumul,
+          impot: fourchette(periodes, 'impot'),
+        }
+      }
+    />
+  );
+}
+
 // total : calculerSimulation ; net : apresFiscalite (null tant que l'impôt n'est pas connu) ;
 // periodes : periodes() ; lignes : lignes prises en compte (nom, scpi, type, démembrement,
 // durée, parts, délai, revenu annuel, taux d'impôt)
@@ -571,13 +607,7 @@ export default function Resultat({
 
   // Colonne de droite (maquettes 2 et 2 bis) : encadré SCPI, puis la carte « Détail de
   // l'impôt sur N ans »
-  let encadreScpi = null;
-  if (lignes.length === 1) encadreScpi = <VotreScpi ligne={lignes[0]} />;
-  if (lignes.length > 1) {
-    const totalParAn =
-      periodes.length <= 1 ? { brut: total.annuel, net: net ? net.annuel : null } : null;
-    encadreScpi = <DetailParScpi lignes={lignes} total={totalParAn} />;
-  }
+  const encadreScpi = encadreDesScpi(lignes, periodes, total, net);
   const carteImpot = detailCumul && <DetailParts detail={detailCumul} duree={duree} />;
   const droite = (encadreScpi || carteImpot) && (
     <>
@@ -586,29 +616,7 @@ export default function Resultat({
     </>
   );
 
-  let revenus = <TableauRevenus brut={total} net={net} duree={duree} />;
-  if (cartes) revenus = <CartesPeriodes periodes={periodes} foyer={foyer} />;
-  if (tableau) {
-    revenus = (
-      <TableauRevenus
-        selonPeriode
-        duree={duree}
-        brut={{
-          annuel: fourchette(periodes, 'brut'),
-          mensuel: fourchette(periodes, 'mensuel'),
-          cumul: total.cumul,
-        }}
-        net={
-          net && {
-            annuel: fourchette(periodes, 'net'),
-            mensuel: fourchette(periodes, 'netMensuel'),
-            cumul: net.cumul,
-            impot: fourchette(periodes, 'impot'),
-          }
-        }
-      />
-    );
-  }
+  const revenus = blocRevenus({ total, net, duree, periodes, foyer, cartes, tableau });
 
   return (
     <section className="simulation__resultat" aria-labelledby="simulation-resultat">
