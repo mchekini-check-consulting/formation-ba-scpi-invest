@@ -146,30 +146,50 @@ function scpiRetenue(scpi, f) {
 const enJouissance = (d, aujourdHui) =>
   d.statut === 'investissement_actif' && d.jouissanceLe !== null && d.jouissanceLe <= aujourdHui;
 
-function dossierRetenu(d, f, aujourdHui) {
-  const actif = d.statut === 'investissement_actif';
-  if (f.encours && !actif) return false;
-  if (f.statuts.length > 0 && !f.statuts.includes(d.statut)) return false;
-  if (f.types.length > 0 && !f.types.includes(d.type)) return false;
-  if (f.modes.length > 0 && !f.modes.includes(d.mode)) return false;
+// Valeur retenue par un filtre à cases : aucune case cochée, ou la valeur est cochée
+const parmi = (choisies, valeur) => choisies.length === 0 || choisies.includes(valeur);
+
+function periodeRetenue(d, f) {
   const jour = jourParis(d.demandeLe);
-  if (f.du && jour < f.du) return false;
-  if (f.au && jour > f.au) return false;
-  if (f.jouissance === 'en_jouissance' && !enJouissance(d, aujourdHui)) return false;
+  return (!f.du || jour >= f.du) && (!f.au || jour <= f.au);
+}
+
+function jouissanceRetenue(d, f, aujourdHui) {
+  if (f.jouissance === 'en_jouissance') return enJouissance(d, aujourdHui);
   // Pas encore en jouissance : demande en cours ou investissement dont la jouissance est à venir
-  if (f.jouissance === 'pas_encore' && (d.statut === 'refusee' || enJouissance(d, aujourdHui)))
-    return false;
-  if (
-    f.tranches.length > 0 &&
-    !TRANCHES.some((t) => f.tranches.includes(t.id) && d.montant >= t.min && d.montant < t.max)
-  )
-    return false;
-  if (f.montant.min !== null && d.montant < f.montant.min) return false;
-  if (f.montant.max !== null && d.montant > f.montant.max) return false;
-  const revenu = d.revenuMensuel ?? 0;
-  if (f.revenus === 'avec' && revenu <= 0) return false;
-  if (f.revenus === 'sans' && revenu > 0) return false;
+  if (f.jouissance === 'pas_encore') return d.statut !== 'refusee' && !enJouissance(d, aujourdHui);
   return true;
+}
+
+function montantRetenu(d, f) {
+  const dansTranche =
+    f.tranches.length === 0 ||
+    TRANCHES.some((t) => f.tranches.includes(t.id) && d.montant >= t.min && d.montant < t.max);
+  const { min, max } = f.montant;
+  return dansTranche && (min === null || d.montant >= min) && (max === null || d.montant <= max);
+}
+
+function revenusRetenus(d, f) {
+  const revenu = d.revenuMensuel ?? 0;
+  if (f.revenus === 'avec') return revenu > 0;
+  if (f.revenus === 'sans') return revenu <= 0;
+  return true;
+}
+
+// Le dossier passe-t-il tous les filtres (ET entre les filtres) ?
+const REGLES_DOSSIER = [
+  (d, f) => !f.encours || d.statut === 'investissement_actif',
+  (d, f) => parmi(f.statuts, d.statut),
+  (d, f) => parmi(f.types, d.type),
+  (d, f) => parmi(f.modes, d.mode),
+  periodeRetenue,
+  jouissanceRetenue,
+  montantRetenu,
+  revenusRetenus,
+];
+
+function dossierRetenu(d, f, aujourdHui) {
+  return REGLES_DOSSIER.every((regle) => regle(d, f, aujourdHui));
 }
 
 const arrondi = (valeur) => Math.round(valeur * 100) / 100;
