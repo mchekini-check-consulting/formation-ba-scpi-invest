@@ -11,6 +11,7 @@ import type { KafkaConfig } from './config.js';
 
 // Message reçu de la bibliothèque (champs utiles)
 type MessageKafka = {
+  topic?: string;
   partition: number;
   offset: bigint;
   key?: string | null;
@@ -38,6 +39,9 @@ function lecteurPlatformatic(config: KafkaConfig): Lecteur {
     clientId: 'societe-gestion',
     groupId: config.groupe,
     bootstrapBrokers: config.brokers,
+    // Topic pas encore créé (US-15 : aucun virement encore émis par la banque) : Kafka le
+    // crée, au lieu d'une erreur « Unknown topic » (consigne des devops, comme backend/)
+    autocreateTopics: true,
     deserializers: { key: stringDeserializer, value: stringDeserializer },
     // Lecteur arrêté sans prévenir (redémarrage brutal) : Kafka le déclare absent au bout
     // de 10 s au lieu d'une minute, et le nouveau lecteur du groupe démarre plus vite
@@ -53,7 +57,12 @@ export function ecouterKafka(
   log: Logger = logger,
   creerLecteur: (config: KafkaConfig) => Lecteur = lecteurPlatformatic,
   delaiReprise = DELAI_REPRISE_MS,
+  // US-15 : virements reçus sur le compte de la SCPI (topic config.topicVirement), traités
+  // un par un dans l'ordre ; une erreur (Kafka indisponible pour le paiement...) relance la
+  // lecture depuis le début, les virements déjà traités sont ignorés
+  recevoirVirement?: (valeur: string | null, position: string) => Promise<unknown>,
 ) {
+  let fileVirements: Promise<unknown> = Promise.resolve();
   const etat: EtatLecture = {
     active: config !== null,
     connecte: false,
@@ -82,7 +91,7 @@ export function ecouterKafka(
     lecteur = creerLecteur(config);
     try {
       const flux = await lecteur.consume({
-        topics: [config.topic],
+        topics: recevoirVirement ? [config.topic, config.topicVirement] : [config.topic],
         mode: MessagesStreamModes.EARLIEST,
         autocommit: false,
       });
@@ -93,6 +102,13 @@ export function ecouterKafka(
         'lecture Kafka démarrée depuis le début',
       );
       flux.on('data', (m: MessageKafka) => {
+        if (recevoirVirement && m.topic === config.topicVirement) {
+          const position = `${m.partition}-${m.offset}`;
+          fileVirements = fileVirements
+            .then(() => recevoirVirement(m.value ?? null, position))
+            .catch((err: unknown) => reprendre(err));
+          return;
+        }
         boite.ajouter({
           partition: m.partition,
           offset: m.offset,

@@ -7,6 +7,7 @@ import { creerBoite } from './boite.js';
 import { depotDecisionsMemoire } from '../db/depot-memoire.js';
 import { creerEnvoiDecisions } from './decisions.js';
 import { routesBoite } from './routes.js';
+import type { VirementRecu } from './virements.js';
 
 const DEV = 'gateway.formation-ba-scpi-invest.dev.check-consulting.net';
 const QUALIF = 'gateway.formation-ba-scpi-invest.qualif.check-consulting.net';
@@ -27,9 +28,26 @@ function application() {
     valeur: '{"idMessage":"a","idDossier":"BS-2026-000001"}',
   });
   return createApp(vi.fn(), captureLogs().log, [
-    routesBoite(boite, { etat: () => ETAT }, envoi, decisions),
+    routesBoite(boite, { etat: () => ETAT }, envoi, decisions, {
+      liste: async () => [VIREMENT],
+    }),
   ]);
 }
+
+const VIREMENT: VirementRecu = {
+  idMessage: 'v-1',
+  iban: 'FR7630006000011234567890189',
+  bic: 'AGRIFRPPXXX',
+  montant: 3000,
+  libelle: 'SIP-COME-20261113-4HX8QA',
+  dateVirement: '2026-11-24',
+  statut: 'rapproche',
+  motifAnomalie: null,
+  idDossier: 'BS-2026-000001',
+  referenceVirement: 'SIP-COME-20261113-4HX8QA',
+  dateJouissance: '2027-05-01',
+  recuLe: '2026-11-24T10:00:00.000Z',
+};
 
 const publier = vi.fn().mockResolvedValue(undefined);
 const envoi = creerEnvoiAccuses(publier, 'scpi.souscription.accuse-reception.v1');
@@ -37,6 +55,7 @@ const decisions = creerEnvoiDecisions(
   publier,
   'scpi.souscription.decision.v1',
   depotDecisionsMemoire(),
+  () => null,
 );
 
 describe('POST /decisions (US-14, dev)', () => {
@@ -62,8 +81,18 @@ describe('POST /decisions (US-14, dev)', () => {
       idMessage: res.body.message.idMessage,
       decision: 'REFUSEE',
       libelleMotif: 'KYC incomplet',
+      referenceVirement: null,
       envoyeeLe: expect.any(String),
     });
+  });
+
+  it('acceptation d’un dossier absent de la boîte : 409 avec le message', async () => {
+    const res = await request(application())
+      .post('/decisions')
+      .set('Host', DEV)
+      .send({ idDossier: 'BS-2026-000003', variante: 'acceptee' })
+      .expect(409);
+    expect(res.body.message).toContain('référence de virement');
   });
 
   it('doublon sans décision envoyée : 409 avec le message', async () => {
@@ -131,13 +160,14 @@ describe('POST /accuses (US-13, dev)', () => {
 
 describe('GET /messages (boîte de réception, dev)', () => {
   it.each([[DEV], ['localhost:8081'], ['127.0.0.1']])(
-    'ouvert (%s) : état, compteurs et messages',
+    'ouvert (%s) : état, compteurs, messages et virements reçus',
     async (host) => {
       const res = await request(application()).get('/messages').set('Host', host).expect(200);
       expect(res.body).toMatchObject({
         kafka: ETAT,
         compteurs: { lus: 1, doublons: 0, invalides: 0 },
         messages: [{ cle: 'BS-2026-000001', message: { idDossier: 'BS-2026-000001' } }],
+        virements: [VIREMENT],
       });
     },
   );

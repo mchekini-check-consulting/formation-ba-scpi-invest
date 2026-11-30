@@ -33,6 +33,7 @@ import type { DepotPortefeuille, LigneInvestissement } from '../portefeuille/ser
 import type { DossierATransmettre } from '../transmission/message.js';
 import type { DepotAccuseReception } from '../reception/accuse-service.js';
 import type { Decision, DepotDecision } from '../reception/decision-service.js';
+import type { DepotPaiement } from '../reception/paiement-service.js';
 import type { DepotTransmission } from '../transmission/service.js';
 import {
   acceptationCgu,
@@ -987,6 +988,7 @@ export function depotTransmission(db: Db): DepotTransmission {
           select d.id::float8 as id,
                  d.id_message as "idMessage",
                  c.code as "codeScpi",
+                 c.delai_jouissance as "delaiJouissance",
                  d.nombre_parts as "nombreParts",
                  d.prix_part::float8 as "prixPart",
                  d.montant::float8 as montant,
@@ -1097,62 +1099,40 @@ export function depotAccuseReception(db: Db): DepotAccuseReception {
 // transaction ; idMessage retenu seulement si la décision est appliquée (un message rejeté
 // ne modifie rien, règle C3).
 const STATUTS_EN_ATTENTE_DE_DECISION = new Set(['demande_envoyee', 'demande_recue']);
-// Tirages d'une référence de virement déjà prise (32^6 possibilités par SCPI et par jour :
-// une seconde tentative est déjà exceptionnelle)
-const TENTATIVES_REFERENCE = 5;
 
 // Transaction en cours (même requêtes que db)
 type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0];
 type ChangementsDossier = Partial<typeof dossierInvestissement.$inferInsert>;
 
-// Référence de virement pas encore utilisée par un autre dossier : jusqu'à 5 tirages
-async function referenceLibre(
-  tx: Transaction,
-  codeScpi: string,
-  reference: (codeScpi: string) => string,
-): Promise<string> {
-  for (let i = 0; i < TENTATIVES_REFERENCE; i++) {
-    const tirage = reference(codeScpi);
-    const prise = await tx
-      .select({ id: dossierInvestissement.id })
-      .from(dossierInvestissement)
-      .where(eq(dossierInvestissement.referenceVirement, tirage))
-      .limit(1);
-    if (prise.length === 0) return tirage;
-  }
-  throw new Error('Référence de virement : aucune référence libre après 5 tirages');
-}
-
-// Changements du dossier selon la décision, ou null si la SCPI n'a pas de code (référence
-// de virement impossible)
+// Changements du dossier selon la décision, ou null si la référence de virement fixée par
+// la SCPI est déjà attribuée à un autre dossier (le paiement ne pourrait pas être rapproché)
 async function changementsDecision(
   tx: Transaction,
   decision: Decision,
-  scpiId: number,
-  reference: (codeScpi: string) => string,
 ): Promise<ChangementsDossier | null> {
   if (decision.decision === 'REFUSEE') {
     return { statut: 'refusee', motifRefus: decision.motif };
   }
-  const [scpi] = await tx
-    .select({ code: TABLE_SCPI_CATALOG.code })
-    .from(TABLE_SCPI_CATALOG)
-    .where(eq(TABLE_SCPI_CATALOG.id, scpiId));
-  if (!scpi?.code) return null;
+  const prise = await tx
+    .select({ id: dossierInvestissement.id })
+    .from(dossierInvestissement)
+    .where(eq(dossierInvestissement.referenceVirement, decision.reference))
+    .limit(1);
+  if (prise.length > 0) return null;
   return {
     statut: 'acceptee_attente_paiement',
     ibanPaiement: decision.iban,
     bicPaiement: decision.bic,
-    referenceVirement: await referenceLibre(tx, scpi.code, reference),
+    referenceVirement: decision.reference,
   };
 }
 
 export function depotDecision(db: Db): DepotDecision {
   return {
-    async enregistrer(decision, topic, reference) {
+    async enregistrer(decision, topic) {
       return db.transaction(async (tx) => {
         const [dossier] = await tx
-          .select({ statut: dossierInvestissement.statut, scpiId: dossierInvestissement.scpiId })
+          .select({ statut: dossierInvestissement.statut })
           .from(dossierInvestissement)
           .where(eq(dossierInvestissement.id, decision.idDossier))
           .for('update');
@@ -1167,8 +1147,8 @@ export function depotDecision(db: Db): DepotDecision {
         if (dejaTraite) return 'doublon';
         if (!STATUTS_EN_ATTENTE_DE_DECISION.has(dossier.statut)) return 'deja_decide';
 
-        const changements = await changementsDecision(tx, decision, dossier.scpiId, reference);
-        if (!changements) return 'code_scpi_inconnu';
+        const changements = await changementsDecision(tx, decision);
+        if (!changements) return 'reference_prise';
 
         const nouveau = await tx
           .insert(messageRecu)
@@ -1182,6 +1162,52 @@ export function depotDecision(db: Db): DepotDecision {
           .set({ ...changements, modifieLe: sql`now()` })
           .where(eq(dossierInvestissement.id, decision.idDossier));
         return decision.decision === 'ACCEPTEE' ? 'acceptee' : 'refusee';
+      });
+    },
+  };
+}
+
+// US-15 (SCPI-263) : paiement reçu par la SCPI partenaire. Dossier retrouvé par sa référence
+// de virement et verrouillé pendant la transaction ; idMessage retenu seulement si le
+// paiement est appliqué (un message rejeté ne modifie rien, règle C3). Date de paiement
+// enregistrée à minuit, heure de Paris.
+export function depotPaiement(db: Db): DepotPaiement {
+  return {
+    async enregistrer(paiement, topic) {
+      return db.transaction(async (tx) => {
+        const [dossier] = await tx
+          .select({ id: dossierInvestissement.id, statut: dossierInvestissement.statut })
+          .from(dossierInvestissement)
+          .where(eq(dossierInvestissement.referenceVirement, paiement.reference))
+          .for('update');
+        if (!dossier) return 'reference_inconnue';
+
+        // Règle C3 : un idMessage déjà traité n'a aucun effet (avant le contrôle du statut :
+        // le doublon d'un paiement appliqué trouve le dossier déjà actif)
+        const [dejaTraite] = await tx
+          .select({ idMessage: messageRecu.idMessage })
+          .from(messageRecu)
+          .where(eq(messageRecu.idMessage, paiement.idMessage));
+        if (dejaTraite) return 'doublon';
+        if (dossier.statut !== 'acceptee_attente_paiement') return 'statut_incompatible';
+
+        const nouveau = await tx
+          .insert(messageRecu)
+          .values({ idMessage: paiement.idMessage, topic })
+          .onConflictDoNothing()
+          .returning({ idMessage: messageRecu.idMessage });
+        if (nouveau.length === 0) return 'doublon';
+
+        await tx
+          .update(dossierInvestissement)
+          .set({
+            statut: 'investissement_actif',
+            paiementLe: sql`(${paiement.datePaiement}::date)::timestamp at time zone 'Europe/Paris'`,
+            jouissanceLe: paiement.dateJouissance,
+            modifieLe: sql`now()`,
+          })
+          .where(eq(dossierInvestissement.id, dossier.id));
+        return 'paye';
       });
     },
   };

@@ -21,11 +21,17 @@ gatewayConfig: |
         rule: "PathPrefix(`/societe-gestion`)"
         service: societe-gestion
         middlewares: [societe-gestion-strip, cors]
+      banque-investisseur:
+        rule: "PathPrefix(`/banque-investisseur`)"
+        service: banque-investisseur
+        middlewares: [banque-investisseur-strip, cors]
     middlewares:
       backend-strip:
         stripPrefix: {prefixes: ["/backend"]}
       societe-gestion-strip:
         stripPrefix: {prefixes: ["/societe-gestion"]}
+      banque-investisseur-strip:
+        stripPrefix: {prefixes: ["/banque-investisseur"]}
       cors:
         headers:
           accessControlAllowOriginList:
@@ -39,3 +45,5 @@ gatewayConfig: |
         loadBalancer: {servers: [{url: "http://backend:80"}]}
       societe-gestion:
         loadBalancer: {servers: [{url: "http://societe-gestion:80"}]}
+      banque-investisseur:
+        loadBalancer: {servers: [{url: "http://banque-investisseur:80"}]}

@@ -93,6 +93,7 @@ const AVEC_DECISIONS = {
         idMessage: 'd-1',
         decision: 'ACCEPTEE',
         libelleMotif: null,
+        referenceVirement: 'SIP-COME-20261130-4HX8QA',
         envoyeeLe: '2026-11-30T13:00:00.000Z',
       },
     ],
@@ -169,7 +170,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
       `Refusée le ${date('2026-11-30T13:05:00.000Z')} — motif : aucun (non communiqué) idMessage d-2`,
     );
     expect(lignes[1].textContent).toBe(
-      `Acceptée le ${date('2026-11-30T13:00:00.000Z')} idMessage d-1`,
+      `Acceptée le ${date('2026-11-30T13:00:00.000Z')} — référence de virement SIP-COME-20261130-4HX8QA idMessage d-1`,
     );
   });
 
@@ -205,7 +206,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Accepter' }));
     expect(await screen.findByRole('status')).toHaveProperty(
       'textContent',
-      'Décision envoyée : acceptée (avec IBAN et BIC) — idMessage dec-1',
+      'Décision envoyée : acceptée (avec IBAN, BIC et référence de virement) — idMessage dec-1',
     );
     expect(decider).toHaveBeenCalledWith('BS-2026-001041', 'acceptee', undefined);
   });
@@ -371,6 +372,50 @@ describe('boîte de réception de la SCPI (dev)', () => {
   it('backend injoignable : message d’erreur', async () => {
     afficher(vi.fn().mockRejectedValue(new Error('La société de gestion ne répond pas (502).')));
     expect((await screen.findByRole('alert')).textContent).toContain('societe-gestion est lancé');
+  });
+
+  // US-15 : référence fixée à l'acceptation, virements reçus et leur rapprochement
+  it('acceptation : la référence de virement fixée par la SCPI est affichée', async () => {
+    afficher(vi.fn().mockResolvedValue(AVEC_DECISIONS));
+    expect(await screen.findByText('SIP-COME-20261130-4HX8QA')).toBeTruthy();
+  });
+
+  it('virements reçus : rapproché (dossier, jouissance) ou anomalie (motif)', async () => {
+    afficher(
+      vi.fn().mockResolvedValue({
+        ...DONNEES,
+        virements: [
+          {
+            idMessage: 'v-2',
+            montant: 10,
+            libelle: 'Souscription',
+            statut: 'anomalie',
+            motifAnomalie: 'Référence de virement absente du libellé',
+            recuLe: '2026-11-24T10:05:00.000Z',
+          },
+          {
+            idMessage: 'v-1',
+            montant: 3000,
+            libelle: 'SIP-COME-20261113-4HX8QA',
+            statut: 'rapproche',
+            idDossier: 'BS-2026-001041',
+            dateJouissance: '2027-05-01',
+            recuLe: '2026-11-24T10:00:00.000Z',
+          },
+        ],
+      }),
+    );
+    const tableau = await screen.findByRole('table');
+    const lignes = within(tableau).getAllByRole('row');
+    expect(lignes[1].textContent).toContain('anomalie Référence de virement absente du libellé');
+    expect(lignes[2].textContent).toContain(
+      'rapproché dossier BS-2026-001041 — paiement envoyé, jouissance au 01/05/2027',
+    );
+  });
+
+  it('aucun virement reçu : message', async () => {
+    afficher();
+    expect(await screen.findByText('Aucun virement reçu pour l’instant.')).toBeTruthy();
   });
 });
 

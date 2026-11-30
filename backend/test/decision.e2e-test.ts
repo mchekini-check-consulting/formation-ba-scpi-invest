@@ -13,9 +13,11 @@ import {
 
 // US-14 (SCPI-262) sur un PostgreSQL 16 jetable, Kafka remplacé par un faux canal : les
 // scénarios du ticket, plus le doublon et la référence déjà prise. Docker requis.
+// US-15 : la référence de virement est fixée par la SCPI, reçue dans le message.
 const TOPIC = 'scpi.souscription.decision.v1';
 const IBAN = 'FR7630006000011234567890189';
 const BIC = 'AGRIFRPPXXX';
+const REFERENCE = 'SIP-COME-20261113-4HX8QA';
 
 describe('décision de la SCPI (e2e)', () => {
   let postgres: StartedPostgreSqlContainer;
@@ -54,20 +56,14 @@ describe('décision de la SCPI (e2e)', () => {
       cle: numero(id),
       valeur: JSON.stringify({ idMessage, idDossier: numero(id), ...champs }),
     });
-  const accepter = (idMessage: string, id: number) =>
-    decision(idMessage, id, { decision: 'ACCEPTEE', iban: IBAN, bic: BIC });
+  const accepter = (idMessage: string, id: number, referenceVirement = REFERENCE) =>
+    decision(idMessage, id, { decision: 'ACCEPTEE', iban: IBAN, bic: BIC, referenceVirement });
 
   beforeAll(async () => {
     postgres = await new PostgreSqlContainer('postgres:16').start();
     pool = createPool(postgres.getConnectionUri());
     await migrate(pool);
-    // Le 13/11/2026 à midi (Paris)
-    service = creerDecisionService(
-      depotDecision(createDb(pool)),
-      { publier },
-      captureLogs().log,
-      () => new Date('2026-11-13T11:00:00Z'),
-    );
+    service = creerDecisionService(depotDecision(createDb(pool)), { publier }, captureLogs().log);
   }, 120_000);
 
   afterAll(async () => {
@@ -93,9 +89,9 @@ describe('décision de la SCPI (e2e)', () => {
       statut: 'acceptee_attente_paiement',
       iban_paiement: IBAN,
       bic_paiement: BIC,
+      reference_virement: REFERENCE,
       motif_refus: null,
     });
-    expect(lu.reference_virement).toMatch(/^SIP-COME-20261113-[2-9A-HJ-NP-Z]{6}$/);
   });
 
   it('acceptation d’un dossier « Demande envoyée » (accusé pas encore arrivé)', async () => {
@@ -155,49 +151,16 @@ describe('décision de la SCPI (e2e)', () => {
     );
   });
 
-  it('SCPI sans code : acceptation rejetée, dossier inchangé', async () => {
-    const id = await dossier('demande_recue', 424242);
-    expect(await accepter('m-8', id)).toBe('rejete');
-    expect((await lire(id)).statut).toBe('demande_recue');
+  it('référence déjà attribuée à un autre dossier : rejetée, dossier inchangé', async () => {
+    const pris = await dossier('demande_recue');
+    await accepter('m-8', pris);
+    const id = await dossier('demande_recue');
+    expect(await accepter('m-9', id)).toBe('rejete');
+    expect(await lire(id)).toMatchObject({ statut: 'demande_recue', reference_virement: null });
     expect(publier).toHaveBeenCalledWith(
       `${TOPIC}.dlq`,
       numero(id),
-      expect.objectContaining({ motif: MOTIFS.codeScpi }),
+      expect.objectContaining({ motif: MOTIFS.referencePrise }),
     );
-  });
-
-  it('référence déjà prise : une autre est tirée', async () => {
-    const pris = await dossier('acceptee_attente_paiement');
-    await pool.query(`update dossier_investissement set reference_virement = $1 where id = $2`, [
-      'SIP-COME-20261113-AAAAAA',
-      pris,
-    ]);
-    const id = await dossier('demande_recue');
-    const tirages = ['SIP-COME-20261113-AAAAAA', 'SIP-COME-20261113-BBBBBB'];
-    const enregistrer = depotDecision(createDb(pool)).enregistrer;
-    expect(
-      await enregistrer(
-        { idMessage: 'm-9', idDossier: id, decision: 'ACCEPTEE', iban: IBAN, bic: BIC },
-        TOPIC,
-        () => tirages.shift() ?? 'fin',
-      ),
-    ).toBe('acceptee');
-    expect((await lire(id)).reference_virement).toBe('SIP-COME-20261113-BBBBBB');
-  });
-
-  it('aucune référence libre après 5 tirages : erreur, rien enregistré', async () => {
-    const pris = await dossier('acceptee_attente_paiement');
-    await pool.query(`update dossier_investissement set reference_virement = 'X' where id = $1`, [
-      pris,
-    ]);
-    const id = await dossier('demande_recue');
-    await expect(
-      depotDecision(createDb(pool)).enregistrer(
-        { idMessage: 'm-10', idDossier: id, decision: 'ACCEPTEE', iban: IBAN, bic: BIC },
-        TOPIC,
-        () => 'X',
-      ),
-    ).rejects.toThrow('aucune référence libre');
-    expect((await lire(id)).statut).toBe('demande_recue');
   });
 });

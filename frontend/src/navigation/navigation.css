@@ -19,14 +19,13 @@
 }
 
 @media (min-width: 961px) {
-  /* Pas de marge autour de la page : c'est la zone de contenu qui la porte */
+  /* Pas de marge autour de la page */
   body:has(.application) {
     padding: 0;
   }
 
   .application__zone {
     min-height: 100vh;
-    padding: var(--marge-page) var(--marge-page) var(--marge-page) 0;
   }
 }
 

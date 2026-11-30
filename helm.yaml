@@ -124,3 +124,35 @@ applications:
           prod: ""
       - key: KAFKA_TOPIC_DOSSIER
         value: scpi.souscription.dossier.v1
+  - name: banque-investisseur
+    type: backend
+    image: 205493924920.dkr.ecr.eu-west-3.amazonaws.com/formation-ba-scpi-invest/banque-investisseur
+    # Banque simulée de l'investisseur (outil de test, US-15) : publie les virements
+    # saisis dans l'écran « Ma banque » sur Kafka, lus par societe-gestion. Exposé par
+    # le gateway :
+    #   https://gateway.formation-ba-scpi-invest.<env>.check-consulting.net/banque-investisseur/...
+    # Écrit par Kargo (dev automatique ; qualif/preprod/prod : promotion par clic).
+    # Garder une valeur par ligne, sans commentaire en fin de ligne : Kargo
+    # remplace tout jusqu'à la fin de la ligne.
+    tag:
+      dev: ""
+      qualif: ""
+      preprod: ""
+      prod: ""
+    containerPort: 8080
+    replicas: {dev: 1, qualif: 1, preprod: 2, prod: 2}
+    service:
+      port: 80
+    # Base PostgreSQL banque_investisseur : créée et sauvegardée automatiquement
+    database:
+      name: banque_investisseur
+    envList:
+      - key: LOG_LEVEL
+        value: {dev: debug, qualif: info, preprod: info, prod: warn}
+      # Kafka partagé de la plateforme : dev seulement (vide : envoi désactivé)
+      - key: KAFKA_BOOTSTRAP_SERVERS
+        value:
+          dev: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+          qualif: ""
+          preprod: ""
+          prod: ""

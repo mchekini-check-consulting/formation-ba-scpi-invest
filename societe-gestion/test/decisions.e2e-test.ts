@@ -66,12 +66,44 @@ describe('décisions envoyées (e2e)', () => {
         idMessage: 'm-2',
         decision: 'REFUSEE',
         libelleMotif: 'Dossier KYC incomplet',
+        referenceVirement: null,
         envoyeeLe: expect.any(String),
       },
-      { idMessage: 'm-1', decision: 'ACCEPTEE', libelleMotif: null, envoyeeLe: expect.any(String) },
+      {
+        idMessage: 'm-1',
+        decision: 'ACCEPTEE',
+        libelleMotif: null,
+        referenceVirement: null,
+        envoyeeLe: expect.any(String),
+      },
     ]);
     expect(historique['BS-2026-001002']).toEqual([
-      { idMessage: 'm-3', decision: 'REFUSEE', libelleMotif: null, envoyeeLe: expect.any(String) },
+      {
+        idMessage: 'm-3',
+        decision: 'REFUSEE',
+        libelleMotif: null,
+        referenceVirement: null,
+        envoyeeLe: expect.any(String),
+      },
     ]);
+  });
+
+  // US-15 : ce que la SCPI attend d'un dossier accepté, retrouvé par la référence
+  it('acceptation : référence, code, montant et délai gardés, retrouvés par la référence', async () => {
+    const reference = 'SIP-COME-20261113-4HX8QA';
+    expect(await depot.referencePrise(reference)).toBe(false);
+    await depot.enregistrer(
+      { ...acceptee, referenceVirement: reference },
+      { codeScpi: 'COME', montant: 3000, delaiJouissance: 5 },
+    );
+    expect(await depot.referencePrise(reference)).toBe(true);
+    expect(await depot.attendu(reference)).toEqual({
+      idDossier: 'BS-2026-001015',
+      codeScpi: 'COME',
+      montant: 3000,
+      delaiJouissance: 5,
+    });
+    expect(await depot.attendu('SIP-COME-20261113-ZZZZZZ')).toBeNull();
+    expect((await depot.parDossier())['BS-2026-001015'][0].referenceVirement).toBe(reference);
   });
 });

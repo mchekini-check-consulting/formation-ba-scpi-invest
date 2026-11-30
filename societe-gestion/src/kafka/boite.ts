@@ -29,6 +29,11 @@ export type MessageRecu = {
 
 export type Compteurs = { lus: number; doublons: number; invalides: number };
 
+// US-15 : ce que la SCPI reprend d'un dossier reçu pour l'accepter (référence de virement,
+// montant attendu, date de jouissance au paiement). delaiJouissance : null si le message
+// ne le contient pas (dossier transmis avant US-15, ou SCPI sans délai au catalogue).
+export type DossierRecu = { codeScpi: string; montant: number; delaiJouissance: number | null };
+
 function lireJson(valeur: string | null | undefined): Record<string, unknown> | null {
   try {
     const json: unknown = JSON.parse(valeur ?? '');
@@ -77,6 +82,23 @@ export function creerBoite(max = MAX_MESSAGES) {
       if (messages.length > max) messages.pop();
     },
     liste: (): MessageRecu[] => [...messages],
+    // Dossier le plus récent reçu sous ce numéro (doublons et messages incomplets ignorés)
+    dossier(idDossier: string): DossierRecu | null {
+      for (const { message, doublon } of messages) {
+        if (doublon || message?.idDossier !== idDossier) continue;
+        const { codeSCPI, montant, delaiJouissance } = message;
+        if (typeof codeSCPI !== 'string' || typeof montant !== 'number') continue;
+        return {
+          codeScpi: codeSCPI,
+          montant,
+          delaiJouissance:
+            Number.isInteger(delaiJouissance) && (delaiJouissance as number) >= 0
+              ? (delaiJouissance as number)
+              : null,
+        };
+      }
+      return null;
+    },
     compteurs: (): Compteurs => ({ ...compteurs }),
   };
 }

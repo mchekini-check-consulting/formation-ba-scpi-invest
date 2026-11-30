@@ -7,8 +7,9 @@
 // doublon, message invalide.
 // Les messages contiennent le KYC : identité, coordonnées et email masqués par défaut.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { EnTete, LienInterne } from '../MiseEnPage.jsx';
+import { useOnglet } from './onglet.js';
 import {
   date,
   envoyerAccuse,
@@ -59,9 +60,7 @@ export default function BoiteScpi({
   decider = envoyerDecision,
   visible = outilsDeTestVisibles(),
 }) {
-  useEffect(() => {
-    document.title = 'SCPI Invest+ · Boîte de réception de la SCPI (dev)';
-  }, []);
+  useOnglet('SCPI+ · Boîte SCPI', '/favicon-scpi.svg');
 
   return (
     <div className="cadre outils boite-scpi">
@@ -171,9 +170,63 @@ function Boite({ lire, envoyer, decider }) {
           </section>
         </div>
       )}
+      {requete.data && <VirementsRecus virements={requete.data.virements ?? []} />}
     </section>
   );
 }
+
+// US-15 : virements reçus sur le compte de la SCPI (émis depuis « Ma banque ») et résultat
+// du rapprochement : rapproché (paiement envoyé à SCPI Invest) ou anomalie (motif)
+export function VirementsRecus({ virements }) {
+  return (
+    <section className="boite-scpi__virements" aria-label="Virements reçus">
+      <h2>Virements reçus sur le compte de la SCPI</h2>
+      <p className="boite-scpi__aide">
+        La SCPI rapproche chaque virement de ses dossiers acceptés : bon bénéficiaire, référence
+        dans le libellé, bon montant. Rapproché : le paiement est envoyé à SCPI Invest ; anomalie :
+        rien n’est envoyé.
+      </p>
+      {virements.length === 0 ? (
+        <p className="boite-scpi__info">Aucun virement reçu pour l’instant.</p>
+      ) : (
+        <table className="boite-scpi__table">
+          <thead>
+            <tr>
+              <th scope="col">Reçu le</th>
+              <th scope="col">Montant</th>
+              <th scope="col">Libellé</th>
+              <th scope="col">Résultat</th>
+            </tr>
+          </thead>
+          <tbody>
+            {virements.map((v) => (
+              <tr key={v.idMessage}>
+                <td>{date(v.recuLe)}</td>
+                <td>{euros(v.montant)}</td>
+                <td className="boite-scpi__mono">{v.libelle ?? '—'}</td>
+                <td>
+                  {v.statut === 'rapproche' ? (
+                    <>
+                      <span className="badge badge--acceptee">rapproché</span> dossier{' '}
+                      <b>{v.idDossier}</b> — paiement envoyé, jouissance au {jour(v.dateJouissance)}
+                    </>
+                  ) : (
+                    <>
+                      <span className="badge badge--refusee">anomalie</span> {v.motifAnomalie}
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+// Date AAAA-MM-JJ -> JJ/MM/AAAA
+const jour = (aaaammjj) => (aaaammjj ? aaaammjj.split('-').reverse().join('/') : '—');
 
 function Resume({ donnees }) {
   const { kafka, compteurs, messages } = donnees;
@@ -250,7 +303,7 @@ const RESULTATS = {
   'accuse:normal': 'Accusé de réception envoyé',
   'accuse:doublon': 'Doublon envoyé (même idMessage) : SCPI Invest doit l’ignorer',
   'accuse:invalide': 'Message invalide envoyé (sans dateReception) : SCPI Invest doit le rejeter',
-  'decision:acceptee': 'Décision envoyée : acceptée (avec IBAN et BIC)',
+  'decision:acceptee': 'Décision envoyée : acceptée (avec IBAN, BIC et référence de virement)',
   'decision:refusee': 'Décision envoyée : refusée',
   'decision:doublon': 'Doublon de la décision envoyé (même idMessage) : SCPI Invest doit l’ignorer',
   'decision:invalide': 'Décision invalide envoyée (sans decision) : SCPI Invest doit la rejeter',
@@ -276,6 +329,12 @@ function DecisionsEnvoyees({ decisions }) {
             le {date(d.envoyeeLe)}
             {d.decision === 'REFUSEE' && (
               <> — motif : {d.libelleMotif ? `« ${d.libelleMotif} »` : 'aucun (non communiqué)'}</>
+            )}
+            {d.referenceVirement && (
+              <>
+                {' '}
+                — référence de virement <b className="boite-scpi__mono">{d.referenceVirement}</b>
+              </>
             )}{' '}
             <span className="boite-scpi__mono">idMessage {d.idMessage}</span>
           </li>

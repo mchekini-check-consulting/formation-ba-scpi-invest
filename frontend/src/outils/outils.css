@@ -593,6 +593,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-left: auto;
 }
 
 .pied__dev {

@@ -20,6 +20,8 @@ describe('configuration Kafka de la société de gestion', () => {
       groupe: GROUPE,
       topicAccuse: TOPIC_ACCUSE_RECEPTION,
       topicDecision: 'scpi.souscription.decision.v1',
+      topicVirement: 'banque.virement.v1',
+      topicPaiement: 'scpi.souscription.paiement.v1',
     });
     expect(TOPIC_DECISION).toBe('scpi.souscription.decision.v1');
     expect(
@@ -28,7 +30,15 @@ describe('configuration Kafka de la société de gestion', () => {
         KAFKA_TOPIC_DOSSIER: 't',
         KAFKA_TOPIC_ACCUSE_RECEPTION: 'a',
         KAFKA_TOPIC_DECISION: 'd',
+        KAFKA_TOPIC_VIREMENT: 'v',
+        KAFKA_TOPIC_PAIEMENT: 'p',
       }),
-    ).toMatchObject({ topic: 't', topicAccuse: 'a', topicDecision: 'd' });
+    ).toMatchObject({
+      topic: 't',
+      topicAccuse: 'a',
+      topicDecision: 'd',
+      topicVirement: 'v',
+      topicPaiement: 'p',
+    });
   });
 });

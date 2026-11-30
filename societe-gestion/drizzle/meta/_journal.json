@@ -15,6 +15,13 @@
       "when": 1796046441364,
       "tag": "0001_decision_envoyee",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796055066495,
+      "tag": "0002_paiement_virement",
+      "breakpoints": true
     }
   ]
 }
