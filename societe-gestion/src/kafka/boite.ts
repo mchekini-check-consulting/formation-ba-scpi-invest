@@ -100,6 +100,15 @@ export function creerBoite(max = MAX_MESSAGES) {
       return null;
     },
     compteurs: (): Compteurs => ({ ...compteurs }),
+    // Remise à zéro des données de test : boîte vide, renvoie le nombre de messages retirés
+    vider(): number {
+      const n = messages.length;
+      messages.length = 0;
+      positions.clear();
+      idsMessage.clear();
+      Object.assign(compteurs, { lus: 0, doublons: 0, invalides: 0 });
+      return n;
+    },
   };
 }
 

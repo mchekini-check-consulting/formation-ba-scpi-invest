@@ -43,6 +43,9 @@ export function depotVirements(db: Db): DepotVirements {
         recuLe: l.recuLe.toISOString(),
       }));
     },
+    async vider() {
+      return (await db.delete(virementRecu).returning({ id: virementRecu.id })).length;
+    },
   };
 }
 
@@ -53,6 +56,9 @@ export const MAX_DECISIONS = 500;
 // US-14 (SCPI-262) : décisions envoyées par la SCPI simulée
 export function depotDecisions(db: Db): DepotDecisions {
   return {
+    async vider() {
+      return (await db.delete(decisionEnvoyee).returning({ id: decisionEnvoyee.id })).length;
+    },
     async enregistrer(message, dossier) {
       await db
         .insert(decisionEnvoyee)

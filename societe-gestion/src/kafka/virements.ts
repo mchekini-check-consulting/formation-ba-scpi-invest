@@ -40,6 +40,8 @@ export type DepotVirements = {
   enregistrer(virement: Omit<VirementRecu, 'recuLe'>): Promise<void>;
   // Les plus récents d'abord
   liste(): Promise<VirementRecu[]>;
+  // Remise à zéro des données de test : tous les virements, renvoie leur nombre
+  vider(): Promise<number>;
 };
 
 export type MessagePaiement = {

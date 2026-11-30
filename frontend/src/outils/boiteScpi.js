@@ -58,6 +58,43 @@ export async function envoyerDecision(
   return corps.message;
 }
 
+// Remise à zéro des données de test (dev) : les trois backends du parcours de souscription
+// vident leurs demandes, l'un après l'autre :
+//   backend             POST /outils/donnees-test/remise-a-zero -> { dossiers, messagesTraites }
+//   banque-investisseur POST /remise-a-zero -> { virements }
+//   societe-gestion     POST /remise-a-zero -> { decisions, virements, messagesBoite, kafka }
+// Arrêt à la première étape en échec : les étapes déjà faites restent faites.
+export const ETAPES_REMISE_A_ZERO = [
+  {
+    cle: 'plateforme',
+    nom: 'SCPI Invest',
+    backend: 'backend',
+    route: '/outils/donnees-test/remise-a-zero',
+  },
+  { cle: 'banque', nom: 'Banque', backend: 'banque-investisseur', route: '/remise-a-zero' },
+  { cle: 'scpi', nom: 'SCPI', backend: BACKEND, route: '/remise-a-zero' },
+];
+
+export async function remettreAZero(hostname = location.hostname) {
+  const resultats = {};
+  for (const { cle, nom, backend, route } of ETAPES_REMISE_A_ZERO) {
+    let reponse;
+    try {
+      reponse = await fetch(`${apiBase(hostname, backend)}${route}`, { method: 'POST' });
+    } catch {
+      reponse = null;
+    }
+    if (!reponse?.ok) {
+      return {
+        resultats,
+        erreur: `${nom} ne répond pas${reponse ? ` (${reponse.status})` : ''} : remise à zéro arrêtée à cette étape.`,
+      };
+    }
+    resultats[cle] = await reponse.json();
+  }
+  return { resultats, erreur: null };
+}
+
 // ---- Affichage (BoiteScpi.jsx) --------------------------------------------------------
 
 export const euros = (n) =>

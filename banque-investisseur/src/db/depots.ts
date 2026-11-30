@@ -20,5 +20,8 @@ export function depotVirements(db: Db): DepotVirements {
         .limit(MAX_VIREMENTS);
       return lignes.map(({ id: _id, emisLe, ...l }) => ({ ...l, emisLe: emisLe.toISOString() }));
     },
+    async vider() {
+      return (await db.delete(virementEmis).returning({ id: virementEmis.id })).length;
+    },
   };
 }

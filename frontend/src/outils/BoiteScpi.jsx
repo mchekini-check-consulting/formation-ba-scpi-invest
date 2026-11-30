@@ -18,6 +18,7 @@ import {
   lireMessages,
   MASQUE,
   masquer,
+  remettreAZero,
 } from './boiteScpi.js';
 import { outilsDeTestVisibles } from './environnement.js';
 import './boite-scpi.css';
@@ -58,6 +59,7 @@ export default function BoiteScpi({
   lire = lireMessages,
   envoyer = envoyerAccuse,
   decider = envoyerDecision,
+  remettre = remettreAZero,
   visible = outilsDeTestVisibles(),
 }) {
   useOnglet('SCPI+ · Boîte SCPI', '/favicon-scpi.svg');
@@ -66,7 +68,7 @@ export default function BoiteScpi({
     <div className="cadre outils boite-scpi">
       <EnTete actions={false} />
       {visible ? (
-        <Boite lire={lire} envoyer={envoyer} decider={decider} />
+        <Boite lire={lire} envoyer={envoyer} decider={decider} remettre={remettre} />
       ) : (
         <section className="outils__ferme">
           <h1 className="titre-section">Outil indisponible dans cet environnement</h1>
@@ -80,7 +82,7 @@ export default function BoiteScpi({
   );
 }
 
-function Boite({ lire, envoyer, decider }) {
+function Boite({ lire, envoyer, decider, remettre }) {
   const requete = useQuery({ queryKey: ['outils', 'boite-scpi'], queryFn: () => lire() });
   const [recherche, setRecherche] = useState('');
   const [choisi, setChoisi] = useState(null);
@@ -123,6 +125,7 @@ function Boite({ lire, envoyer, decider }) {
           </button>
         </div>
       </div>
+      <RemiseAZero remettre={remettre} />
 
       {requete.isPending && <p className="boite-scpi__info">Chargement des messages…</p>}
       {requete.isError && (
@@ -222,6 +225,100 @@ export function VirementsRecus({ virements }) {
         </table>
       )}
     </section>
+  );
+}
+
+// Outil de test : remise à zéro des données de test des trois backends, après confirmation
+function RemiseAZero({ remettre }) {
+  const [confirmation, setConfirmation] = useState(false);
+  const client = useQueryClient();
+  const remise = useMutation({
+    mutationFn: () => remettre(),
+    onSettled: () => {
+      setConfirmation(false);
+      void client.invalidateQueries({ queryKey: ['outils', 'boite-scpi'] });
+    },
+  });
+  return (
+    <div className="boite-scpi__remise">
+      {!confirmation && (
+        <button
+          type="button"
+          className="btn btn--rouge"
+          onClick={() => setConfirmation(true)}
+          disabled={remise.isPending}
+        >
+          {remise.isPending ? 'Remise à zéro…' : 'Remettre à zéro les données de test'}
+        </button>
+      )}
+      {confirmation && (
+        <div
+          className="boite-scpi__confirmation"
+          role="alertdialog"
+          aria-labelledby="remise-titre"
+          aria-describedby="remise-texte"
+        >
+          <p id="remise-titre">
+            <b>Effacer toutes les demandes ?</b>
+          </p>
+          <p id="remise-texte">
+            Dossiers, décisions, virements et messages Kafka du parcours de souscription seront
+            définitivement effacés, y compris les essais des autres personnes sur cet environnement.
+            Les comptes, les KYC et le catalogue sont gardés.
+          </p>
+          <button type="button" className="btn btn--rouge" onClick={() => remise.mutate()}>
+            Oui, tout effacer
+          </button>{' '}
+          <button type="button" className="btn btn--clair" onClick={() => setConfirmation(false)}>
+            Annuler
+          </button>
+        </div>
+      )}
+      {remise.isSuccess && <BilanRemise bilan={remise.data} />}
+      {remise.isError && (
+        <p className="boite-scpi__erreur" role="alert">
+          {remise.error.message}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+
+function bilanKafka(kafka) {
+  if (!kafka.active) return 'Kafka désactivé ici : aucun message à effacer';
+  if (kafka.erreur) return `effacement des messages Kafka impossible (${kafka.erreur})`;
+  const total = Object.values(kafka.messagesEffaces).reduce((a, b) => a + b, 0);
+  return `${pluriel(total, 'message')} Kafka effacé${total > 1 ? 's' : ''}`;
+}
+
+export function BilanRemise({ bilan: { resultats, erreur } }) {
+  const { plateforme, banque, scpi } = resultats;
+  const kafkaEnErreur = Boolean(scpi?.kafka?.erreur);
+  return (
+    <div
+      className={erreur || kafkaEnErreur ? 'boite-scpi__erreur' : 'boite-scpi__succes'}
+      role={erreur || kafkaEnErreur ? 'alert' : 'status'}
+    >
+      <b>{erreur || kafkaEnErreur ? 'Remise à zéro incomplète' : 'Données de test effacées'}</b>
+      <ul>
+        {plateforme && (
+          <li>
+            SCPI Invest : {pluriel(plateforme.dossiers, 'dossier')},{' '}
+            {pluriel(plateforme.messagesTraites, 'message traité')}
+          </li>
+        )}
+        {banque && <li>Banque : {pluriel(banque.virements, 'virement émis')}</li>}
+        {scpi && (
+          <li>
+            SCPI : {pluriel(scpi.decisions, 'décision')}, {pluriel(scpi.virements, 'virement reçu')}
+            , {pluriel(scpi.messagesBoite, 'message')} de la boîte ; {bilanKafka(scpi.kafka)}
+          </li>
+        )}
+      </ul>
+      {erreur && <p>{erreur}</p>}
+    </div>
   );
 }
 
