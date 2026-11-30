@@ -24,6 +24,8 @@ export type DepotVirements = {
   enregistrer(virement: Virement): Promise<void>;
   // Les plus récents d'abord
   liste(): Promise<VirementEmis[]>;
+  // Remise à zéro des données de test : tous les virements, renvoie leur nombre
+  vider(): Promise<number>;
 };
 
 // Erreur à renvoyer telle quelle à l'écran (code HTTP + message en français)
@@ -138,6 +140,8 @@ export function creerServiceVirements(
       return virement;
     },
     liste: () => depot.liste(),
+    // Outil de test (écran « Boîte de la SCPI ») : historique vidé
+    remettreAZero: async () => ({ virements: await depot.vider() }),
   };
 }
 

@@ -6,6 +6,8 @@ import { ErreurVirement, type ServiceVirements } from './service.js';
 //   GET  /virements -> { virements: virements émis, plus récent d'abord }
 //   POST /virements { ibanBeneficiaire, bicBeneficiaire, montant, libelle }
 //        -> 201 { virement } ; 400 saisie invalide (message à afficher), 503 sans Kafka
+//   POST /remise-a-zero -> 200 { virements: nombre effacé } (bouton « Remettre à zéro les
+//        données de test » de l'écran « Boîte de la SCPI »)
 // Ouvert sans connexion, comme les autres outils de test ; fermé (404) ailleurs qu'en dev.
 export function routesVirements(service: ServiceVirements): Router {
   const routeur = Router();
@@ -23,5 +25,8 @@ export function routesVirements(service: ServiceVirements): Router {
   };
   routeur.get('/virements', seulementEnDev, lister);
   routeur.post('/virements', seulementEnDev, emettre);
+  routeur.post('/remise-a-zero', seulementEnDev, async (_req, res) => {
+    res.json(await service.remettreAZero());
+  });
   return routeur;
 }

@@ -43,5 +43,8 @@ describe('virements émis (e2e)', () => {
       { ...second, emisLe: expect.any(String) },
       { ...premier, emisLe: expect.any(String) },
     ]);
+    // Remise à zéro des données de test
+    expect(await service.remettreAZero()).toEqual({ virements: 2 });
+    expect(await service.liste()).toEqual([]);
   });
 });

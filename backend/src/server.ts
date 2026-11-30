@@ -35,6 +35,7 @@ import {
   depotAccuseReception,
   depotDecision,
   depotPaiement,
+  depotDonneesTest,
   depotAcceptationsCgu,
   depotTentativesConnexion,
   depotCatalogue,
@@ -70,6 +71,8 @@ import { creerCanalKafka } from './kafka/producteur.js';
 import { creerAccuseReceptionService } from './reception/accuse-service.js';
 import { creerDecisionService } from './reception/decision-service.js';
 import { creerPaiementService } from './reception/paiement-service.js';
+import { routesDonneesTest } from './outils/donnees-test-routes.js';
+import { creerDonneesTestService } from './outils/donnees-test-service.js';
 import { routesOutilsKafka } from './outils/kafka-routes.js';
 import { creerOutilsKafkaService } from './outils/kafka-service.js';
 import { demarrerTransmission } from './transmission/planification.js';
@@ -200,5 +203,6 @@ createApp(() => db.execute(sql`select 1`), logger, {
     routesFiche(fiche, fournisseur),
     routesOutilsImport(outilsImport),
     routesOutilsKafka(outilsKafka),
+    routesDonneesTest(creerDonneesTestService(depotDonneesTest(db))),
   ],
 }).listen(port, () => logger.info({ port }, 'backend démarré'));

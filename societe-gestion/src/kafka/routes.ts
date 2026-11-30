@@ -5,6 +5,7 @@ import type { Boite } from './boite.js';
 import type { EnvoiDecisions } from './decisions.js';
 import type { Ecoute } from './ecoute.js';
 import type { ReceptionVirements } from './virements.js';
+import type { ServiceRemiseAZero } from '../remise-a-zero.js';
 
 // Écran « Boîte de réception de la SCPI » (frontend, outils de test), dev et poste seulement :
 //   GET  /messages -> { kafka: état de la lecture, compteurs, messages (plus récent d'abord),
@@ -15,6 +16,8 @@ import type { ReceptionVirements } from './virements.js';
 //                  (US-13) ; 400 demande invalide, 409 doublon sans accusé, 503 sans Kafka
 //   POST /decisions { idDossier, variante: acceptee | refusee | doublon | invalide,
 //                  libelleMotif? } -> 201 { message } (US-14) ; mêmes erreurs
+//   POST /remise-a-zero -> 200 { decisions, virements, messagesBoite, kafka } : données de
+//                  test de la SCPI effacées, base, mémoire et messages Kafka (remise-a-zero.ts)
 // Ouvert sans connexion, comme l'outil d'import ; fermé (404) ailleurs qu'en dev.
 export function routesBoite(
   boite: Boite,
@@ -22,6 +25,7 @@ export function routesBoite(
   accuses: EnvoiAccuses,
   decisions: EnvoiDecisions,
   virements: Pick<ReceptionVirements, 'liste'>,
+  remise: ServiceRemiseAZero,
 ): Router {
   const routeur = Router();
   const lireMessages: RequestHandler = async (_req, res) => {
@@ -47,6 +51,9 @@ export function routesBoite(
       }
     };
   routeur.get('/messages', seulementEnDev, lireMessages);
+  routeur.post('/remise-a-zero', seulementEnDev, async (_req, res) => {
+    res.json(await remise.remettreAZero());
+  });
   routeur.post(
     '/accuses',
     seulementEnDev,

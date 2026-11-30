@@ -34,6 +34,7 @@ import type { DossierATransmettre } from '../transmission/message.js';
 import type { DepotAccuseReception } from '../reception/accuse-service.js';
 import type { Decision, DepotDecision } from '../reception/decision-service.js';
 import type { DepotPaiement } from '../reception/paiement-service.js';
+import type { DepotDonneesTest } from '../outils/donnees-test-service.js';
 import type { DepotTransmission } from '../transmission/service.js';
 import {
   acceptationCgu,
@@ -1208,6 +1209,24 @@ export function depotPaiement(db: Db): DepotPaiement {
           })
           .where(eq(dossierInvestissement.id, dossier.id));
         return 'paye';
+      });
+    },
+  };
+}
+
+// Outil de test (dev) : remise à zéro des demandes d'investissement. Comptes, KYC,
+// catalogue et paramètres ne sont pas touchés.
+export function depotDonneesTest(db: Db): DepotDonneesTest {
+  return {
+    async viderDemandes() {
+      return db.transaction(async (tx) => {
+        const dossiers = await tx
+          .delete(dossierInvestissement)
+          .returning({ id: dossierInvestissement.id });
+        const messages = await tx
+          .delete(messageRecu)
+          .returning({ idMessage: messageRecu.idMessage });
+        return { dossiers: dossiers.length, messagesTraites: messages.length };
       });
     },
   };

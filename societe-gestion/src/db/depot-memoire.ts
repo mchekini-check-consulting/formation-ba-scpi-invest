@@ -37,6 +37,9 @@ export function depotDecisionsMemoire(maintenant = () => new Date()): DepotDecis
       const ligne = parReference(reference);
       return ligne?.dossier ? { idDossier: ligne.message.idDossier, ...ligne.dossier } : null;
     },
+    async vider() {
+      return lignes.splice(0).length;
+    },
   };
 }
 
@@ -56,6 +59,9 @@ export function depotVirementsMemoire(maintenant = () => new Date()): DepotVirem
     },
     async liste() {
       return [...lignes];
+    },
+    async vider() {
+      return lignes.splice(0).length;
     },
   };
 }
