@@ -18,6 +18,8 @@ import { numeroDossier, type StatutDossier, type TypeInvestissement } from '../d
 // US-24 « Filtrer mon portefeuille » (SCPI-271) : le filtrage se fait dans l'écran, qui
 // recalcule les chiffres de chaque SCPI sur les dossiers retenus. Il reçoit donc aussi le
 // revenu mensuel de chaque dossier et l'exposition de chaque SCPI (pays et secteurs, en %).
+// US-23 « Suivre mes revenus mois par mois » (SCPI-270) : l'écran calcule les revenus de chaque
+// mois à partir de ces revenus mensuels et de la fréquence de versement de chaque SCPI.
 // Données personnelles : jamais dans les logs (loggable ne journalise ni arguments ni retour).
 
 export type LigneInvestissement = {
@@ -25,6 +27,8 @@ export type LigneInvestissement = {
   scpiId: number;
   scpiNom: string;
   gerant: string | null; // null : SCPI retirée du catalogue depuis la demande
+  // US-23 : fréquence de versement des revenus (catalogue) ; null si inconnue ou SCPI retirée
+  frequence: string | null;
   nombreParts: number;
   montant: number;
   type: TypeInvestissement;
@@ -63,6 +67,7 @@ export type ScpiPortefeuille = {
   scpiId: number;
   scpiNom: string;
   gerant: string | null;
+  frequence: string | null;
   nombreDossiers: number;
   montantInvesti: number;
   nombreParts: number;
@@ -142,6 +147,7 @@ export function regrouper(lignes: LigneInvestissement[], aujourdHui: Date): Port
       scpiId: recent.scpiId,
       scpiNom: recent.scpiNom,
       gerant: recent.gerant,
+      frequence: recent.frequence,
       nombreDossiers: groupe.length,
       montantInvesti: arrondi(actifs.reduce((total, l) => total + l.montant, 0)),
       nombreParts: actifs.reduce((total, l) => total + l.nombreParts, 0),

@@ -355,3 +355,10 @@
 .portefeuille__outils .barre-filtres__bouton {
   margin-left: auto;
 }
+
+/* US-23 : titres des blocs « Mes investissements » et « Mes revenus » (maquette 2) */
+.portefeuille__titre-bloc {
+  margin: 8px 0 4px;
+  font: 600 20px var(--serif);
+  color: #193071;
+}

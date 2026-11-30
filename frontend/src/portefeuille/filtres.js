@@ -69,7 +69,7 @@ export const FILTRES_VIDES = {
   modes: [],
   du: '',
   au: '',
-  periodeRevenus: '12_mois',
+  periodeRevenus: 'depuis_debut', // US-23 : défaut « Depuis le début » (choix du BA)
   jouissance: 'toutes',
   localisation: 'toutes',
   pays: [],

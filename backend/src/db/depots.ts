@@ -718,6 +718,7 @@ export function depotFiche(db: Db): DepotFiche {
         select c.id,
                c.nom,
                c.gerant,
+               c.frequence::text as frequence,
                c.capitalisation,
                c.minimum_souscription as minimum,
                c.frais_souscription as "fraisSouscription",
@@ -929,7 +930,8 @@ export function depotDemandes(db: Db): DepotDemandes {
 
 // US-20 (SCPI-267) : dossiers de l'investisseur pour son portefeuille (et seulement les
 // siens, EN-02 règle 3), avec la société de gestion (null si la SCPI a été retirée du
-// catalogue) et le dernier taux de distribution connu de la SCPI (revenus mensuels, C6)
+// catalogue), la fréquence de versement des revenus (US-23, null si inconnue) et le dernier
+// taux de distribution connu de la SCPI (revenus mensuels, C6)
 export function depotPortefeuille(db: Db): DepotPortefeuille {
   return {
     async investissements(utilisateurId) {
@@ -938,6 +940,7 @@ export function depotPortefeuille(db: Db): DepotPortefeuille {
                d.scpi_id as "scpiId",
                d.scpi_nom as "scpiNom",
                c.gerant,
+               c.frequence::text as frequence,
                d.nombre_parts as "nombreParts",
                d.montant::float8 as montant,
                d.type,
