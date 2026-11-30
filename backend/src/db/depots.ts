@@ -32,6 +32,7 @@ import type { DepotOutilsImport } from '../outils/service.js';
 import type { DepotPortefeuille, LigneInvestissement } from '../portefeuille/service.js';
 import type { DossierATransmettre } from '../transmission/message.js';
 import type { DepotAccuseReception } from '../reception/accuse-service.js';
+import type { Decision, DepotDecision } from '../reception/decision-service.js';
 import type { DepotTransmission } from '../transmission/service.js';
 import {
   acceptationCgu,
@@ -1087,6 +1088,100 @@ export function depotAccuseReception(db: Db): DepotAccuseReception {
           })
           .where(eq(dossierInvestissement.id, accuse.idDossier));
         return avance ? 'statut_change' : 'date_seule';
+      });
+    },
+  };
+}
+
+// US-14 (SCPI-262) : décision de la SCPI partenaire. Dossier verrouillé pendant la
+// transaction ; idMessage retenu seulement si la décision est appliquée (un message rejeté
+// ne modifie rien, règle C3).
+const STATUTS_EN_ATTENTE_DE_DECISION = new Set(['demande_envoyee', 'demande_recue']);
+// Tirages d'une référence de virement déjà prise (32^6 possibilités par SCPI et par jour :
+// une seconde tentative est déjà exceptionnelle)
+const TENTATIVES_REFERENCE = 5;
+
+// Transaction en cours (même requêtes que db)
+type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0];
+type ChangementsDossier = Partial<typeof dossierInvestissement.$inferInsert>;
+
+// Référence de virement pas encore utilisée par un autre dossier : jusqu'à 5 tirages
+async function referenceLibre(
+  tx: Transaction,
+  codeScpi: string,
+  reference: (codeScpi: string) => string,
+): Promise<string> {
+  for (let i = 0; i < TENTATIVES_REFERENCE; i++) {
+    const tirage = reference(codeScpi);
+    const prise = await tx
+      .select({ id: dossierInvestissement.id })
+      .from(dossierInvestissement)
+      .where(eq(dossierInvestissement.referenceVirement, tirage))
+      .limit(1);
+    if (prise.length === 0) return tirage;
+  }
+  throw new Error('Référence de virement : aucune référence libre après 5 tirages');
+}
+
+// Changements du dossier selon la décision, ou null si la SCPI n'a pas de code (référence
+// de virement impossible)
+async function changementsDecision(
+  tx: Transaction,
+  decision: Decision,
+  scpiId: number,
+  reference: (codeScpi: string) => string,
+): Promise<ChangementsDossier | null> {
+  if (decision.decision === 'REFUSEE') {
+    return { statut: 'refusee', motifRefus: decision.motif };
+  }
+  const [scpi] = await tx
+    .select({ code: TABLE_SCPI_CATALOG.code })
+    .from(TABLE_SCPI_CATALOG)
+    .where(eq(TABLE_SCPI_CATALOG.id, scpiId));
+  if (!scpi?.code) return null;
+  return {
+    statut: 'acceptee_attente_paiement',
+    ibanPaiement: decision.iban,
+    bicPaiement: decision.bic,
+    referenceVirement: await referenceLibre(tx, scpi.code, reference),
+  };
+}
+
+export function depotDecision(db: Db): DepotDecision {
+  return {
+    async enregistrer(decision, topic, reference) {
+      return db.transaction(async (tx) => {
+        const [dossier] = await tx
+          .select({ statut: dossierInvestissement.statut, scpiId: dossierInvestissement.scpiId })
+          .from(dossierInvestissement)
+          .where(eq(dossierInvestissement.id, decision.idDossier))
+          .for('update');
+        if (!dossier) return 'dossier_inconnu';
+
+        // Règle C3 : un idMessage déjà traité n'a aucun effet (avant le contrôle du statut :
+        // le doublon d'une décision appliquée trouve le dossier déjà décidé)
+        const [dejaTraite] = await tx
+          .select({ idMessage: messageRecu.idMessage })
+          .from(messageRecu)
+          .where(eq(messageRecu.idMessage, decision.idMessage));
+        if (dejaTraite) return 'doublon';
+        if (!STATUTS_EN_ATTENTE_DE_DECISION.has(dossier.statut)) return 'deja_decide';
+
+        const changements = await changementsDecision(tx, decision, dossier.scpiId, reference);
+        if (!changements) return 'code_scpi_inconnu';
+
+        const nouveau = await tx
+          .insert(messageRecu)
+          .values({ idMessage: decision.idMessage, topic })
+          .onConflictDoNothing()
+          .returning({ idMessage: messageRecu.idMessage });
+        if (nouveau.length === 0) return 'doublon';
+
+        await tx
+          .update(dossierInvestissement)
+          .set({ ...changements, modifieLe: sql`now()` })
+          .where(eq(dossierInvestissement.id, decision.idDossier));
+        return decision.decision === 'ACCEPTEE' ? 'acceptee' : 'refusee';
       });
     },
   };

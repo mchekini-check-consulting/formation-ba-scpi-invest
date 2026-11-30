@@ -4,6 +4,8 @@ import { createApp } from '../app.js';
 import { captureLogs } from '../logging/capture.js';
 import { creerEnvoiAccuses } from './accuses.js';
 import { creerBoite } from './boite.js';
+import { depotDecisionsMemoire } from '../db/depot-memoire.js';
+import { creerEnvoiDecisions } from './decisions.js';
 import { routesBoite } from './routes.js';
 
 const DEV = 'gateway.formation-ba-scpi-invest.dev.check-consulting.net';
@@ -24,11 +26,63 @@ function application() {
     cle: 'BS-2026-000001',
     valeur: '{"idMessage":"a","idDossier":"BS-2026-000001"}',
   });
-  return createApp(vi.fn(), captureLogs().log, [routesBoite(boite, { etat: () => ETAT }, envoi)]);
+  return createApp(vi.fn(), captureLogs().log, [
+    routesBoite(boite, { etat: () => ETAT }, envoi, decisions),
+  ]);
 }
 
 const publier = vi.fn().mockResolvedValue(undefined);
 const envoi = creerEnvoiAccuses(publier, 'scpi.souscription.accuse-reception.v1');
+const decisions = creerEnvoiDecisions(
+  publier,
+  'scpi.souscription.decision.v1',
+  depotDecisionsMemoire(),
+);
+
+describe('POST /decisions (US-14, dev)', () => {
+  it('refus avec motif : 201 avec le message publié', async () => {
+    const res = await request(application())
+      .post('/decisions')
+      .set('Host', DEV)
+      .send({ idDossier: 'BS-2026-000001', variante: 'refusee', libelleMotif: 'KYC incomplet' })
+      .expect(201);
+    expect(res.body.message).toMatchObject({
+      idDossier: 'BS-2026-000001',
+      decision: 'REFUSEE',
+      libelleMotif: 'KYC incomplet',
+    });
+    expect(publier).toHaveBeenCalledWith(
+      'scpi.souscription.decision.v1',
+      'BS-2026-000001',
+      res.body.message,
+    );
+    // La boîte affiche ensuite la décision envoyée pour ce dossier
+    const boite = await request(application()).get('/messages').set('Host', DEV).expect(200);
+    expect(boite.body.decisions['BS-2026-000001']).toContainEqual({
+      idMessage: res.body.message.idMessage,
+      decision: 'REFUSEE',
+      libelleMotif: 'KYC incomplet',
+      envoyeeLe: expect.any(String),
+    });
+  });
+
+  it('doublon sans décision envoyée : 409 avec le message', async () => {
+    const res = await request(application())
+      .post('/decisions')
+      .set('Host', DEV)
+      .send({ idDossier: 'BS-2026-000002', variante: 'doublon' })
+      .expect(409);
+    expect(res.body.message).toContain('Aucune décision');
+  });
+
+  it('fermé ailleurs qu’en dev : 404', async () => {
+    await request(application())
+      .post('/decisions')
+      .set('Host', QUALIF)
+      .send({ idDossier: 'BS-2026-000001', variante: 'acceptee' })
+      .expect(404);
+  });
+});
 
 describe('POST /accuses (US-13, dev)', () => {
   it('envoie l’accusé : 201 avec le message publié', async () => {
@@ -37,7 +91,10 @@ describe('POST /accuses (US-13, dev)', () => {
       .set('Host', DEV)
       .send({ idDossier: 'BS-2026-000001', variante: 'normal' })
       .expect(201);
-    expect(res.body.message).toMatchObject({ idDossier: 'BS-2026-000001', idMessage: expect.any(String) });
+    expect(res.body.message).toMatchObject({
+      idDossier: 'BS-2026-000001',
+      idMessage: expect.any(String),
+    });
     expect(publier).toHaveBeenCalledWith(
       'scpi.souscription.accuse-reception.v1',
       'BS-2026-000001',

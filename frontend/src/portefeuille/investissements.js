@@ -10,10 +10,10 @@ const MODES_COURTS = {
 
 export const libelleModeCourt = (id) => MODES_COURTS[id] ?? id;
 
-// Statut court dans le tableau des dossiers ; libellé complet sinon
+// Statut court dans le tableau des dossiers ; libellé complet sinon (C2). US-14 : le
+// dossier accepté garde son libellé complet, « Acceptée, en attente de paiement ».
 const STATUTS_COURTS = {
   investissement_actif: 'Actif',
-  acceptee_attente_paiement: 'En attente de paiement',
 };
 
 export const libelleStatutCourt = (id) => STATUTS_COURTS[id] ?? libelleStatut(id);
