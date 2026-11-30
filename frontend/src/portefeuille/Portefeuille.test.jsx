@@ -3,10 +3,15 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErreurApi } from '../auth.js';
 import { photoScpi } from '../catalogue/photos.js';
+import { AUCUN_RESULTAT } from './filtres.js';
 import { AUCUN_INVESTISSEMENT } from './investissements.js';
 import Portefeuille, { ERREUR_CHARGEMENT } from './Portefeuille.jsx';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // Filtres gardés le temps de la session (US-24) : chaque test part sans filtre
+  sessionStorage.clear();
+});
 
 const dossier = (valeurs) => ({
   mode: 'ponctuel',
@@ -29,10 +34,15 @@ const PORTEFEUILLE = {
       montantInvesti: 7000,
       nombreParts: 35,
       revenusMensuels: 42,
+      pays: [
+        { pays: 'France', pourcentage: 70 },
+        { pays: 'Allemagne', pourcentage: 30 },
+      ],
+      secteurs: [{ secteur: 'Bureaux', pourcentage: 100 }],
       dossiers: [
         dossier({
           id: 103,
-          numero: 'D-103',
+          numero: 'BS-2026-000103',
           demandeLe: '2026-11-10T10:00:00.000Z',
           nombreParts: 5,
           montant: 1000,
@@ -41,7 +51,7 @@ const PORTEFEUILLE = {
         }),
         dossier({
           id: 102,
-          numero: 'D-102',
+          numero: 'BS-2026-000102',
           demandeLe: '2026-10-10T10:00:00.000Z',
           mode: 'programme',
           type: 'usufruit',
@@ -49,15 +59,17 @@ const PORTEFEUILLE = {
           montant: 2000,
           statut: 'investissement_actif',
           jouissanceLe: '2026-12-01',
+          revenuMensuel: 0,
         }),
         dossier({
           id: 101,
-          numero: 'D-101',
+          numero: 'BS-2026-000101',
           demandeLe: '2026-09-10T10:00:00.000Z',
           nombreParts: 25,
           montant: 5000,
           statut: 'investissement_actif',
           jouissanceLe: '2026-11-01',
+          revenuMensuel: 42,
         }),
       ],
     },
@@ -69,10 +81,12 @@ const PORTEFEUILLE = {
       montantInvesti: 0,
       nombreParts: 0,
       revenusMensuels: 0,
+      pays: [{ pays: 'France', pourcentage: 100 }],
+      secteurs: [{ secteur: 'Logistique', pourcentage: 100 }],
       dossiers: [
         dossier({
           id: 104,
-          numero: 'D-104',
+          numero: 'BS-2026-000104',
           demandeLe: '2026-11-20T10:00:00.000Z',
           nombreParts: 1,
           montant: 202,
@@ -102,7 +116,9 @@ async function afficher(options = {}) {
   return props;
 }
 
-const ligneScpi = (nom) => screen.getByRole('button', { name: new RegExp(nom) });
+// Carte d'une SCPI dans la liste (le panneau « Filtres » a aussi un bouton à son nom)
+const liste = () => document.querySelector('.portefeuille__scpis');
+const ligneScpi = (nom) => within(liste()).getByRole('button', { name: new RegExp(nom) });
 
 // Chiffres d'une carte SCPI : { libellé: valeur }
 const chiffres = (bouton) =>
@@ -188,7 +204,7 @@ describe('Mon portefeuille : Mes investissements (US-20, SCPI-267)', () => {
       .map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.replace(/\s/g, ' ')));
     expect(lignes).toEqual([
       [
-        'D-103',
+        'BS-2026-000103',
         '10/11/2026',
         'Ponctuelle',
         'Pleine propriété',
@@ -198,7 +214,7 @@ describe('Mon portefeuille : Mes investissements (US-20, SCPI-267)', () => {
         'Motif : Dossier incomplet',
       ],
       [
-        'D-102',
+        'BS-2026-000102',
         '10/10/2026',
         'Programmé',
         'Usufruit',
@@ -208,7 +224,7 @@ describe('Mon portefeuille : Mes investissements (US-20, SCPI-267)', () => {
         'Jouissance le 01/12/2026',
       ],
       [
-        'D-101',
+        'BS-2026-000101',
         '10/09/2026',
         'Ponctuelle',
         'Pleine propriété',
@@ -235,7 +251,7 @@ describe('Mon portefeuille : Mes investissements (US-20, SCPI-267)', () => {
   it('règle 4 : chaque dossier mène à son suivi', async () => {
     await afficher();
     fireEvent.click(ligneScpi('Transitions Europe'));
-    const lien = screen.getByRole('link', { name: 'D-103' });
+    const lien = screen.getByRole('link', { name: 'BS-2026-000103' });
     expect(lien.getAttribute('href')).toBe('/demandes/103');
   });
 
@@ -280,5 +296,187 @@ describe('Mon portefeuille : Mes investissements (US-20, SCPI-267)', () => {
     }
     expect(seDeconnecter).toHaveBeenCalled();
     expect(allerA).toHaveBeenCalledWith('/');
+  });
+});
+
+describe('Mon portefeuille : filtres (US-24, SCPI-271)', () => {
+  const ouvrir = () => fireEvent.click(screen.getByRole('button', { name: /^Filtres/ }));
+  const panneau = () => screen.getByRole('dialog', { name: 'Filtres' });
+  const groupe = (nom) => within(panneau()).getByRole('group', { name: nom });
+  const cocher = (groupeNom, nom) => fireEvent.click(within(groupe(groupeNom)).getByLabelText(nom));
+  const choisir = (groupeNom, nom) =>
+    fireEvent.click(within(groupe(groupeNom)).getByRole('button', { name: nom }));
+  const cartes = () =>
+    [...document.querySelectorAll('.portefeuille__nom strong')].map((n) => n.textContent);
+  const resume = () =>
+    within(screen.getByRole('list', { name: 'Résumé' }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+  const pastilles = () =>
+    [...document.querySelectorAll('.pastille-filtre')].map((p) => p.firstChild.textContent);
+
+  it('bouton « Filtres » : panneau avec les valeurs de mes dossiers, fermé par la croix', async () => {
+    await afficher();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    ouvrir();
+    expect(
+      within(groupe('SCPI'))
+        .getAllByRole('checkbox')
+        .map((c) => c.parentElement.textContent),
+    ).toEqual(['Iroko Zen', 'Transitions Europe']);
+    expect(
+      within(groupe('Pays'))
+        .getAllByRole('checkbox')
+        .map((c) => c.parentElement.textContent),
+    ).toEqual(['Allemagne', 'France']);
+    expect(within(groupe('Statut')).getAllByRole('checkbox')).toHaveLength(5);
+    expect(within(panneau()).getByRole('button', { name: 'Réinitialiser' }).disabled).toBe(true);
+    expect(within(panneau()).getByRole('button', { name: 'Voir 4 dossiers' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer les filtres' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // Aucun filtre actif : pas de pastilles
+    expect(screen.queryByRole('list', { name: 'Filtres actifs' })).toBeNull();
+  });
+
+  it('filtre par statut : seul le dossier refusé, 0 € investi, compteur et pastille', async () => {
+    await afficher();
+    ouvrir();
+    cocher('Statut', 'Refusée');
+    expect(within(panneau()).getByRole('button', { name: 'Voir 1 dossier' })).toBeTruthy();
+    fireEvent.click(within(panneau()).getByRole('button', { name: 'Voir 1 dossier' }));
+    expect(cartes()).toEqual(['Transitions Europe']);
+    expect(chiffres(ligneScpi('Transitions Europe'))).toMatchObject({
+      Dossiers: '1',
+      'Montant investi': '0 €',
+    });
+    expect(resume()).toEqual(['1 SCPI', '1 dossier']);
+    expect(screen.getByRole('button', { name: 'Filtres, 1 actifs' })).toBeTruthy();
+    expect(pastilles()).toEqual(['Refusée']);
+  });
+
+  it('encours uniquement puis étranger ; retirer une pastille ; réinitialiser', async () => {
+    await afficher();
+    ouvrir();
+    fireEvent.click(within(panneau()).getByLabelText('Encours uniquement'));
+    choisir('Localisation', 'Étranger');
+    fireEvent.keyDown(panneau(), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(cartes()).toEqual(['Transitions Europe']);
+    fireEvent.click(ligneScpi('Transitions Europe'));
+    expect(
+      within(screen.getByRole('table', { name: 'Dossiers Transitions Europe' })).getAllByRole(
+        'row',
+      ),
+    ).toHaveLength(3); // en-tête + 2 dossiers actifs
+    expect(pastilles()).toEqual(['Encours uniquement', 'Étranger']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retirer le filtre Étranger' }));
+    expect(pastilles()).toEqual(['Encours uniquement']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser les filtres' }));
+    expect(cartes()).toEqual(['Transitions Europe', 'Iroko Zen']);
+    expect(resume()).toEqual(['2 SCPI', '4 dossiers']);
+  });
+
+  it('aucun dossier ne correspond : message, photos inchangées', async () => {
+    await afficher();
+    ouvrir();
+    cocher('Secteur', 'Logistique');
+    expect(document.querySelector('.portefeuille__photo').getAttribute('src')).toBe(
+      photoScpi(8, 'Iroko Zen'),
+    );
+    cocher('Statut', 'Refusée');
+    expect(screen.getByRole('status').textContent).toBe(AUCUN_RESULTAT);
+    expect(resume()).toEqual(['0 SCPI', '0 dossier']);
+  });
+
+  it('période de souscription et période des revenus', async () => {
+    await afficher();
+    ouvrir();
+    const dates = groupe('Période de souscription');
+    fireEvent.change(within(dates).getByLabelText('Du'), { target: { value: '2026-10-01' } });
+    fireEvent.change(within(dates).getByLabelText('Au'), { target: { value: '2026-10-31' } });
+    expect(cartes()).toEqual(['Transitions Europe']);
+    expect(chiffres(ligneScpi('Transitions Europe')).Dossiers).toBe('1');
+    // Règle 5 : la période des revenus ne retire aucun dossier
+    choisir('Période d’affichage des revenus', '3 mois');
+    expect(chiffres(ligneScpi('Transitions Europe')).Dossiers).toBe('1');
+    expect(pastilles()).toEqual(['Souscrit du 01/10/2026 au 31/10/2026', 'Revenus : 3 mois']);
+    // Réinitialiser depuis le panneau
+    fireEvent.click(within(panneau()).getByRole('button', { name: 'Réinitialiser' }));
+    expect(cartes()).toEqual(['Transitions Europe', 'Iroko Zen']);
+  });
+
+  it('pas de bouton « Filtres » sans investissement', async () => {
+    await afficher({ lister: vi.fn().mockResolvedValue({ scpis: [] }) });
+    expect(screen.queryByRole('button', { name: /^Filtres/ })).toBeNull();
+  });
+
+  it('pays : mode « Uniquement », règle affichée, phrase « Votre recherche », pastille', async () => {
+    await afficher();
+    ouvrir();
+    const pays = groupe('Pays');
+    expect(within(pays).getByText('Plusieurs cases : au moins une (OU)')).toBeTruthy();
+    fireEvent.click(within(pays).getByLabelText('France'));
+    fireEvent.click(within(pays).getByRole('button', { name: 'Uniquement' }));
+    // Transitions Europe : 70 % France, 30 % Allemagne (principal) -> écartée
+    expect(within(panneau()).getByRole('button', { name: 'Voir 1 dossier' })).toBeTruthy();
+    expect(
+      within(pays).getByText('Seulement ces pays, sans compter ceux de 25 % ou moins (exclusif)'),
+    ).toBeTruthy();
+    expect(panneau().querySelector('.filtres__recherche').textContent).toBe(
+      'Votre recherchePays : uniquement France',
+    );
+    fireEvent.click(within(panneau()).getByRole('button', { name: 'Voir 1 dossier' }));
+    expect(cartes()).toEqual(['Iroko Zen']);
+    expect(document.querySelector('.groupe-actif__mode').textContent).toBe('Uniquement');
+  });
+
+  it('curseur de montant : bornes de mes dossiers', async () => {
+    await afficher();
+    ouvrir();
+    const minimum = within(panneau()).getByRole('slider', { name: 'Montant du dossier : minimum' });
+    expect([minimum.getAttribute('min'), minimum.getAttribute('max')]).toEqual(['200', '5000']);
+  });
+
+  it('filtres gardés en quittant puis en revenant sur l’écran', async () => {
+    await afficher();
+    ouvrir();
+    cocher('Statut', 'Refusée');
+    cleanup();
+    await afficher();
+    expect(cartes()).toEqual(['Transitions Europe']);
+    expect(pastilles()).toEqual(['Refusée']);
+  });
+
+  it('aucun résultat : « Réinitialiser les filtres » à côté du message', async () => {
+    await afficher();
+    ouvrir();
+    cocher('Statut', 'Refusée');
+    cocher('Secteur', 'Logistique');
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer les filtres' }));
+    const vide = screen.getByRole('status').parentElement;
+    fireEvent.click(within(vide).getByRole('button', { name: 'Réinitialiser les filtres' }));
+    expect(cartes()).toEqual(['Transitions Europe', 'Iroko Zen']);
+  });
+
+  it('panneau : case décochée, focus gardé dans le panneau, clic à côté pour fermer', async () => {
+    await afficher();
+    ouvrir();
+    cocher('Type', 'Usufruit');
+    cocher('Type', 'Usufruit');
+    expect(within(panneau()).getByRole('button', { name: 'Voir 4 dossiers' })).toBeTruthy();
+    const elements = [...panneau().querySelectorAll('button, input:not([disabled])')];
+    elements.at(-1).focus();
+    fireEvent.keyDown(elements.at(-1), { key: 'Tab' });
+    expect(document.activeElement).toBe(elements[0]);
+    fireEvent.keyDown(elements[0], { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(elements.at(-1));
+    fireEvent.keyDown(elements[0], { key: 'a' });
+    fireEvent.mouseDown(panneau());
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.mouseDown(panneau().parentElement);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Filtres/ }));
   });
 });

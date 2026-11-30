@@ -14,7 +14,7 @@ const DLQ = 'scpi.souscription.accuse-reception.v1.dlq';
 const accuse = (champs: Record<string, unknown> = {}) =>
   JSON.stringify({
     idMessage: 'm-1',
-    idDossier: 'D-1041',
+    idDossier: 'BS-2026-001041',
     dateReception: '2026-11-18T09:15:00Z',
     ...champs,
   });
@@ -24,7 +24,7 @@ function preparer(resultat: ResultatEnregistrement = 'statut_change') {
   const publier = vi.fn().mockResolvedValue({ topic: DLQ, partition: 0, offset: '0' });
   const { log, lignes } = captureLogs();
   const service = creerAccuseReceptionService(depot, { publier }, log);
-  const traiter = (valeur: string | null, cle: string | null = 'D-1041') =>
+  const traiter = (valeur: string | null, cle: string | null = 'BS-2026-001041') =>
     service.traiter({ topic: TOPIC, cle, valeur });
   return { depot, publier, lignes, traiter };
 }
@@ -42,12 +42,15 @@ describe('lecture d’un accusé de réception (C3)', () => {
 
   it.each([
     [null, MOTIFS.illisible],
-    [{ idDossier: 'D-1', dateReception: '2026-11-18' }, MOTIFS.idMessage],
-    [{ idMessage: ' ', idDossier: 'D-1', dateReception: '2026-11-18' }, MOTIFS.idMessage],
+    [{ idDossier: 'BS-2026-000001', dateReception: '2026-11-18' }, MOTIFS.idMessage],
+    [
+      { idMessage: ' ', idDossier: 'BS-2026-000001', dateReception: '2026-11-18' },
+      MOTIFS.idMessage,
+    ],
     [{ idMessage: 'a', dateReception: '2026-11-18' }, MOTIFS.idDossier],
     [{ idMessage: 'a', idDossier: '1041', dateReception: '2026-11-18' }, MOTIFS.idDossier],
-    [{ idMessage: 'a', idDossier: 'D-1' }, MOTIFS.dateReception],
-    [{ idMessage: 'a', idDossier: 'D-1', dateReception: 'hier' }, MOTIFS.dateReception],
+    [{ idMessage: 'a', idDossier: 'BS-2026-000001' }, MOTIFS.dateReception],
+    [{ idMessage: 'a', idDossier: 'BS-2026-000001', dateReception: 'hier' }, MOTIFS.dateReception],
   ])('message %j : rejeté (%s)', (json, motif) => {
     expect(lireAccuse(json)).toEqual({ motif });
   });
@@ -68,7 +71,7 @@ describe('accusé de réception de la SCPI (US-13)', () => {
         layer: 'service',
         msg: 'Accusé de réception : dossier passé à « Demande reçue »',
         resultat: 'statut_change',
-        idDossier: 'D-1041',
+        idDossier: 'BS-2026-001041',
       }),
     );
   });
@@ -76,11 +79,11 @@ describe('accusé de réception de la SCPI (US-13)', () => {
   // Scénario « accusé tardif »
   it('dossier plus avancé : date seule', async () => {
     const { lignes, traiter } = preparer('date_seule');
-    expect(await traiter(accuse({ idDossier: 'D-1015' }))).toBe('traite');
+    expect(await traiter(accuse({ idDossier: 'BS-2026-001015' }))).toBe('traite');
     expect(lignes).toContainEqual(
       expect.objectContaining({
         msg: 'Accusé de réception tardif : date enregistrée, statut inchangé',
-        idDossier: 'D-1015',
+        idDossier: 'BS-2026-001015',
       }),
     );
   });
@@ -95,12 +98,12 @@ describe('accusé de réception de la SCPI (US-13)', () => {
   // Scénario « dossier inconnu »
   it('dossier inconnu : publié sur le topic d’erreur avec le motif', async () => {
     const { publier, lignes, traiter } = preparer('dossier_inconnu');
-    expect(await traiter(accuse({ idDossier: 'D-9999' }), 'D-9999')).toBe('rejete');
-    expect(publier).toHaveBeenCalledWith(DLQ, 'D-9999', {
+    expect(await traiter(accuse({ idDossier: 'BS-2026-009999' }), 'BS-2026-009999')).toBe('rejete');
+    expect(publier).toHaveBeenCalledWith(DLQ, 'BS-2026-009999', {
       motif: MOTIFS.dossierInconnu,
       topic: TOPIC,
       rejeteLe: expect.any(String),
-      message: JSON.parse(accuse({ idDossier: 'D-9999' })),
+      message: JSON.parse(accuse({ idDossier: 'BS-2026-009999' })),
     });
     expect(lignes).toContainEqual(
       expect.objectContaining({ level: 'WARN', resultat: 'rejete', motif: MOTIFS.dossierInconnu }),
@@ -113,7 +116,7 @@ describe('accusé de réception de la SCPI (US-13)', () => {
     expect(depot.enregistrer).not.toHaveBeenCalled();
     expect(publier).toHaveBeenCalledWith(
       DLQ,
-      'D-1041',
+      'BS-2026-001041',
       expect.objectContaining({ motif: MOTIFS.dateReception }),
     );
   });

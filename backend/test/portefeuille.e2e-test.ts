@@ -102,6 +102,15 @@ describe('portefeuille : liste de mes investissements (e2e)', () => {
       `insert into scpi_taux_distribution (taux, annee, scpi_id) values (5, 2024, $1), (6, 2025, $1)`,
       [scpiId],
     );
+    // US-24 : exposition de la SCPI
+    await pool.query(
+      `insert into scpi_localisation (pays, pourcentage, scpi_id) values ('Allemagne', 30, $1), ('France', 70, $1)`,
+      [scpiId],
+    );
+    await pool.query(
+      `insert into scpi_secteurs (secteur, pourcentage, scpi_id) values ('Bureaux', 100, $1)`,
+      [scpiId],
+    );
     const jean = await creerCompte('jean@exemple.fr');
     const marie = await creerCompte('marie@exemple.fr');
     await ajouterDossier(jean.id, scpiId, 5000, 'investissement_actif', 30);
@@ -124,7 +133,16 @@ describe('portefeuille : liste de mes investissements (e2e)', () => {
       montantInvesti: 7000,
       nombreParts: 35,
       revenusMensuels: 35, // 7 000 × 6 % ÷ 12
+      pays: [
+        { pays: 'France', pourcentage: 70 },
+        { pays: 'Allemagne', pourcentage: 30 },
+      ],
+      secteurs: [{ secteur: 'Bureaux', pourcentage: 100 }],
     });
+    // US-24 : revenu de chaque dossier (refusé : 0 ; 2 000 × 6 % ÷ 12 = 10 ; 5 000 → 25)
+    expect(body.scpis[0].dossiers.map((d: { revenuMensuel: number }) => d.revenuMensuel)).toEqual([
+      0, 10, 25,
+    ]);
     // Du plus récent au plus ancien ; le refusé affiche son motif
     expect(body.scpis[0].dossiers.map((d: { montant: number }) => d.montant)).toEqual([
       1000, 2000, 5000,

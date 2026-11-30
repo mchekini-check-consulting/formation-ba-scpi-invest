@@ -13,6 +13,7 @@ import { Icone } from '../investir/Elements.jsx';
 import { formaterDate, libelleType } from '../investir/demande.js';
 import { LienInterne } from '../MiseEnPage.jsx';
 import { formaterEuros, formaterMontantCalcule, NON_COMMUNIQUE } from '../utils/format.js';
+import { AUCUN_RESULTAT } from './filtres.js';
 import {
   AUCUN_INVESTISSEMENT,
   detailDossier,
@@ -133,11 +134,17 @@ function CarteScpi({ scpi, photo }) {
   );
 }
 
-export default function MesInvestissements({ scpis }) {
-  // Même photo que dans le Catalogue (d'après le nom), sans doublon dans la liste
+export default function MesInvestissements({
+  scpis,
+  toutes = scpis,
+  filtre = false,
+  onReinitialiser,
+}) {
+  // Même photo que dans le Catalogue (d'après le nom), sans doublon dans la liste ; calculées
+  // sur toutes les SCPI pour qu'un filtre ne change pas la photo d'une SCPI (US-24)
   const photos = useMemo(
-    () => photosPage(scpis.map((s) => ({ id: s.scpiId, nom: s.scpiNom }))),
-    [scpis],
+    () => photosPage(toutes.map((s) => ({ id: s.scpiId, nom: s.scpiNom }))),
+    [toutes],
   );
   return (
     <section className="portefeuille__bloc" aria-labelledby="mes-investissements">
@@ -145,14 +152,30 @@ export default function MesInvestissements({ scpis }) {
       <h2 id="mes-investissements" className="sr-only">
         Mes investissements
       </h2>
-      {scpis.length === 0 ? (
+      {scpis.length === 0 && filtre && (
+        // Aucun résultat : message et « Réinitialiser les filtres » (Catalogue, US-10c)
+        <div className="portefeuille__vide">
+          <p className="compte__texte" role="status">
+            {AUCUN_RESULTAT}
+          </p>
+          <button
+            type="button"
+            className="compte__bouton compte__bouton--secondaire"
+            onClick={onReinitialiser}
+          >
+            Réinitialiser les filtres
+          </button>
+        </div>
+      )}
+      {scpis.length === 0 && !filtre && (
         <div className="portefeuille__vide">
           <p className="compte__texte">{AUCUN_INVESTISSEMENT}</p>
           <LienInterne to="/catalogue" className="compte__bouton">
             Découvrir le catalogue
           </LienInterne>
         </div>
-      ) : (
+      )}
+      {scpis.length > 0 && (
         <ul className="portefeuille__scpis">
           {scpis.map((scpi) => (
             <CarteScpi key={scpi.scpiId} scpi={scpi} photo={photos.get(scpi.scpiId)} />

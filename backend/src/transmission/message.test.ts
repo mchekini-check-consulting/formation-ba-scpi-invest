@@ -5,10 +5,10 @@ import { BLOCS_KYC, construireMessage } from './message.js';
 
 describe('message du dossier (C3, scpi.souscription.dossier.v1)', () => {
   // US-12, scénario « publication »
-  it('dossier D-1041 de 5 parts à 200 € en pleine propriété sur TREU', () => {
+  it('dossier BS-2026-001041 de 5 parts à 200 € en pleine propriété sur TREU', () => {
     expect(construireMessage(dossierExemple())).toMatchObject({
       idMessage: '6f1c2b1e-0000-4000-8000-000000001041',
-      idDossier: 'D-1041',
+      idDossier: 'BS-2026-001041',
       codeSCPI: 'TREU',
       nombreParts: 5,
       prixPart: 200,

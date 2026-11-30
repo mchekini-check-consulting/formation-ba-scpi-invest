@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 const DOSSIER = {
   id: 42,
-  numero: 'D-42',
+  numero: 'BS-2026-000042',
   scpiId: 7,
   scpiNom: 'SCPI Exemple',
   gerant: 'Gestion Exemple',
@@ -28,7 +28,7 @@ const DOSSIER = {
 const ACCEPTE = {
   ...DOSSIER,
   id: 1015,
-  numero: 'D-1015',
+  numero: 'BS-2026-001015',
   statut: 'acceptee_attente_paiement',
   accuseReceptionLe: '2026-11-13T09:30:00.000Z',
   paiement: {
@@ -133,7 +133,7 @@ describe('un seul écran pour toutes les étapes (correction de l’US-16)', () 
       'Nombre de parts',
       'Montant',
     ]);
-    expect(ligne('Numéro de dossier')).toBe('D-42');
+    expect(ligne('Numéro de dossier')).toBe('BS-2026-000042');
     expect(ligne('Nombre de parts')).toBe('5');
     expect(ligne('Type d’investissement')).toBe('Pleine propriété');
     expect(ligne('Date de la demande')).toBe('24/11/2026');
@@ -195,7 +195,7 @@ describe('un seul écran pour toutes les étapes (correction de l’US-16)', () 
     expect(ligne('Reçue par la SCPI')).not.toContain('/');
   });
 
-  it('dossier accepté (D-1015) : référence, IBAN, BIC et montant à virer', async () => {
+  it('dossier accepté (BS-2026-001015) : référence, IBAN, BIC et montant à virer', async () => {
     await afficher({ lire: lire(ACCEPTE) });
     attendreEcranComplet();
     expect(frise()).toEqual([
@@ -255,12 +255,12 @@ describe('un seul écran pour toutes les étapes (correction de l’US-16)', () 
     expect(screen.queryByRole('button', { name: /Copier/ })).toBeNull();
   });
 
-  it('dossier refusé (D-1002) : frise arrêtée à « Refusée », motif et lien vers le catalogue', async () => {
+  it('dossier refusé (BS-2026-001002) : frise arrêtée à « Refusée », motif et lien vers le catalogue', async () => {
     await afficher({
       lire: lire({
         ...DOSSIER,
         id: 1002,
-        numero: 'D-1002',
+        numero: 'BS-2026-001002',
         statut: 'refusee',
         motifRefus: 'Dossier KYC incomplet',
       }),

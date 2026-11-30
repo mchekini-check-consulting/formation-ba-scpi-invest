@@ -1,6 +1,7 @@
 import { apiBase } from './api.js';
 import { oublierEtat } from './catalogue/etat.js';
 import { oublierFiltres } from './catalogue/filtres.js';
+import { oublierFiltres as oublierFiltresPortefeuille } from './portefeuille/filtres.js';
 import { oublierRappelFerme } from './navigation/rappel.js';
 
 // Seul fichier du frontend qui connaît le fournisseur d'identité (Better-Auth via le
@@ -176,8 +177,9 @@ export async function deconnecter(base = apiBase(), delaiMs = DELAI_DECONNEXION_
   } finally {
     clearTimeout(minuteur);
     memoriser(null);
-    // Filtres du Catalogue gardés jusqu'à la déconnexion (US-10a)
+    // Filtres du Catalogue et du portefeuille gardés jusqu'à la déconnexion (US-10a, US-24)
     oublierFiltres();
+    oublierFiltresPortefeuille();
     oublierEtat();
     oublierRappelFerme();
   }

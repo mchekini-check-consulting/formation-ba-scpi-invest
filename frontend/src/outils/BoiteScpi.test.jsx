@@ -46,11 +46,11 @@ const DONNEES = {
     {
       partition: 0,
       offset: '2',
-      cle: 'D-1041',
+      cle: 'BS-2026-001041',
       recuLe: '2026-11-26T11:00:00.000Z',
       doublon: true,
       invalide: false,
-      message: dossier('D-1041', 'a'),
+      message: dossier('BS-2026-001041', 'a'),
     },
     {
       partition: 0,
@@ -65,11 +65,11 @@ const DONNEES = {
     {
       partition: 0,
       offset: '0',
-      cle: 'D-1042',
+      cle: 'BS-2026-001042',
       recuLe: '2026-11-26T10:00:00.000Z',
       doublon: false,
       invalide: false,
-      message: dossier('D-1042', 'b', {
+      message: dossier('BS-2026-001042', 'b', {
         codeSCPI: 'IRZE',
         typeInvestissement: 'NUE_PROPRIETE',
         investisseur: { ...dossier('x', 'y').investisseur, profil: null },
@@ -102,7 +102,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
     expect(within(liste).getByText('message illisible')).toBeTruthy();
     expect(within(liste).getByText('doublon')).toBeTruthy();
     expect(screen.getByText('Kafka connecté')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Demande D-1041 — SCPI TREU' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Demande BS-2026-001041 — SCPI TREU' })).toBeTruthy();
     expect(screen.getByText('doublon : même idMessage déjà reçu')).toBeTruthy();
   });
 
@@ -120,14 +120,14 @@ describe('boîte de réception de la SCPI (dev)', () => {
 
   // US-13
   it('Accusé de réception : envoyé pour le dossier ouvert, avec son idMessage', async () => {
-    const envoyer = vi.fn().mockResolvedValue({ idMessage: 'acc-1', idDossier: 'D-1041' });
+    const envoyer = vi.fn().mockResolvedValue({ idMessage: 'acc-1', idDossier: 'BS-2026-001041' });
     afficher(undefined, true, envoyer);
     fireEvent.click(await screen.findByRole('button', { name: 'Accusé de réception' }));
     expect(await screen.findByRole('status')).toHaveProperty(
       'textContent',
       'Accusé de réception envoyé — idMessage acc-1',
     );
-    expect(envoyer).toHaveBeenCalledWith('D-1041', 'normal');
+    expect(envoyer).toHaveBeenCalledWith('BS-2026-001041', 'normal');
   });
 
   it.each([
@@ -138,7 +138,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
     afficher(undefined, true, envoyer);
     fireEvent.click(await screen.findByRole('button', { name: nom }));
     expect((await screen.findByRole('status')).textContent).toContain(texte);
-    expect(envoyer).toHaveBeenCalledWith('D-1041', variante);
+    expect(envoyer).toHaveBeenCalledWith('BS-2026-001041', variante);
   });
 
   it('envoi refusé : message de la société de gestion affiché', async () => {
@@ -174,15 +174,15 @@ describe('boîte de réception de la SCPI (dev)', () => {
     afficher();
     fireEvent.click(await screen.findByRole('tab', { name: 'JSON brut' }));
     const json = document.querySelector('.boite-scpi__json').textContent;
-    expect(json).toContain('"idDossier": "D-1041"');
+    expect(json).toContain('"idDossier": "BS-2026-001041"');
     expect(json).not.toContain('Martin');
   });
 
   it('sélection d’un autre message ; message illisible : texte brut', async () => {
     afficher();
     const liste = await screen.findByRole('navigation', { name: 'Messages reçus' });
-    fireEvent.click(within(liste).getByText('D-1042'));
-    expect(screen.getByRole('heading', { name: 'Demande D-1042 — SCPI IRZE' })).toBeTruthy();
+    fireEvent.click(within(liste).getByText('BS-2026-001042'));
+    expect(screen.getByRole('heading', { name: 'Demande BS-2026-001042 — SCPI IRZE' })).toBeTruthy();
     expect(screen.getByText('aucun profil validé')).toBeTruthy();
 
     fireEvent.click(within(liste).getByText('sans clé'));
@@ -196,7 +196,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
     fireEvent.change(champ, { target: { value: 'irze' } });
     const liste = screen.getByRole('navigation', { name: 'Messages reçus' });
     expect(within(liste).getAllByRole('button')).toHaveLength(1);
-    fireEvent.change(champ, { target: { value: 'D-9999' } });
+    fireEvent.change(champ, { target: { value: 'BS-2026-009999' } });
     expect(screen.getByText('Aucun résultat.')).toBeTruthy();
   });
 
@@ -245,6 +245,6 @@ describe('formatage', () => {
     expect(date(null)).toBe('—');
     const m = masquer({ investisseur: { email: 'a@b', identite: { nom: 'X' } } });
     expect(m).toEqual({ investisseur: { email: '•••', identite: { nom: '•••' } } });
-    expect(masquer({ idDossier: 'D-1' })).toEqual({ idDossier: 'D-1' });
+    expect(masquer({ idDossier: 'BS-2026-000001' })).toEqual({ idDossier: 'BS-2026-000001' });
   });
 });

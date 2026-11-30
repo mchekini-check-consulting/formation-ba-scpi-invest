@@ -57,7 +57,7 @@ export function construireMessage(dossier: DossierATransmettre) {
   const { reponsesKyc: kyc, profil } = dossier;
   return {
     idMessage: dossier.idMessage,
-    idDossier: numeroDossier(dossier.id),
+    idDossier: numeroDossier(dossier.id, dossier.demandeLe),
     codeSCPI: dossier.codeScpi,
     nombreParts: dossier.nombreParts,
     prixPart: dossier.prixPart,

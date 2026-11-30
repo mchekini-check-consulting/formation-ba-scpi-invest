@@ -22,8 +22,11 @@
   align-items: center;
 }
 
+/* Mise en page des cartes selon la largeur du bloc (et non de la fenêtre) : avec le
+   panneau « Filtres » (US-24), le bloc est plus étroit */
 .portefeuille__bloc {
   min-width: 0;
+  container: bloc-scpis / inline-size;
 }
 
 .portefeuille__scpis {
@@ -264,8 +267,8 @@
   background: #fff;
 }
 
-/* Écran moyen : chiffres en 2 colonnes sous le nom */
-@media (width <= 1100px) {
+/* Bloc moyen : chiffres en 2 colonnes sous le nom */
+@container bloc-scpis (width <= 860px) {
   .portefeuille__entete-scpi {
     grid-template-columns: 52px repeat(2, minmax(0, 1fr)) 24px;
     row-gap: 12px;
@@ -289,8 +292,8 @@
   }
 }
 
-/* Téléphone : un chiffre par ligne */
-@media (width <= 560px) {
+/* Bloc étroit (téléphone) : un chiffre par ligne */
+@container bloc-scpis (width <= 480px) {
   .portefeuille__entete-scpi {
     grid-template-columns: 52px minmax(0, 1fr) 24px;
   }
@@ -307,4 +310,48 @@
   .portefeuille__chevron {
     grid-column: 3;
   }
+}
+
+/* --- US-24 : filtres, au style du Catalogue (catalogue/filtres.css) ------------------ */
+
+.portefeuille__outils {
+  display: flex;
+  gap: 12px;
+}
+
+.portefeuille .barre-filtres {
+  margin: 0;
+}
+
+/* Période de souscription : deux dates côte à côte */
+.portefeuille__dates {
+  display: flex;
+  gap: 10px;
+}
+
+.portefeuille__dates label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--encre-douce);
+}
+
+.portefeuille__dates input {
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--bordure-champ, #d6cfc0);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--encre);
+}
+
+/* Bouton « Filtres » tout à droite, comme dans le Catalogue (catalogue.css) */
+.portefeuille__outils .barre-filtres__bouton {
+  margin-left: auto;
 }

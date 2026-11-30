@@ -946,7 +946,17 @@ export function depotPortefeuille(db: Db): DepotPortefeuille {
                d.motif_refus as "motifRefus",
                (select t.taux::float8 from scpi_taux_distribution t
                  where t.scpi_id = d.scpi_id
-                 order by t.annee desc nulls last, t.id desc limit 1) as "tauxDistribution"
+                 order by t.annee desc nulls last, t.id desc limit 1) as "tauxDistribution",
+               coalesce((select json_agg(json_build_object('pays', l.pays,
+                                  'pourcentage', l.pourcentage::float8)
+                                  order by l.pourcentage desc, l.pays)
+                           from scpi_localisation l where l.scpi_id = d.scpi_id),
+                        '[]'::json) as pays,
+               coalesce((select json_agg(json_build_object('secteur', s.secteur,
+                                  'pourcentage', s.pourcentage::float8)
+                                  order by s.pourcentage desc, s.secteur)
+                           from scpi_secteurs s where s.scpi_id = d.scpi_id),
+                        '[]'::json) as secteurs
         from dossier_investissement d
         left join scpi_catalog c on c.id = d.scpi_id
         where d.utilisateur_id = ${utilisateurId}`);

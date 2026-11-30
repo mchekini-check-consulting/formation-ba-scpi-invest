@@ -11,7 +11,7 @@ const UTILISATEUR = { id: 'u1', email: 'jean@exemple.fr' };
 const SAISIE = { scpiId: 7, nombreParts: 5, type: 'pleine_propriete' };
 const DOSSIER = {
   id: 42,
-  numero: 'D-42',
+  numero: 'BS-2026-000042',
   scpiId: 7,
   scpiNom: 'SCPI Exemple',
   gerant: 'Gestion Exemple',

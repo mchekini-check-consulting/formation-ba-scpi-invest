@@ -21,10 +21,12 @@ const canal = (producteur: ReturnType<typeof fauxProducteur>, log = captureLogs(
 describe('canal Kafka', () => {
   it('publie le message avec sa clé et renvoie l’accusé', async () => {
     const producteur = fauxProducteur();
-    const accuse = await canal(producteur).publier('t', 'D-1041', { idDossier: 'D-1041' });
+    const accuse = await canal(producteur).publier('t', 'BS-2026-001041', {
+      idDossier: 'BS-2026-001041',
+    });
     expect(accuse).toEqual({ topic: 't', partition: 2, offset: '7' });
     expect(producteur.send).toHaveBeenCalledWith({
-      messages: [{ topic: 't', key: 'D-1041', value: { idDossier: 'D-1041' } }],
+      messages: [{ topic: 't', key: 'BS-2026-001041', value: { idDossier: 'BS-2026-001041' } }],
     });
     expect(canal(producteur).active).toBe(true);
   });
@@ -44,7 +46,7 @@ describe('canal Kafka', () => {
     const { log, lignes } = captureLogs('debug');
     const producteur = fauxProducteur(vi.fn().mockRejectedValue(new Error('refusé')));
     await expect(
-      canal(producteur, log).publier('t', 'D-1041', { nom: 'Martin' }),
+      canal(producteur, log).publier('t', 'BS-2026-001041', { nom: 'Martin' }),
     ).rejects.toThrow();
     expect(lignes.at(-1)).toMatchObject({
       layer: 'service',
@@ -53,7 +55,7 @@ describe('canal Kafka', () => {
     });
     const texte = JSON.stringify(lignes);
     expect(texte).not.toContain('Martin');
-    expect(texte).not.toContain('D-1041');
+    expect(texte).not.toContain('BS-2026-001041');
   });
 
   it('fermer : ferme le producteur', async () => {
