@@ -8,12 +8,22 @@ afterEach(cleanup);
 const IDENTITE = () =>
   Promise.resolve({ nomComplet: 'Marie Curie', email: 'm@x.fr', profil: null });
 const ENREGISTREES = { revenuNetImposable: 40000, situationFamiliale: 'seul', nombreEnfants: 0 };
+// US-07 : estimation du portefeuille sans revenu (aucun investissement actif)
+const SANS_REVENU = {
+  avecInformations: false,
+  lignes: [],
+  revenus: 0,
+  impot: 0,
+  net: 0,
+  periode: { debut: '2026-12-01', fin: '2027-11-30' },
+};
 
 async function afficher(proprietes = {}) {
   const props = {
     lire: vi.fn().mockResolvedValue(null),
     enregistrer: vi.fn().mockImplementation((informations) => Promise.resolve(informations)),
     effacer: vi.fn().mockResolvedValue(null),
+    estimer: vi.fn().mockResolvedValue(SANS_REVENU),
     seDeconnecter: vi.fn(),
     chargerIdentite: IDENTITE,
     ...proprietes,
@@ -206,5 +216,59 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
     await afficher({ lire: vi.fn().mockRejectedValue(new Error('réseau')) });
     expect(screen.getByRole('alert').textContent).toContain('n’ont pas pu être chargées');
     expect(screen.queryByRole('form')).toBeNull();
+  });
+});
+
+describe('Mes informations fiscales : bloc d’estimation (US-07, SCPI-256)', () => {
+  const bloc = () =>
+    screen.getByRole('region', { name: 'Estimation fiscale de mes revenus de SCPI' });
+
+  it('calculée à l’ouverture', async () => {
+    const { estimer } = await afficher();
+    expect(estimer).toHaveBeenCalledTimes(1);
+    expect(within(bloc()).getByText(/Aucun investissement actif/)).toBeTruthy();
+  });
+
+  it('recalculée après « Enregistrer » et après « Effacer »', async () => {
+    const { estimer } = await afficher();
+    saisir('40000');
+    await cliquer('Seul');
+    await cliquer('Enregistrer');
+    expect(estimer).toHaveBeenCalledTimes(2);
+
+    await cliquer('Effacer mes informations');
+    await cliquer('Effacer');
+    expect(estimer).toHaveBeenCalledTimes(3);
+  });
+
+  it('pas recalculée pendant la saisie ni si l’enregistrement échoue', async () => {
+    const { estimer } = await afficher({
+      enregistrer: vi.fn().mockRejectedValue(new ErreurApi(503, 'Service indisponible.')),
+    });
+    saisir('40000');
+    await cliquer('Seul');
+    await cliquer('Enregistrer');
+    expect(estimer).toHaveBeenCalledTimes(1);
+  });
+
+  it('calcul impossible : message dans le bloc, formulaire toujours utilisable', async () => {
+    await afficher({ estimer: vi.fn().mockRejectedValue(new Error('réseau')) });
+    expect(within(bloc()).getByRole('alert').textContent).toContain('n’a pas pu être calculée');
+    expect(revenu().disabled).toBe(false);
+  });
+
+  it('seule la dernière demande est affichée', async () => {
+    let terminerPremiere;
+    const estimer = vi
+      .fn()
+      .mockReturnValueOnce(new Promise((resolve) => (terminerPremiere = resolve)))
+      .mockResolvedValue({ ...SANS_REVENU });
+    await afficher({ estimer });
+    saisir('40000');
+    await cliquer('Seul');
+    await cliquer('Enregistrer');
+    await act(async () => terminerPremiere({ ...SANS_REVENU, lignes: null }));
+    // La première réponse (arrivée après la seconde) est ignorée : pas d'erreur d'affichage
+    expect(within(bloc()).getByText(/Aucun investissement actif/)).toBeTruthy();
   });
 });

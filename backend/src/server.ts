@@ -16,6 +16,8 @@ import { routesFiche } from './fiche/routes.js';
 import { creerFicheService } from './fiche/service.js';
 import { creerEstimationService } from './fiscalite/estimation.js';
 import { routesEstimationFiscale } from './fiscalite/routes-estimation.js';
+import { creerEstimationPortefeuilleService } from './fiscalite/estimation-portefeuille.js';
+import { routesEstimationPortefeuille } from './fiscalite/routes-estimation-portefeuille.js';
 import { routesFiscalite } from './fiscalite/routes.js';
 import { creerFiscaliteService } from './fiscalite/service.js';
 import { routesPortefeuille } from './portefeuille/routes.js';
@@ -119,6 +121,12 @@ const estimation = creerEstimationService(depotEstimation(db), depotFiscalite(db
 const demandes = creerDemandesService(depotDemandes(db));
 // US-20 (SCPI-267) : portefeuille, liste des investissements regroupés par SCPI
 const portefeuille = creerPortefeuilleService(depotPortefeuille(db));
+// US-07 (SCPI-256) : estimation fiscale du portefeuille (écran « Mes informations fiscales »)
+const estimationPortefeuille = creerEstimationPortefeuilleService(
+  depotEstimation(db),
+  depotFiscalite(db),
+  depotPortefeuille(db),
+);
 
 // US-07a : import du catalogue au démarrage puis chaque nuit à 2h (désactivé sans les variables R2)
 const tacheImport = demarrerImportNocturne(pool, db);
@@ -193,6 +201,7 @@ createApp(() => db.execute(sql`select 1`), logger, {
     routesInformations(informations, fournisseur),
     routesFiscalite(fiscalite, fournisseur),
     routesEstimationFiscale(estimation, fournisseur),
+    routesEstimationPortefeuille(estimationPortefeuille, fournisseur),
     routesDemandes(demandes, fournisseur),
     routesPortefeuille(portefeuille, fournisseur),
     // Avant le Catalogue : /scpis/comparables et /scpis/simulables ne doivent pas être pris pour une adresse /scpis/<id>

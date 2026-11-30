@@ -1,0 +1,129 @@
+/* Bloc « Estimation fiscale de mes revenus de SCPI » (US-07, EstimationFiscale.jsx), sous
+   le formulaire de l'écran « Mes informations fiscales » : carte blanche de la largeur du
+   formulaire et du récapitulatif réunis. */
+
+.estimation {
+  max-width: 1024px;
+  margin-top: 32px;
+  padding: 28px;
+  border-radius: var(--r-m);
+  background: #fff;
+  box-shadow:
+    0 1px 0 var(--ligne),
+    0 18px 40px -30px rgb(15 23 42 / 35%);
+}
+
+.estimation__titre {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--encre);
+}
+
+.estimation__periode {
+  margin: 6px 0 20px;
+  color: var(--encre-douce);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.estimation__banniere {
+  margin: 0 0 20px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--ocre);
+  border-radius: 10px;
+  background: var(--sable);
+  color: var(--encre);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.estimation__vide {
+  margin: 0;
+  color: var(--encre-douce);
+}
+
+.estimation__chiffres,
+.estimation__foyer {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+}
+
+.estimation__foyer {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ligne);
+}
+
+.estimation__chiffre dt {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--discret);
+}
+
+.estimation__chiffre dd {
+  margin: 4px 0 0;
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--encre);
+}
+
+.estimation__chiffre--fort dd {
+  color: var(--bleu);
+}
+
+.estimation__depassement {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--encre-douce);
+}
+
+.estimation__detail {
+  width: 100%;
+  margin-top: 20px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.estimation__detail caption {
+  margin-bottom: 8px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--encre);
+}
+
+.estimation__detail th,
+.estimation__detail td {
+  padding: 8px 0;
+  border-top: 1px solid var(--ligne);
+}
+
+.estimation__detail th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--encre-douce);
+}
+
+.estimation__detail td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .estimation {
+    padding: 20px;
+  }
+
+  .estimation__chiffres,
+  .estimation__foyer {
+    grid-template-columns: 1fr;
+  }
+}
