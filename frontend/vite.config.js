@@ -14,6 +14,11 @@ export default defineConfig({
         target: 'http://localhost:8081',
         rewrite: (path) => path.replace(/^\/api\/societe-gestion/, ''),
       },
+      // Backend banque-investisseur (banque simulée, port 8082) : avant /api, plus général
+      '/api/banque-investisseur': {
+        target: 'http://localhost:8082',
+        rewrite: (path) => path.replace(/^\/api\/banque-investisseur/, ''),
+      },
       '/api': {
         // BACKEND_URL : autre backend local (tests de bout en bout, playwright.config.ts)
         target: process.env.BACKEND_URL ?? 'http://localhost:8080',

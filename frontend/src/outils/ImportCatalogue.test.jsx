@@ -181,7 +181,7 @@ describe('outil d’import du catalogue (dev)', () => {
     ).toBeTruthy();
     expect(api.lireEtat).not.toHaveBeenCalled();
     expect(api.lireRapports).not.toHaveBeenCalled();
-    expect(document.title).toBe('SCPI Invest+ · Import du catalogue (dev)');
+    expect(document.title).toBe('SCPI+ · Import catalogue');
   });
 
   it('fichier sur R2, import automatique et backend, dates à la seconde', async () => {

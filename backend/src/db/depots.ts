@@ -32,6 +32,9 @@ import type { DepotOutilsImport } from '../outils/service.js';
 import type { DepotPortefeuille, LigneInvestissement } from '../portefeuille/service.js';
 import type { DossierATransmettre } from '../transmission/message.js';
 import type { DepotAccuseReception } from '../reception/accuse-service.js';
+import type { Decision, DepotDecision } from '../reception/decision-service.js';
+import type { DepotPaiement } from '../reception/paiement-service.js';
+import type { DepotDonneesTest } from '../outils/donnees-test-service.js';
 import type { DepotTransmission } from '../transmission/service.js';
 import {
   acceptationCgu,
@@ -989,6 +992,7 @@ export function depotTransmission(db: Db): DepotTransmission {
           select d.id::float8 as id,
                  d.id_message as "idMessage",
                  c.code as "codeScpi",
+                 c.delai_jouissance as "delaiJouissance",
                  d.nombre_parts as "nombreParts",
                  d.prix_part::float8 as "prixPart",
                  d.montant::float8 as montant,
@@ -1090,6 +1094,142 @@ export function depotAccuseReception(db: Db): DepotAccuseReception {
           })
           .where(eq(dossierInvestissement.id, accuse.idDossier));
         return avance ? 'statut_change' : 'date_seule';
+      });
+    },
+  };
+}
+
+// US-14 (SCPI-262) : décision de la SCPI partenaire. Dossier verrouillé pendant la
+// transaction ; idMessage retenu seulement si la décision est appliquée (un message rejeté
+// ne modifie rien, règle C3).
+const STATUTS_EN_ATTENTE_DE_DECISION = new Set(['demande_envoyee', 'demande_recue']);
+
+// Transaction en cours (même requêtes que db)
+type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0];
+type ChangementsDossier = Partial<typeof dossierInvestissement.$inferInsert>;
+
+// Changements du dossier selon la décision, ou null si la référence de virement fixée par
+// la SCPI est déjà attribuée à un autre dossier (le paiement ne pourrait pas être rapproché)
+async function changementsDecision(
+  tx: Transaction,
+  decision: Decision,
+): Promise<ChangementsDossier | null> {
+  if (decision.decision === 'REFUSEE') {
+    return { statut: 'refusee', motifRefus: decision.motif };
+  }
+  const prise = await tx
+    .select({ id: dossierInvestissement.id })
+    .from(dossierInvestissement)
+    .where(eq(dossierInvestissement.referenceVirement, decision.reference))
+    .limit(1);
+  if (prise.length > 0) return null;
+  return {
+    statut: 'acceptee_attente_paiement',
+    ibanPaiement: decision.iban,
+    bicPaiement: decision.bic,
+    referenceVirement: decision.reference,
+  };
+}
+
+export function depotDecision(db: Db): DepotDecision {
+  return {
+    async enregistrer(decision, topic) {
+      return db.transaction(async (tx) => {
+        const [dossier] = await tx
+          .select({ statut: dossierInvestissement.statut })
+          .from(dossierInvestissement)
+          .where(eq(dossierInvestissement.id, decision.idDossier))
+          .for('update');
+        if (!dossier) return 'dossier_inconnu';
+
+        // Règle C3 : un idMessage déjà traité n'a aucun effet (avant le contrôle du statut :
+        // le doublon d'une décision appliquée trouve le dossier déjà décidé)
+        const [dejaTraite] = await tx
+          .select({ idMessage: messageRecu.idMessage })
+          .from(messageRecu)
+          .where(eq(messageRecu.idMessage, decision.idMessage));
+        if (dejaTraite) return 'doublon';
+        if (!STATUTS_EN_ATTENTE_DE_DECISION.has(dossier.statut)) return 'deja_decide';
+
+        const changements = await changementsDecision(tx, decision);
+        if (!changements) return 'reference_prise';
+
+        const nouveau = await tx
+          .insert(messageRecu)
+          .values({ idMessage: decision.idMessage, topic })
+          .onConflictDoNothing()
+          .returning({ idMessage: messageRecu.idMessage });
+        if (nouveau.length === 0) return 'doublon';
+
+        await tx
+          .update(dossierInvestissement)
+          .set({ ...changements, modifieLe: sql`now()` })
+          .where(eq(dossierInvestissement.id, decision.idDossier));
+        return decision.decision === 'ACCEPTEE' ? 'acceptee' : 'refusee';
+      });
+    },
+  };
+}
+
+// US-15 (SCPI-263) : paiement reçu par la SCPI partenaire. Dossier retrouvé par sa référence
+// de virement et verrouillé pendant la transaction ; idMessage retenu seulement si le
+// paiement est appliqué (un message rejeté ne modifie rien, règle C3). Date de paiement
+// enregistrée à minuit, heure de Paris.
+export function depotPaiement(db: Db): DepotPaiement {
+  return {
+    async enregistrer(paiement, topic) {
+      return db.transaction(async (tx) => {
+        const [dossier] = await tx
+          .select({ id: dossierInvestissement.id, statut: dossierInvestissement.statut })
+          .from(dossierInvestissement)
+          .where(eq(dossierInvestissement.referenceVirement, paiement.reference))
+          .for('update');
+        if (!dossier) return 'reference_inconnue';
+
+        // Règle C3 : un idMessage déjà traité n'a aucun effet (avant le contrôle du statut :
+        // le doublon d'un paiement appliqué trouve le dossier déjà actif)
+        const [dejaTraite] = await tx
+          .select({ idMessage: messageRecu.idMessage })
+          .from(messageRecu)
+          .where(eq(messageRecu.idMessage, paiement.idMessage));
+        if (dejaTraite) return 'doublon';
+        if (dossier.statut !== 'acceptee_attente_paiement') return 'statut_incompatible';
+
+        const nouveau = await tx
+          .insert(messageRecu)
+          .values({ idMessage: paiement.idMessage, topic })
+          .onConflictDoNothing()
+          .returning({ idMessage: messageRecu.idMessage });
+        if (nouveau.length === 0) return 'doublon';
+
+        await tx
+          .update(dossierInvestissement)
+          .set({
+            statut: 'investissement_actif',
+            paiementLe: sql`(${paiement.datePaiement}::date)::timestamp at time zone 'Europe/Paris'`,
+            jouissanceLe: paiement.dateJouissance,
+            modifieLe: sql`now()`,
+          })
+          .where(eq(dossierInvestissement.id, dossier.id));
+        return 'paye';
+      });
+    },
+  };
+}
+
+// Outil de test (dev) : remise à zéro des demandes d'investissement. Comptes, KYC,
+// catalogue et paramètres ne sont pas touchés.
+export function depotDonneesTest(db: Db): DepotDonneesTest {
+  return {
+    async viderDemandes() {
+      return db.transaction(async (tx) => {
+        const dossiers = await tx
+          .delete(dossierInvestissement)
+          .returning({ id: dossierInvestissement.id });
+        const messages = await tx
+          .delete(messageRecu)
+          .returning({ idMessage: messageRecu.idMessage });
+        return { dossiers: dossiers.length, messagesTraites: messages.length };
       });
     },
   };

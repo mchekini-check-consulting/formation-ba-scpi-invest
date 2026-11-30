@@ -4,6 +4,7 @@
 //                      messages : [{ partition, offset, cle, recuLe, doublon, invalide,
 //                                    message, brut }] } (plus récent d'abord)
 //   POST /accuses  -> accusé de réception envoyé à SCPI Invest (US-13)
+//   POST /decisions -> décision (acceptée, refusée) envoyée à SCPI Invest (US-14)
 // Ouvert sans connexion ; ailleurs qu'en dev, le backend répond 404.
 import { apiBase } from '../api.js';
 
@@ -34,6 +35,64 @@ export async function envoyerAccuse(
     throw new Error(corps.message ?? `La société de gestion ne répond pas (${reponse.status}).`);
   }
   return corps.message;
+}
+
+// US-14 : la SCPI envoie sa décision sur un dossier à SCPI Invest
+//   POST /decisions { idDossier, variante: acceptee | refusee | doublon | invalide,
+//                     libelleMotif } -> 201 { message }
+export async function envoyerDecision(
+  idDossier,
+  variante,
+  libelleMotif = '',
+  base = apiBase(location.hostname, BACKEND),
+) {
+  const reponse = await fetch(`${base}/decisions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ idDossier, variante, libelleMotif }),
+  });
+  const corps = await reponse.json().catch(() => ({}));
+  if (!reponse.ok) {
+    throw new Error(corps.message ?? `La société de gestion ne répond pas (${reponse.status}).`);
+  }
+  return corps.message;
+}
+
+// Remise à zéro des données de test (dev) : les trois backends du parcours de souscription
+// vident leurs demandes, l'un après l'autre :
+//   backend             POST /outils/donnees-test/remise-a-zero -> { dossiers, messagesTraites }
+//   banque-investisseur POST /remise-a-zero -> { virements }
+//   societe-gestion     POST /remise-a-zero -> { decisions, virements, messagesBoite, kafka }
+// Arrêt à la première étape en échec : les étapes déjà faites restent faites.
+export const ETAPES_REMISE_A_ZERO = [
+  {
+    cle: 'plateforme',
+    nom: 'SCPI Invest',
+    backend: 'backend',
+    route: '/outils/donnees-test/remise-a-zero',
+  },
+  { cle: 'banque', nom: 'Banque', backend: 'banque-investisseur', route: '/remise-a-zero' },
+  { cle: 'scpi', nom: 'SCPI', backend: BACKEND, route: '/remise-a-zero' },
+];
+
+export async function remettreAZero(hostname = location.hostname) {
+  const resultats = {};
+  for (const { cle, nom, backend, route } of ETAPES_REMISE_A_ZERO) {
+    let reponse;
+    try {
+      reponse = await fetch(`${apiBase(hostname, backend)}${route}`, { method: 'POST' });
+    } catch {
+      reponse = null;
+    }
+    if (!reponse?.ok) {
+      return {
+        resultats,
+        erreur: `${nom} ne répond pas${reponse ? ` (${reponse.status})` : ''} : remise à zéro arrêtée à cette étape.`,
+      };
+    }
+    resultats[cle] = await reponse.json();
+  }
+  return { resultats, erreur: null };
 }
 
 // ---- Affichage (BoiteScpi.jsx) --------------------------------------------------------

@@ -76,3 +76,40 @@ describe('boîte de réception de la société de gestion', () => {
     expect(boite.compteurs().lus).toBe(3);
   });
 });
+
+describe('dossier reçu, repris à l’acceptation (US-15)', () => {
+  const recu = (offset: number, champs: Record<string, unknown>) => ({
+    partition: 0,
+    offset,
+    valeur: JSON.stringify({ idDossier: 'BS-2026-001015', codeSCPI: 'COME', ...champs }),
+  });
+
+  it('code SCPI, montant et délai de jouissance du dossier le plus récent', () => {
+    const boite = creerBoite();
+    boite.ajouter(recu(0, { idMessage: 'a', montant: 1000, delaiJouissance: 3 }));
+    boite.ajouter(recu(1, { idMessage: 'b', montant: 3000, delaiJouissance: 5 }));
+    expect(boite.dossier('BS-2026-001015')).toEqual({
+      codeScpi: 'COME',
+      montant: 3000,
+      delaiJouissance: 5,
+    });
+  });
+
+  it.each([[undefined], [-1], [2.5], ['5']])(
+    'délai de jouissance absent ou invalide (%j) : null',
+    (delaiJouissance) => {
+      const boite = creerBoite();
+      boite.ajouter(recu(0, { idMessage: 'a', montant: 3000, delaiJouissance }));
+      expect(boite.dossier('BS-2026-001015')?.delaiJouissance).toBeNull();
+    },
+  );
+
+  it('doublon et message incomplet ignorés ; dossier inconnu : null', () => {
+    const boite = creerBoite();
+    boite.ajouter(recu(0, { idMessage: 'a', montant: 3000 }));
+    boite.ajouter(recu(1, { idMessage: 'a', montant: 9999 })); // doublon
+    boite.ajouter(recu(2, { idMessage: 'c', montant: 'beaucoup' })); // incomplet
+    expect(boite.dossier('BS-2026-001015')?.montant).toBe(3000);
+    expect(boite.dossier('BS-2026-000404')).toBeNull();
+  });
+});

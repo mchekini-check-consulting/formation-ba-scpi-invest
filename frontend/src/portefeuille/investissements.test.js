@@ -16,7 +16,9 @@ describe('libellés de « Mon portefeuille » (US-20)', () => {
 
   it('statut court du tableau', () => {
     expect(libelleStatutCourt('investissement_actif')).toBe('Actif');
-    expect(libelleStatutCourt('acceptee_attente_paiement')).toBe('En attente de paiement');
+    expect(libelleStatutCourt('acceptee_attente_paiement')).toBe(
+      'Acceptée, en attente de paiement',
+    );
     expect(libelleStatutCourt('refusee')).toBe('Refusée');
     expect(libelleStatutCourt('demande_envoyee')).toBe('Demande envoyée');
   });

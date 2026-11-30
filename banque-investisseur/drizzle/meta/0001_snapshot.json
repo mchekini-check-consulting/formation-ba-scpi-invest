@@ -1,0 +1,98 @@
+{
+  "id": "b0986a1a-f3c9-4f6d-a8cc-36b66a56b082",
+  "prevId": "796a53e4-1b74-4373-b36e-556a30047712",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.virement_emis": {
+      "name": "virement_emis",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "virement_emis_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "id_message": {
+          "name": "id_message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "iban_beneficiaire": {
+          "name": "iban_beneficiaire",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bic_beneficiaire": {
+          "name": "bic_beneficiaire",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "montant": {
+          "name": "montant",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "libelle": {
+          "name": "libelle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "date_execution": {
+          "name": "date_execution",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "emis_le": {
+          "name": "emis_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "virement_emis_id_message_unique": {
+          "name": "virement_emis_id_message_unique",
+          "nullsNotDistinct": false,
+          "columns": ["id_message"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

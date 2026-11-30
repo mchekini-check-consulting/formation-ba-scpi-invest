@@ -8,6 +8,20 @@
       "when": 1794078659262,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796046441364,
+      "tag": "0001_decision_envoyee",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796055066495,
+      "tag": "0002_paiement_virement",
+      "breakpoints": true
     }
   ]
 }

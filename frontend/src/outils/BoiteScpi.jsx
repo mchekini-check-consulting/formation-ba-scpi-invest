@@ -2,13 +2,24 @@
 // « B · Boîte de réception ») : les messages que SCPI Invest publie vers la SCPI partenaire
 // (topic scpi.souscription.dossier.v1, US-12), tels que la société de gestion simulée
 // (backend societe-gestion) les lit dans Kafka. « Accusé de réception » (US-13) renvoie
-// l'accusé à SCPI Invest (avec deux variantes pour tester les règles C3 : doublon,
-// message invalide) ; la décision (US-14) viendra plus tard.
+// l'accusé à SCPI Invest ; « Accepter » et « Refuser » (US-14) lui envoient la décision
+// (refus avec un motif facultatif). Chacun a deux variantes pour tester les règles C3 :
+// doublon, message invalide.
 // Les messages contiennent le KYC : identité, coordonnées et email masqués par défaut.
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
 import { EnTete, LienInterne } from '../MiseEnPage.jsx';
-import { date, envoyerAccuse, euros, lireMessages, MASQUE, masquer } from './boiteScpi.js';
+import { useOnglet } from './onglet.js';
+import {
+  date,
+  envoyerAccuse,
+  envoyerDecision,
+  euros,
+  lireMessages,
+  MASQUE,
+  masquer,
+  remettreAZero,
+} from './boiteScpi.js';
 import { outilsDeTestVisibles } from './environnement.js';
 import './boite-scpi.css';
 import './outils.css';
@@ -47,17 +58,17 @@ const cle = (m) => `${m.partition}-${m.offset}`;
 export default function BoiteScpi({
   lire = lireMessages,
   envoyer = envoyerAccuse,
+  decider = envoyerDecision,
+  remettre = remettreAZero,
   visible = outilsDeTestVisibles(),
 }) {
-  useEffect(() => {
-    document.title = 'SCPI Invest+ · Boîte de réception de la SCPI (dev)';
-  }, []);
+  useOnglet('SCPI+ · Boîte SCPI', '/favicon-scpi.svg');
 
   return (
     <div className="cadre outils boite-scpi">
       <EnTete actions={false} />
       {visible ? (
-        <Boite lire={lire} envoyer={envoyer} />
+        <Boite lire={lire} envoyer={envoyer} decider={decider} remettre={remettre} />
       ) : (
         <section className="outils__ferme">
           <h1 className="titre-section">Outil indisponible dans cet environnement</h1>
@@ -71,12 +82,15 @@ export default function BoiteScpi({
   );
 }
 
-function Boite({ lire, envoyer }) {
+function Boite({ lire, envoyer, decider, remettre }) {
   const requete = useQuery({ queryKey: ['outils', 'boite-scpi'], queryFn: () => lire() });
   const [recherche, setRecherche] = useState('');
   const [choisi, setChoisi] = useState(null);
 
   const messages = useMemo(() => requete.data?.messages ?? [], [requete.data]);
+  // US-14 : décisions déjà envoyées, par numéro de dossier (plus récente d'abord)
+  const decisions = requete.data?.decisions ?? {};
+  const decisionsDe = (m) => decisions[m.message?.idDossier] ?? [];
   const filtres = useMemo(() => {
     const texte = recherche.trim().toUpperCase();
     return messages.filter(
@@ -111,6 +125,7 @@ function Boite({ lire, envoyer }) {
           </button>
         </div>
       </div>
+      <RemiseAZero remettre={remettre} />
 
       {requete.isPending && <p className="boite-scpi__info">Chargement des messages…</p>}
       {requete.isError && (
@@ -139,19 +154,176 @@ function Boite({ lire, envoyer }) {
               <Element
                 key={cle(m)}
                 m={m}
+                derniere={decisionsDe(m)[0]}
                 actif={ouvert && cle(m) === cle(ouvert)}
                 choisir={() => setChoisi(cle(m))}
               />
             ))}
           </nav>
           <section className="boite-scpi__lecture">
-            {ouvert ? <Lecture key={cle(ouvert)} m={ouvert} envoyer={envoyer} /> : null}
+            {ouvert ? (
+              <Lecture
+                key={cle(ouvert)}
+                m={ouvert}
+                decisions={decisionsDe(ouvert)}
+                envoyer={envoyer}
+                decider={decider}
+              />
+            ) : null}
           </section>
         </div>
+      )}
+      {requete.data && <VirementsRecus virements={requete.data.virements ?? []} />}
+    </section>
+  );
+}
+
+// US-15 : virements reçus sur le compte de la SCPI (émis depuis « Ma banque ») et résultat
+// du rapprochement : rapproché (paiement envoyé à SCPI Invest) ou anomalie (motif)
+export function VirementsRecus({ virements }) {
+  return (
+    <section className="boite-scpi__virements" aria-label="Virements reçus">
+      <h2>Virements reçus sur le compte de la SCPI</h2>
+      <p className="boite-scpi__aide">
+        La SCPI rapproche chaque virement de ses dossiers acceptés : bon bénéficiaire, référence
+        dans le libellé, bon montant. Rapproché : le paiement est envoyé à SCPI Invest ; anomalie :
+        rien n’est envoyé.
+      </p>
+      {virements.length === 0 ? (
+        <p className="boite-scpi__info">Aucun virement reçu pour l’instant.</p>
+      ) : (
+        <table className="boite-scpi__table">
+          <thead>
+            <tr>
+              <th scope="col">Reçu le</th>
+              <th scope="col">Montant</th>
+              <th scope="col">Libellé</th>
+              <th scope="col">Résultat</th>
+            </tr>
+          </thead>
+          <tbody>
+            {virements.map((v) => (
+              <tr key={v.idMessage}>
+                <td>{date(v.recuLe)}</td>
+                <td>{euros(v.montant)}</td>
+                <td className="boite-scpi__mono">{v.libelle ?? '—'}</td>
+                <td>
+                  {v.statut === 'rapproche' ? (
+                    <>
+                      <span className="badge badge--acceptee">rapproché</span> dossier{' '}
+                      <b>{v.idDossier}</b> — paiement envoyé, jouissance au {jour(v.dateJouissance)}
+                    </>
+                  ) : (
+                    <>
+                      <span className="badge badge--refusee">anomalie</span> {v.motifAnomalie}
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </section>
   );
 }
+
+// Outil de test : remise à zéro des données de test des trois backends, après confirmation
+function RemiseAZero({ remettre }) {
+  const [confirmation, setConfirmation] = useState(false);
+  const client = useQueryClient();
+  const remise = useMutation({
+    mutationFn: () => remettre(),
+    onSettled: () => {
+      setConfirmation(false);
+      void client.invalidateQueries({ queryKey: ['outils', 'boite-scpi'] });
+    },
+  });
+  return (
+    <div className="boite-scpi__remise">
+      {!confirmation && (
+        <button
+          type="button"
+          className="btn btn--rouge"
+          onClick={() => setConfirmation(true)}
+          disabled={remise.isPending}
+        >
+          {remise.isPending ? 'Remise à zéro…' : 'Remettre à zéro les données de test'}
+        </button>
+      )}
+      {confirmation && (
+        <div
+          className="boite-scpi__confirmation"
+          role="alertdialog"
+          aria-labelledby="remise-titre"
+          aria-describedby="remise-texte"
+        >
+          <p id="remise-titre">
+            <b>Effacer toutes les demandes ?</b>
+          </p>
+          <p id="remise-texte">
+            Dossiers, décisions, virements et messages Kafka du parcours de souscription seront
+            définitivement effacés, y compris les essais des autres personnes sur cet environnement.
+            Les comptes, les KYC et le catalogue sont gardés.
+          </p>
+          <button type="button" className="btn btn--rouge" onClick={() => remise.mutate()}>
+            Oui, tout effacer
+          </button>{' '}
+          <button type="button" className="btn btn--clair" onClick={() => setConfirmation(false)}>
+            Annuler
+          </button>
+        </div>
+      )}
+      {remise.isSuccess && <BilanRemise bilan={remise.data} />}
+      {remise.isError && (
+        <p className="boite-scpi__erreur" role="alert">
+          {remise.error.message}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+
+function bilanKafka(kafka) {
+  if (!kafka.active) return 'Kafka désactivé ici : aucun message à effacer';
+  if (kafka.erreur) return `effacement des messages Kafka impossible (${kafka.erreur})`;
+  const total = Object.values(kafka.messagesEffaces).reduce((a, b) => a + b, 0);
+  return `${pluriel(total, 'message')} Kafka effacé${total > 1 ? 's' : ''}`;
+}
+
+export function BilanRemise({ bilan: { resultats, erreur } }) {
+  const { plateforme, banque, scpi } = resultats;
+  const kafkaEnErreur = Boolean(scpi?.kafka?.erreur);
+  return (
+    <div
+      className={erreur || kafkaEnErreur ? 'boite-scpi__erreur' : 'boite-scpi__succes'}
+      role={erreur || kafkaEnErreur ? 'alert' : 'status'}
+    >
+      <b>{erreur || kafkaEnErreur ? 'Remise à zéro incomplète' : 'Données de test effacées'}</b>
+      <ul>
+        {plateforme && (
+          <li>
+            SCPI Invest : {pluriel(plateforme.dossiers, 'dossier')},{' '}
+            {pluriel(plateforme.messagesTraites, 'message traité')}
+          </li>
+        )}
+        {banque && <li>Banque : {pluriel(banque.virements, 'virement émis')}</li>}
+        {scpi && (
+          <li>
+            SCPI : {pluriel(scpi.decisions, 'décision')}, {pluriel(scpi.virements, 'virement reçu')}
+            , {pluriel(scpi.messagesBoite, 'message')} de la boîte ; {bilanKafka(scpi.kafka)}
+          </li>
+        )}
+      </ul>
+      {erreur && <p>{erreur}</p>}
+    </div>
+  );
+}
+
+// Date AAAA-MM-JJ -> JJ/MM/AAAA
+const jour = (aaaammjj) => (aaaammjj ? aaaammjj.split('-').reverse().join('/') : '—');
 
 function Resume({ donnees }) {
   const { kafka, compteurs, messages } = donnees;
@@ -183,7 +355,13 @@ function Resume({ donnees }) {
   );
 }
 
-function Element({ m, actif, choisir }) {
+// US-14 : libellé d'une décision envoyée, pour un badge (minuscules) ou une phrase
+const DECISIONS = {
+  ACCEPTEE: { badge: 'acceptée', libelle: 'Acceptée', classe: 'badge--acceptee' },
+  REFUSEE: { badge: 'refusée', libelle: 'Refusée', classe: 'badge--refusee' },
+};
+
+function Element({ m, derniere, actif, choisir }) {
   const msg = m.message;
   return (
     <button
@@ -205,6 +383,11 @@ function Element({ m, actif, choisir }) {
             <span className="badge badge--code">{msg.codeSCPI}</span>
             {TYPES[msg.typeInvestissement] ?? msg.typeInvestissement}
             {m.doublon && <span className="badge badge--doublon">doublon</span>}
+            {derniere && DECISIONS[derniere.decision] && (
+              <span className={`badge ${DECISIONS[derniere.decision].classe}`}>
+                {DECISIONS[derniere.decision].badge}
+              </span>
+            )}
           </span>
         </>
       )}
@@ -212,38 +395,84 @@ function Element({ m, actif, choisir }) {
   );
 }
 
-// Bouton visible mais inactif tant que l'US n'est pas prête (info-bulle au survol)
-function Bientot({ libelle, classe, us }) {
+// Résultat affiché après un envoi, par message (accusé US-13, décision US-14) et variante
+const RESULTATS = {
+  'accuse:normal': 'Accusé de réception envoyé',
+  'accuse:doublon': 'Doublon envoyé (même idMessage) : SCPI Invest doit l’ignorer',
+  'accuse:invalide': 'Message invalide envoyé (sans dateReception) : SCPI Invest doit le rejeter',
+  'decision:acceptee': 'Décision envoyée : acceptée (avec IBAN, BIC et référence de virement)',
+  'decision:refusee': 'Décision envoyée : refusée',
+  'decision:doublon': 'Doublon de la décision envoyé (même idMessage) : SCPI Invest doit l’ignorer',
+  'decision:invalide': 'Décision invalide envoyée (sans decision) : SCPI Invest doit la rejeter',
+};
+
+// US-14 : décision(s) déjà envoyée(s) pour ce dossier. SCPI Invest n'applique que la
+// première ; les suivantes servent à tester la règle C3 « seconde décision ».
+function DecisionsEnvoyees({ decisions }) {
+  if (decisions.length === 0) return null;
   return (
-    <span className="boite-scpi__bientot" data-info={`Disponible avec l’${us}`}>
-      <button type="button" className={`btn ${classe}`} disabled>
-        {libelle}
-      </button>
-    </span>
+    <div className="boite-scpi__decisions" aria-label="Décisions envoyées">
+      <span className="boite-scpi__decisions-titre">
+        {decisions.length === 1
+          ? 'Décision déjà envoyée'
+          : `${decisions.length} décisions envoyées (la plus récente d’abord) — SCPI Invest n’applique que la première`}
+      </span>
+      <ul>
+        {decisions.map((d) => (
+          <li key={d.idMessage}>
+            <span className={`badge ${DECISIONS[d.decision]?.classe ?? ''}`}>
+              {DECISIONS[d.decision]?.libelle ?? d.decision}
+            </span>{' '}
+            le {date(d.envoyeeLe)}
+            {d.decision === 'REFUSEE' && (
+              <> — motif : {d.libelleMotif ? `« ${d.libelleMotif} »` : 'aucun (non communiqué)'}</>
+            )}
+            {d.referenceVirement && (
+              <>
+                {' '}
+                — référence de virement <b className="boite-scpi__mono">{d.referenceVirement}</b>
+              </>
+            )}{' '}
+            <span className="boite-scpi__mono">idMessage {d.idMessage}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
-const RESULTATS = {
-  normal: 'Accusé de réception envoyé',
-  doublon: 'Doublon envoyé (même idMessage) : SCPI Invest doit l’ignorer',
-  invalide: 'Message invalide envoyé (sans dateReception) : SCPI Invest doit le rejeter',
-};
-
-function Lecture({ m, envoyer }) {
+function Lecture({ m, decisions, envoyer, decider }) {
   const [details, setDetails] = useState(true);
+  // US-14 : saisie du motif, ouverte par « Refuser »
+  const [refus, setRefus] = useState(null);
   const msg = m.message;
   const idDossier = typeof msg?.idDossier === 'string' ? msg.idDossier : null;
-  const accuse = useMutation({ mutationFn: (variante) => envoyer(idDossier, variante) });
-  const bouton = (variante, libelle, classe) => (
+  const client = useQueryClient();
+  const envoi = useMutation({
+    mutationFn: ({ quoi, variante, motif }) =>
+      quoi === 'accuse' ? envoyer(idDossier, variante) : decider(idDossier, variante, motif),
+    // Décision envoyée : la boîte est relue pour afficher la décision sur le dossier
+    onSuccess: (_message, { quoi }) => {
+      if (quoi === 'decision')
+        void client.invalidateQueries({ queryKey: ['outils', 'boite-scpi'] });
+    },
+  });
+  const bouton = (quoi, variante, libelle, classe) => (
     <button
       type="button"
       className={`btn ${classe}`}
-      disabled={!idDossier || accuse.isPending}
-      onClick={() => accuse.mutate(variante)}
+      disabled={!idDossier || envoi.isPending}
+      onClick={() => envoi.mutate({ quoi, variante })}
     >
       {libelle}
     </button>
   );
+  const envoyerRefus = (e) => {
+    e.preventDefault();
+    envoi.mutate({ quoi: 'decision', variante: 'refusee', motif: refus });
+    setRefus(null);
+  };
+  const resultat = envoi.variables && `${envoi.variables.quoi}:${envoi.variables.variante}`;
   return (
     <>
       <div className="boite-scpi__titre">
@@ -268,25 +497,55 @@ function Lecture({ m, envoyer }) {
           <button type="button" className="btn btn--bleu" onClick={() => setDetails((d) => !d)}>
             {details ? 'Masquer les détails' : 'Détails'}
           </button>
-          {bouton('normal', 'Accusé de réception', 'btn--clair')}
-          <Bientot libelle="Accepter" classe="btn--vert" us="US-14" />
-          <Bientot libelle="Refuser" classe="btn--rouge" us="US-14" />
+          {bouton('accuse', 'normal', 'Accusé de réception', 'btn--clair')}
+          {bouton('decision', 'acceptee', 'Accepter', 'btn--vert')}
+          <button
+            type="button"
+            className="btn btn--rouge"
+            disabled={!idDossier || envoi.isPending}
+            aria-expanded={refus !== null}
+            onClick={() => setRefus((r) => (r === null ? '' : null))}
+          >
+            Refuser
+          </button>
         </div>
       </div>
+      {refus !== null && (
+        <form className="boite-scpi__refus" onSubmit={envoyerRefus}>
+          <label>
+            <span>Motif du refus (facultatif)</span>
+            <input
+              value={refus}
+              maxLength={200}
+              placeholder="Ex. : Dossier KYC incomplet — vide : refus sans motif"
+              onChange={(e) => setRefus(e.target.value)}
+            />
+          </label>
+          <button type="submit" className="btn btn--rouge" disabled={envoi.isPending}>
+            Envoyer le refus
+          </button>
+          <button type="button" className="btn btn--lien" onClick={() => setRefus(null)}>
+            Annuler
+          </button>
+        </form>
+      )}
+      <DecisionsEnvoyees decisions={decisions} />
       <div className="boite-scpi__tests-c3">
         <span>Tester les règles C3 :</span>
-        {bouton('doublon', 'Renvoyer le dernier accusé (doublon)', 'btn--lien')}
-        {bouton('invalide', 'Accusé invalide', 'btn--lien')}
+        {bouton('accuse', 'doublon', 'Renvoyer le dernier accusé (doublon)', 'btn--lien')}
+        {bouton('accuse', 'invalide', 'Accusé invalide', 'btn--lien')}
+        {bouton('decision', 'doublon', 'Renvoyer la dernière décision (doublon)', 'btn--lien')}
+        {bouton('decision', 'invalide', 'Décision invalide', 'btn--lien')}
       </div>
-      {accuse.isSuccess && (
+      {envoi.isSuccess && (
         <p className="boite-scpi__succes" role="status">
-          {RESULTATS[accuse.variables]} — idMessage{' '}
-          <span className="boite-scpi__mono">{accuse.data.idMessage}</span>
+          {RESULTATS[resultat]} — idMessage{' '}
+          <span className="boite-scpi__mono">{envoi.data.idMessage}</span>
         </p>
       )}
-      {accuse.isError && (
+      {envoi.isError && (
         <p className="boite-scpi__erreur" role="alert">
-          {accuse.error.message}
+          {envoi.error.message}
         </p>
       )}
       {m.invalide ? (

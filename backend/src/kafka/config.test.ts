@@ -3,7 +3,9 @@ import {
   dlq,
   kafkaConfig,
   TOPIC_ACCUSE_RECEPTION,
+  TOPIC_DECISION,
   TOPIC_DOSSIER,
+  TOPIC_PAIEMENT,
   TOPIC_TEST,
   topics,
 } from './config.js';
@@ -28,17 +30,22 @@ describe('configuration Kafka', () => {
       test: TOPIC_TEST,
       dossier: TOPIC_DOSSIER,
       accuseReception: TOPIC_ACCUSE_RECEPTION,
+      decision: TOPIC_DECISION,
+      paiement: TOPIC_PAIEMENT,
     });
     expect(
       topics({
         KAFKA_TOPIC_TEST: 't',
         KAFKA_TOPIC_DOSSIER: 'd',
         KAFKA_TOPIC_ACCUSE_RECEPTION: 'a',
+        KAFKA_TOPIC_DECISION: 'x',
+        KAFKA_TOPIC_PAIEMENT: 'p',
       }),
-    ).toEqual({ test: 't', dossier: 'd', accuseReception: 'a' });
+    ).toEqual({ test: 't', dossier: 'd', accuseReception: 'a', decision: 'x', paiement: 'p' });
   });
 
-  it('topic d’erreur : <topic>.dlq', () => {
+  it('topic d’erreur : <topic>.dlq (noms C3)', () => {
     expect(dlq(TOPIC_ACCUSE_RECEPTION)).toBe('scpi.souscription.accuse-reception.v1.dlq');
+    expect(dlq(TOPIC_DECISION)).toBe('scpi.souscription.decision.v1.dlq');
   });
 });
