@@ -7,3 +7,16 @@ import { appelAuthentifie } from '../auth.js';
 export function listerInvestissements(base = apiBase()) {
   return appelAuthentifie(`${base}/portefeuille/investissements`);
 }
+
+// US-23 (SCPI-270) : part nette des revenus (après impôt sur le revenu et prélèvements
+// sociaux), calculée par l'estimation fiscale (US-07, comme la simulation US-09) sur le
+// revenu annuel de chaque SCPI : informations fiscales de l'investisseur, sinon taux par
+// défaut. lignes : [{ scpiId, revenuAnnuel }] -> part nette (ex. 0,528), null si aucun revenu
+export async function partNette(lignes, base = apiBase()) {
+  if (lignes.length === 0) return null;
+  const { revenus, net } = await appelAuthentifie(`${base}/estimation-fiscale`, {
+    method: 'POST',
+    corps: { lignes },
+  });
+  return revenus > 0 ? net / revenus : null;
+}

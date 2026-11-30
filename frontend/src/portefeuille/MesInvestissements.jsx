@@ -148,8 +148,8 @@ export default function MesInvestissements({
   );
   return (
     <section className="portefeuille__bloc" aria-labelledby="mes-investissements">
-      {/* Titre pour les lecteurs d'écran : le bandeau tient lieu de titre à l'écran */}
-      <h2 id="mes-investissements" className="sr-only">
+      {/* Titre visible depuis US-23 (maquette 2) : sépare ce bloc de « Mes revenus » */}
+      <h2 id="mes-investissements" className="portefeuille__titre-bloc">
         Mes investissements
       </h2>
       {scpis.length === 0 && filtre && (

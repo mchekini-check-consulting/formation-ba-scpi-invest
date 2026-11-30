@@ -93,7 +93,8 @@ describe('portefeuille : liste de mes investissements (e2e)', () => {
 
   it('critère d’acceptation : 3 dossiers « Transitions Europe », 7 000 € investis', async () => {
     const { rows } = await pool.query<{ id: number }>(
-      `insert into scpi_catalog (nom, gerant) values ('Transitions Europe', 'Arkéa REIM')
+      `insert into scpi_catalog (nom, gerant, frequence)
+       values ('Transitions Europe', 'Arkéa REIM', 'Trimestrielle')
        returning id`,
     );
     const scpiId = rows[0].id;
@@ -129,6 +130,7 @@ describe('portefeuille : liste de mes investissements (e2e)', () => {
       scpiId,
       scpiNom: 'Transitions Europe',
       gerant: 'Arkéa REIM',
+      frequence: 'Trimestrielle', // US-23
       nombreDossiers: 3,
       montantInvesti: 7000,
       nombreParts: 35,

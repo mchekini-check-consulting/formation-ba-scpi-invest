@@ -6,22 +6,29 @@
 // US-24 (SCPI-271), maquette validée par le BA « comme le Catalogue » : bouton « Filtres »
 // au-dessus de la liste, panneau ouvert sur la droite, filtres actifs en pastilles ; ils
 // s'appliquent à tout l'écran (bandeau et liste), sans nouvel appel au backend.
+// US-23 (SCPI-270), maquette 2 validée par le BA : bloc « Mes revenus » sous la liste,
+// calculé sur les SCPI et dossiers retenus par les filtres et sur leur période d'affichage
+// des revenus ; le net vient de l'estimation fiscale (POST /estimation-fiscale), redemandée
+// quand les SCPI retenues changent. Sans réponse, le net n'est pas affiché.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { deconnecter } from '../auth.js';
 import { LienInterne } from '../MiseEnPage.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
-import { listerInvestissements } from './api.js';
+import { listerInvestissements, partNette } from './api.js';
 import { BoutonFiltres, FiltresActifs, PanneauFiltres } from './Filtres.jsx';
 import {
   FILTRES_VIDES,
   filtrer,
   memoriserFiltres,
   nombreFiltresActifs,
+  jourParis,
   options,
   relireFiltres,
 } from './filtres.js';
 import { nombreDossiers, nombreScpis } from './investissements.js';
 import MesInvestissements from './MesInvestissements.jsx';
+import MesRevenus from './MesRevenus.jsx';
+import { lignesEstimation } from './revenus.js';
 import '../fiche/fiche.css';
 import './portefeuille.css';
 
@@ -64,17 +71,39 @@ function Bandeau({ scpis, filtre = false }) {
   );
 }
 
+// US-23 : part nette des revenus des SCPI affichées (estimation fiscale) ; null tant qu'elle
+// n'est pas connue ou si l'estimation échoue (le net n'est alors pas affiché)
+function usePartNette(scpis, estimerNet) {
+  const lignes = JSON.stringify(scpis ? lignesEstimation(scpis) : []);
+  const [part, setPart] = useState({ lignes: null, valeur: null });
+  useEffect(() => {
+    let actif = true;
+    estimerNet(JSON.parse(lignes))
+      .then((valeur) => actif && setPart({ lignes, valeur }))
+      .catch(() => actif && setPart({ lignes, valeur: null }));
+    return () => {
+      actif = false;
+    };
+  }, [lignes, estimerNet]);
+  // Une estimation faite pour d'autres SCPI (filtres changés) n'est pas affichée
+  return part.lignes === lignes ? part.valeur : null;
+}
+
 export default function Portefeuille({
   lister = listerInvestissements,
   seDeconnecter = deconnecter,
   allerA = naviguer,
   chargerIdentite,
+  estimerNet = partNette,
+  aujourdHui: jourFixe,
 }) {
   const [etat, setEtat] = useState({ scpis: null, erreur: '' });
   // Filtres gardés tant que l'investisseur ne quitte pas l'application (comme le Catalogue)
   const [filtres, setFiltres] = useState(relireFiltres);
   const [ouvert, setOuvert] = useState(false);
   const boutonFiltres = useRef(null);
+  // Jour de l'ouverture de l'écran (heure de Paris) : mois terminés des revenus (US-23)
+  const [aujourdHui] = useState(() => jourFixe ?? jourParis(new Date()));
 
   useEffect(() => {
     let actif = true;
@@ -116,6 +145,7 @@ export default function Portefeuille({
   // Filtres seulement s'il y a des dossiers à filtrer
   const avecFiltres = scpis && scpis.length > 0;
   const total = affichees?.reduce((n, s) => n + s.nombreDossiers, 0) ?? 0;
+  const part = usePartNette(affichees, estimerNet);
   return (
     <PageApplication
       titre="Mon portefeuille"
@@ -160,6 +190,14 @@ export default function Portefeuille({
             filtre={actifs > 0}
             onReinitialiser={() => changerFiltres(FILTRES_VIDES)}
           />
+          {affichees.length > 0 && (
+            <MesRevenus
+              scpis={affichees}
+              aujourdHui={aujourdHui}
+              periode={filtres.periodeRevenus}
+              partNette={part}
+            />
+          )}
         </div>
       )}
     </PageApplication>
