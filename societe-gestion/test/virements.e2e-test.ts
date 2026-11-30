@@ -109,6 +109,15 @@ describe('virements reçus (e2e)', () => {
     expect(await reception.liste()).toHaveLength(1);
   });
 
+  it('remise à zéro : virements et décisions effacés', async () => {
+    await reception.recevoir(virement('v-1'), '0-1');
+    const db = createDb(pool);
+    expect(await depotVirements(db).vider()).toBe(1);
+    expect(await depotDecisions(db).vider()).toBe(1);
+    expect(await reception.liste()).toEqual([]);
+    expect(await depotDecisions(db).parDossier()).toEqual({});
+  });
+
   it('référence inconnue : anomalie, rien envoyé', async () => {
     await reception.recevoir(virement('v-3', { libelle: 'SIP-XXXX-20261101-AAAAAA' }), '0-3');
     expect(publier).not.toHaveBeenCalled();

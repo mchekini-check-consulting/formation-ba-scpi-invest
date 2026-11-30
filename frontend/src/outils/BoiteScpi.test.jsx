@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import BoiteScpi from './BoiteScpi.jsx';
+import BoiteScpi, { BilanRemise } from './BoiteScpi.jsx';
 import { date, euros, masquer } from './boiteScpi.js';
 
 afterEach(cleanup);
@@ -113,11 +113,18 @@ function afficher(
   visible = true,
   envoyer = vi.fn(),
   decider = vi.fn(),
+  remettre = vi.fn(),
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <BoiteScpi lire={lire} envoyer={envoyer} decider={decider} visible={visible} />
+      <BoiteScpi
+        lire={lire}
+        envoyer={envoyer}
+        decider={decider}
+        remettre={remettre}
+        visible={visible}
+      />
     </QueryClientProvider>,
   );
   return lire;
@@ -416,6 +423,90 @@ describe('boîte de réception de la SCPI (dev)', () => {
   it('aucun virement reçu : message', async () => {
     afficher();
     expect(await screen.findByText('Aucun virement reçu pour l’instant.')).toBeTruthy();
+  });
+});
+
+describe('remise à zéro des données de test', () => {
+  const BILAN = {
+    erreur: null,
+    resultats: {
+      plateforme: { dossiers: 2, messagesTraites: 1 },
+      banque: { virements: 1 },
+      scpi: {
+        decisions: 2,
+        virements: 0,
+        messagesBoite: 3,
+        kafka: { active: true, messagesEffaces: { a: 3, b: 2 } },
+      },
+    },
+  };
+  const ouvrir = async () =>
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Remettre à zéro les données de test' }),
+    );
+
+  it('confirmation demandée ; Annuler : rien n’est effacé', async () => {
+    const remettre = vi.fn();
+    afficher(undefined, true, vi.fn(), vi.fn(), remettre);
+    await ouvrir();
+    const dialogue = screen.getByRole('alertdialog', { name: 'Effacer toutes les demandes ?' });
+    expect(dialogue.textContent).toContain('y compris les essais des autres personnes');
+    fireEvent.click(within(dialogue).getByRole('button', { name: 'Annuler' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(remettre).not.toHaveBeenCalled();
+  });
+
+  it('confirmée : tout effacé, bilan par backend, boîte relue', async () => {
+    const lire = vi.fn().mockResolvedValue(DONNEES);
+    const remettre = vi.fn().mockResolvedValue(BILAN);
+    afficher(lire, true, vi.fn(), vi.fn(), remettre);
+    await ouvrir();
+    fireEvent.click(screen.getByRole('button', { name: 'Oui, tout effacer' }));
+    const bilan = await screen.findByRole('status');
+    expect(bilan.textContent).toContain('Données de test effacées');
+    expect(bilan.textContent).toContain('SCPI Invest : 2 dossiers, 1 message traité');
+    expect(bilan.textContent).toContain('Banque : 1 virement émis');
+    expect(bilan.textContent).toContain(
+      'SCPI : 2 décisions, 0 virement reçu, 3 messages de la boîte ; 5 messages Kafka effacés',
+    );
+    expect(remettre).toHaveBeenCalledOnce();
+    await waitFor(() => expect(lire).toHaveBeenCalledTimes(2));
+  });
+
+  it('étape en échec ou Kafka refusé : remise incomplète signalée', async () => {
+    const remettre = vi.fn().mockResolvedValue({
+      erreur: 'Banque ne répond pas (502) : remise à zéro arrêtée à cette étape.',
+      resultats: { plateforme: { dossiers: 0, messagesTraites: 0 } },
+    });
+    afficher(undefined, true, vi.fn(), vi.fn(), remettre);
+    await ouvrir();
+    fireEvent.click(screen.getByRole('button', { name: 'Oui, tout effacer' }));
+    const alerte = await screen.findByRole('alert');
+    expect(alerte.textContent).toContain('Remise à zéro incomplète');
+    expect(alerte.textContent).toContain('Banque ne répond pas (502)');
+  });
+
+  it.each([
+    [{ active: false }, 'Kafka désactivé ici : aucun message à effacer'],
+    [{ active: true, erreur: 'Error : refusé' }, 'effacement des messages Kafka impossible'],
+    [{ active: true, messagesEffaces: { a: 1 } }, '1 message Kafka effacé'],
+  ])('Kafka %j : « %s »', (kafka, texte) => {
+    render(
+      <BilanRemise
+        bilan={{
+          erreur: null,
+          resultats: { scpi: { decisions: 1, virements: 1, messagesBoite: 1, kafka } },
+        }}
+      />,
+    );
+    expect(document.body.textContent).toContain(texte);
+  });
+
+  it('appel en erreur inattendue : message affiché', async () => {
+    afficher(undefined, true, vi.fn(), vi.fn(), vi.fn().mockRejectedValue(new Error('Panne.')));
+    await ouvrir();
+    fireEvent.click(screen.getByRole('button', { name: 'Oui, tout effacer' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Panne.');
   });
 });
 

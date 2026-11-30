@@ -51,6 +51,16 @@ describe('POST /virements (dev)', () => {
       .expect(500);
   });
 
+  it('POST /remise-a-zero : virements effacés, nombre renvoyé', async () => {
+    const app = application();
+    await request(app).post('/virements').set('Host', DEV).send(SAISIE).expect(201);
+    const res = await request(app).post('/remise-a-zero').set('Host', DEV).expect(200);
+    expect(res.body).toEqual({ virements: 1 });
+    const liste = await request(app).get('/virements').set('Host', DEV).expect(200);
+    expect(liste.body.virements).toEqual([]);
+    await request(app).post('/remise-a-zero').set('Host', QUALIF).expect(404);
+  });
+
   it.each([[QUALIF], ['banque-investisseur']])('fermé ailleurs (%s) : 404', async (host) => {
     await request(application()).post('/virements').set('Host', host).send(SAISIE).expect(404);
     await request(application())

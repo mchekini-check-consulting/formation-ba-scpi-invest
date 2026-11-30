@@ -87,6 +87,8 @@ export type DepotDecisions = {
   referencePrise(reference: string): Promise<boolean>;
   // US-15 : dossier accepté avec cette référence, ou null
   attendu(reference: string): Promise<Attendu | null>;
+  // Remise à zéro des données de test : toutes les décisions, renvoie leur nombre
+  vider(): Promise<number>;
 };
 
 export function creerEnvoiDecisions(

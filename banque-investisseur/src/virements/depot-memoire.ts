@@ -10,5 +10,8 @@ export function depotMemoire(maintenant = () => new Date()): DepotVirements {
       lignes.unshift({ ...virement, emisLe: maintenant().toISOString() });
     },
     liste: async () => [...lignes],
+    async vider() {
+      return lignes.splice(0).length;
+    },
   };
 }

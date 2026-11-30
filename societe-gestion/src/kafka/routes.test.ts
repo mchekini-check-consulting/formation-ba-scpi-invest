@@ -28,9 +28,14 @@ function application() {
     valeur: '{"idMessage":"a","idDossier":"BS-2026-000001"}',
   });
   return createApp(vi.fn(), captureLogs().log, [
-    routesBoite(boite, { etat: () => ETAT }, envoi, decisions, {
-      liste: async () => [VIREMENT],
-    }),
+    routesBoite(
+      boite,
+      { etat: () => ETAT },
+      envoi,
+      decisions,
+      { liste: async () => [VIREMENT] },
+      { remettreAZero: async () => REMISE },
+    ),
   ]);
 }
 
@@ -48,6 +53,24 @@ const VIREMENT: VirementRecu = {
   dateJouissance: '2027-05-01',
   recuLe: '2026-11-24T10:00:00.000Z',
 };
+
+const REMISE = {
+  decisions: 2,
+  virements: 1,
+  messagesBoite: 3,
+  kafka: { active: true as const, messagesEffaces: { 'scpi.souscription.dossier.v1': 3 } },
+};
+
+describe('POST /remise-a-zero (dev)', () => {
+  it('données de test effacées : nombres par source', async () => {
+    const res = await request(application()).post('/remise-a-zero').set('Host', DEV).expect(200);
+    expect(res.body).toEqual(REMISE);
+  });
+
+  it('fermé ailleurs qu’en dev : 404', async () => {
+    await request(application()).post('/remise-a-zero').set('Host', QUALIF).expect(404);
+  });
+});
 
 const publier = vi.fn().mockResolvedValue(undefined);
 const envoi = creerEnvoiAccuses(publier, 'scpi.souscription.accuse-reception.v1');

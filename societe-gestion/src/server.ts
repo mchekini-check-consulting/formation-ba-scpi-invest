@@ -9,6 +9,8 @@ import { creerEnvoiDecisions } from './kafka/decisions.js';
 import { ecouterKafka } from './kafka/ecoute.js';
 import { routesBoite } from './kafka/routes.js';
 import { creerReceptionVirements } from './kafka/virements.js';
+import { purgerKafka } from './kafka/purge.js';
+import { creerRemiseAZero } from './remise-a-zero.js';
 import { logger } from './logging/logger.js';
 import { migrate } from './migrate.js';
 
@@ -35,12 +37,20 @@ const decisions = creerEnvoiDecisions(
 );
 // US-15 : virements reçus de la banque de l'investisseur, rapprochés ; paiement envoyé à
 // SCPI Invest
+const depotDesVirements = depotVirements(db);
 const virements = creerReceptionVirements(
   producteur?.publier ?? null,
   config?.topicPaiement ?? '',
-  depotVirements(db),
+  depotDesVirements,
   depotDesDecisions,
 );
+// Outil de test : remise à zéro des données de test (base, boîte, messages Kafka)
+const remise = creerRemiseAZero({
+  decisions: depotDesDecisions,
+  virements: depotDesVirements,
+  boite,
+  purger: config ? () => purgerKafka(config) : null,
+});
 
 // SCPI partenaire simulée : lecture du topic des dossiers (US-12) depuis le début, en
 // mémoire, pour l'écran de test « Boîte de réception de la SCPI », et des virements (US-15)
@@ -61,5 +71,5 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 
 const port = Number(process.env.PORT ?? 8081);
 createApp(() => db.execute(sql`select 1`), logger, [
-  routesBoite(boite, ecoute, accuses, decisions, virements),
+  routesBoite(boite, ecoute, accuses, decisions, virements, remise),
 ]).listen(port, () => logger.info({ port }, 'backend démarré'));
