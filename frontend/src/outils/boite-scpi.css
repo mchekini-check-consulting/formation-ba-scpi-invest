@@ -292,6 +292,67 @@
   gap: 4px;
 }
 
+/* US-15 : formulaire de virement de l'écran « Ma banque » */
+.ma-banque__formulaire {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  align-items: end;
+  gap: 12px;
+  background: #fff;
+  border: 1px solid var(--ligne);
+  border-radius: 10px;
+  padding: 16px;
+  margin: 12px 0;
+}
+
+.ma-banque__formulaire h2 {
+  grid-column: 1 / -1;
+  font-size: 18px;
+  margin: 0;
+}
+
+.ma-banque__formulaire label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--encre-douce);
+}
+
+.ma-banque__formulaire input {
+  font: 14px var(--sans);
+  border: 1px solid var(--ligne);
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #fff;
+}
+
+/* US-15 : virements reçus sur le compte de la SCPI (aussi utilisé par « Ma banque ») */
+.boite-scpi__virements {
+  margin-top: 24px;
+}
+
+.boite-scpi__virements h2 {
+  font-size: 18px;
+  margin: 0 0 4px;
+}
+
+.boite-scpi__table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  border: 1px solid var(--ligne);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.boite-scpi__table th,
+.boite-scpi__table td {
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ligne);
+  vertical-align: top;
+}
+
 .boite-scpi .badge--code {
   background: var(--sable);
   color: var(--encre);

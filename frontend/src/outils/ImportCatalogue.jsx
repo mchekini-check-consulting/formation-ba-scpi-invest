@@ -6,6 +6,7 @@
 // Ouvert sans connexion. Ailleurs qu'en dev : message, aucun appel au backend.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
+import { useOnglet } from './onglet.js';
 import { createPortal } from 'react-dom';
 import { apiBase } from '../api.js';
 import { EnTete, LienInterne } from '../MiseEnPage.jsx';
@@ -37,9 +38,7 @@ export default function ImportCatalogue({
   visible = outilsDeTestVisibles(),
   maintenant = () => new Date(),
 }) {
-  useEffect(() => {
-    document.title = 'SCPI Invest+ · Import du catalogue (dev)';
-  }, []);
+  useOnglet('SCPI+ · Import catalogue', '/favicon-import.svg');
 
   return (
     <div className="cadre outils">

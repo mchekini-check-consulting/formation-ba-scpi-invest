@@ -18,6 +18,12 @@ describe('lien du pied de page vers l’import du catalogue', () => {
     expect(lien.getAttribute('href')).toBe('/outils/societe-gestion');
   });
 
+  it('dev : lien vers la banque simulée de l’investisseur (US-15)', () => {
+    render(<LienOutilsPied visible />);
+    const lien = screen.getByRole('link', { name: /Ma banque/ });
+    expect(lien.getAttribute('href')).toBe('/outils/banque-investisseur');
+  });
+
   it('qualif, preprod, prod : rien', () => {
     const { container } = render(<LienOutilsPied visible={false} />);
     expect(container.innerHTML).toBe('');

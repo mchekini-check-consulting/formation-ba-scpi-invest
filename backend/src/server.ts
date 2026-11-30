@@ -34,6 +34,7 @@ import { creerCompteService } from './comptes/service.js';
 import {
   depotAccuseReception,
   depotDecision,
+  depotPaiement,
   depotAcceptationsCgu,
   depotTentativesConnexion,
   depotCatalogue,
@@ -68,6 +69,7 @@ import { lireKafka } from './kafka/lecteur.js';
 import { creerCanalKafka } from './kafka/producteur.js';
 import { creerAccuseReceptionService } from './reception/accuse-service.js';
 import { creerDecisionService } from './reception/decision-service.js';
+import { creerPaiementService } from './reception/paiement-service.js';
 import { routesOutilsKafka } from './outils/kafka-routes.js';
 import { creerOutilsKafkaService } from './outils/kafka-service.js';
 import { demarrerTransmission } from './transmission/planification.js';
@@ -153,13 +155,16 @@ const transmission = creerTransmissionService(depotTransmission(db), kafka, topi
 demarrerTransmission(kafka, () => transmission.transmettre());
 
 // Messages de la SCPI partenaire (contrat C3), lus en continu (désactivé sans Kafka) :
-// US-13 (SCPI-261) accusé de réception ; US-14 (SCPI-262) décision
+// US-13 (SCPI-261) accusé de réception ; US-14 (SCPI-262) décision ; US-15 (SCPI-263)
+// paiement reçu
 const accuses = creerAccuseReceptionService(depotAccuseReception(db), kafka);
 const decisions = creerDecisionService(depotDecision(db), kafka);
+const paiements = creerPaiementService(depotPaiement(db), kafka);
 const lecture = lireKafka(
   {
     [topics().accuseReception]: (message) => accuses.traiter(message),
     [topics().decision]: (message) => decisions.traiter(message),
+    [topics().paiement]: (message) => paiements.traiter(message),
   },
   kafkaConfig(),
 );

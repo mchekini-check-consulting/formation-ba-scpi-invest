@@ -1,4 +1,3 @@
-import { randomInt } from 'node:crypto';
 import type { Logger } from 'pino';
 import { dlq } from '../kafka/config.js';
 import { idDepuisNumero } from '../demandes/service.js';
@@ -11,8 +10,10 @@ import { lireJson } from './accuse-service.js';
 // US-14 (SCPI-262) : décision de la SCPI partenaire, lue sur scpi.souscription.decision.v1
 // (contrat C3 : idMessage, idDossier, decision ACCEPTEE | REFUSEE, iban, bic, codeMotif,
 // libelleMotif), pour un dossier « Demande envoyée » ou « Demande reçue » (RG1).
-// - RG2 : ACCEPTEE -> « Acceptée, en attente de paiement », IBAN et BIC enregistrés,
-//   référence de virement unique SIP-<code SCPI>-<AAAAMMJJ>-<6 caractères>.
+// - RG2 : ACCEPTEE -> « Acceptée, en attente de paiement », IBAN, BIC et référence de
+//   virement enregistrés. La référence SIP-<code SCPI>-<AAAAMMJJ>-<6 caractères> est fixée
+//   par la SCPI (US-15 : c'est elle qui la retrouve dans le libellé du virement) et reçue
+//   dans le message (referenceVirement) ; déjà attribuée à un autre dossier -> rejet.
 // - RG4 : REFUSEE -> « Refusée » avec libelleMotif, ou « Motif non communiqué par la SCPI ».
 // - RG6, règles communes C3 : idMessage déjà traité -> ignoré ; champ obligatoire absent,
 //   dossier inconnu ou ayant déjà une décision -> rien n'est modifié, message publié sur
@@ -23,22 +24,18 @@ import { lireJson } from './accuse-service.js';
 export const MOTIF_NON_COMMUNIQUE = 'Motif non communiqué par la SCPI';
 
 export type Decision = { idMessage: string; idDossier: number } & (
-  { decision: 'ACCEPTEE'; iban: string; bic: string } | { decision: 'REFUSEE'; motif: string }
+  | { decision: 'ACCEPTEE'; iban: string; bic: string; reference: string }
+  | { decision: 'REFUSEE'; motif: string }
 );
 
 export type ResultatDecision =
-  'acceptee' | 'refusee' | 'doublon' | 'dossier_inconnu' | 'deja_decide' | 'code_scpi_inconnu';
+  'acceptee' | 'refusee' | 'doublon' | 'dossier_inconnu' | 'deja_decide' | 'reference_prise';
 
 export type DepotDecision = {
   // Dans une transaction : dossier inconnu, idMessage déjà traité, dossier qui a déjà une
-  // décision ou SCPI sans code (acceptation) -> rien n'est écrit ; sinon idMessage retenu
-  // et décision enregistrée. reference(code) : nouvelle référence de virement pour la
-  // SCPI de ce code (le dépôt en redemande une si elle est déjà prise).
-  enregistrer(
-    decision: Decision,
-    topic: string,
-    reference: (codeScpi: string) => string,
-  ): Promise<ResultatDecision>;
+  // décision ou référence de virement déjà attribuée à un autre dossier (acceptation) ->
+  // rien n'est écrit ; sinon idMessage retenu et décision enregistrée.
+  enregistrer(decision: Decision, topic: string): Promise<ResultatDecision>;
 };
 
 export type ResultatTraitement = 'traite' | 'doublon' | 'rejete';
@@ -50,9 +47,12 @@ export const MOTIFS = {
   decision: 'Champ obligatoire absent ou invalide : decision (ACCEPTEE ou REFUSEE)',
   iban: 'Champ obligatoire absent ou invalide pour une acceptation : iban',
   bic: 'Champ obligatoire absent ou invalide pour une acceptation : bic',
+  reference:
+    'Champ obligatoire absent ou invalide pour une acceptation : referenceVirement ' +
+    '(format SIP-<code SCPI>-<AAAAMMJJ>-<6 caractères>)',
   dossierInconnu: 'Dossier inconnu',
   dejaDecide: 'Statut du dossier incompatible : une décision a déjà été reçue',
-  codeScpi: 'Code de la SCPI introuvable : référence de virement impossible',
+  referencePrise: 'Référence de virement déjà attribuée à un autre dossier',
 } as const;
 
 // IBAN : espaces retirés, majuscules ; pays, clé, puis 11 à 30 caractères, clé contrôlée
@@ -82,7 +82,7 @@ export function lireDecision(
   json: Record<string, unknown> | null,
 ): { decision: Decision } | { motif: string } {
   if (!json) return { motif: MOTIFS.illisible };
-  const { idMessage, idDossier, decision, iban, bic, libelleMotif } = json;
+  const { idMessage, idDossier, decision, iban, bic, referenceVirement, libelleMotif } = json;
   if (typeof idMessage !== 'string' || idMessage.trim() === '') {
     return { motif: MOTIFS.idMessage };
   }
@@ -94,7 +94,9 @@ export function lireDecision(
     if (!ibanLu) return { motif: MOTIFS.iban };
     const bicLu = normaliserBic(bic);
     if (!bicLu) return { motif: MOTIFS.bic };
-    return { decision: { ...commun, decision, iban: ibanLu, bic: bicLu } };
+    const reference = normaliserReference(referenceVirement);
+    if (!reference) return { motif: MOTIFS.reference };
+    return { decision: { ...commun, decision, iban: ibanLu, bic: bicLu, reference } };
   }
   if (decision === 'REFUSEE') {
     const motif = typeof libelleMotif === 'string' ? libelleMotif.trim() : '';
@@ -103,40 +105,27 @@ export function lireDecision(
   return { motif: MOTIFS.decision };
 }
 
-// Caractères de la référence : majuscules et chiffres sans 0, 1, I ni O (confusions à la
-// saisie du libellé du virement)
-export const ALPHABET_REFERENCE = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-const JOUR_PARIS = new Intl.DateTimeFormat('fr-CA', {
-  timeZone: 'Europe/Paris',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
+// Référence de virement fixée par la SCPI : SIP-<code SCPI>-<AAAAMMJJ>-<6 caractères>, les
+// 6 caractères étant des majuscules et des chiffres sans 0, 1, I ni O (confusions à la
+// saisie du libellé du virement). Ex. : SIP-COME-20261113-4HX8QA
+export const FORMAT_REFERENCE = /^SIP-[A-Z0-9]{2,10}-\d{8}-[2-9A-HJ-NP-Z]{6}$/;
 
-// RG2 : SIP-<code SCPI>-<date d'acceptation AAAAMMJJ, heure de Paris>-<6 caractères>
-// Ex. : SIP-COME-20261113-4HX8QA
-export function referenceVirement(
-  codeScpi: string,
-  accepteeLe: Date,
-  tirage: (n: number) => number = randomInt,
-): string {
-  const jour = JOUR_PARIS.format(accepteeLe).replaceAll('-', '');
-  let suffixe = '';
-  for (let i = 0; i < 6; i++) suffixe += ALPHABET_REFERENCE[tirage(ALPHABET_REFERENCE.length)];
-  return `SIP-${codeScpi}-${jour}-${suffixe}`;
+export function normaliserReference(valeur: unknown): string | null {
+  if (typeof valeur !== 'string') return null;
+  const reference = valeur.trim().toUpperCase();
+  return FORMAT_REFERENCE.test(reference) ? reference : null;
 }
 
 const MOTIF_REJET: Partial<Record<ResultatDecision, string>> = {
   dossier_inconnu: MOTIFS.dossierInconnu,
   deja_decide: MOTIFS.dejaDecide,
-  code_scpi_inconnu: MOTIFS.codeScpi,
+  reference_prise: MOTIFS.referencePrise,
 };
 
 export function creerDecisionService(
   depot: DepotDecision,
   canal: Pick<CanalKafka, 'publier'>,
   log: Logger = logger,
-  maintenant: () => Date = () => new Date(),
 ) {
   const tracer = (level: 'info' | 'warn', msg: string, champs: Record<string, unknown>) =>
     businessLog(log, level, 'service', 'DecisionService', 'traiter', msg, champs);
@@ -160,10 +149,7 @@ export function creerDecisionService(
     const lu = lireDecision(json);
     if ('motif' in lu) return rejeter(message, json, lu.motif);
 
-    const accepteeLe = maintenant();
-    const resultat = await depot.enregistrer(lu.decision, message.topic, (code) =>
-      referenceVirement(code, accepteeLe),
-    );
+    const resultat = await depot.enregistrer(lu.decision, message.topic);
     const champs = { resultat, idDossier: json?.idDossier, decision: lu.decision.decision };
     const motifRejet = MOTIF_REJET[resultat];
     if (motifRejet) return rejeter(message, json, motifRejet);

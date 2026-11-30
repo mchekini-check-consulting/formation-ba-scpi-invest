@@ -4,10 +4,13 @@ import { ErreurEnvoi, type EnvoiAccuses } from './accuses.js';
 import type { Boite } from './boite.js';
 import type { EnvoiDecisions } from './decisions.js';
 import type { Ecoute } from './ecoute.js';
+import type { ReceptionVirements } from './virements.js';
 
 // Écran « Boîte de réception de la SCPI » (frontend, outils de test), dev et poste seulement :
 //   GET  /messages -> { kafka: état de la lecture, compteurs, messages (plus récent d'abord),
-//                  decisions: { <idDossier>: décisions envoyées, plus récente d'abord } }
+//                  decisions: { <idDossier>: décisions envoyées, plus récente d'abord },
+//                  virements: virements reçus et leur rapprochement (US-15), plus récent
+//                  d'abord }
 //   POST /accuses  { idDossier, variante: normal | doublon | invalide } -> 201 { message }
 //                  (US-13) ; 400 demande invalide, 409 doublon sans accusé, 503 sans Kafka
 //   POST /decisions { idDossier, variante: acceptee | refusee | doublon | invalide,
@@ -18,6 +21,7 @@ export function routesBoite(
   ecoute: Pick<Ecoute, 'etat'>,
   accuses: EnvoiAccuses,
   decisions: EnvoiDecisions,
+  virements: Pick<ReceptionVirements, 'liste'>,
 ): Router {
   const routeur = Router();
   const lireMessages: RequestHandler = async (_req, res) => {
@@ -26,6 +30,7 @@ export function routesBoite(
       compteurs: boite.compteurs(),
       messages: boite.liste(),
       decisions: await decisions.historique(),
+      virements: await virements.liste(),
     });
   };
   // Envoi d'un message de la SCPI : 201 avec le message publié, ou l'erreur prévue

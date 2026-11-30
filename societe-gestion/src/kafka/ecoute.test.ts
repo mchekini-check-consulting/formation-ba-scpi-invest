@@ -118,6 +118,50 @@ describe('lecture Kafka de la société de gestion', () => {
     await ecoute.arreter();
   });
 
+  it('virements (US-15) : topic lu en plus, traités un par un hors de la boîte', async () => {
+    const flux = new EventEmitter();
+    const lecteur = fauxLecteur(async () => flux);
+    const boite = creerBoite();
+    const ordre: string[] = [];
+    const recevoir = vi.fn(async (valeur: string | null, position: string) => {
+      await new Promise((fin) => setTimeout(fin, 5));
+      ordre.push(`${valeur}@${position}`);
+    });
+    const config = { ...CONFIG, topicVirement: 'banque.virement.v1' } as KafkaConfig;
+    const ecoute = ecouterKafka(boite, config, captureLogs().log, () => lecteur, 1000, recevoir);
+    await vi.waitFor(() => expect(ecoute.etat().connecte).toBe(true));
+    expect(lecteur.consume).toHaveBeenCalledWith(
+      expect.objectContaining({ topics: ['scpi.souscription.dossier.v1', 'banque.virement.v1'] }),
+    );
+    flux.emit('data', { topic: 'banque.virement.v1', partition: 0, offset: 1n, value: 'v1' });
+    flux.emit('data', { topic: 'banque.virement.v1', partition: 0, offset: 2n, value: 'v2' });
+    await vi.waitFor(() => expect(ordre).toEqual(['v1@0-1', 'v2@0-2']));
+    expect(boite.liste()).toEqual([]);
+    await ecoute.arreter();
+  });
+
+  it('virement en erreur : lecture relancée depuis le début', async () => {
+    vi.useFakeTimers();
+    const flux = [new EventEmitter(), new EventEmitter()];
+    let n = 0;
+    const recevoir = vi.fn().mockRejectedValueOnce(new Error('Kafka indisponible'));
+    const config = { ...CONFIG, topicVirement: 'banque.virement.v1' } as KafkaConfig;
+    const ecoute = ecouterKafka(
+      creerBoite(),
+      config,
+      captureLogs().log,
+      () => fauxLecteur(async () => flux[n++]),
+      1000,
+      recevoir,
+    );
+    await vi.waitFor(() => expect(ecoute.etat().connecte).toBe(true));
+    flux[0].emit('data', { topic: 'banque.virement.v1', partition: 0, offset: 1n, value: 'v1' });
+    await vi.waitFor(() => expect(ecoute.etat().connecte).toBe(false));
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.waitFor(() => expect(n).toBe(2));
+    await ecoute.arreter();
+  });
+
   it('arrêté pendant une attente : plus aucune tentative', async () => {
     vi.useFakeTimers();
     const creer = vi.fn(() => fauxLecteur(async () => Promise.reject(new Error('panne'))));

@@ -27,7 +27,12 @@ import PageBientot from './navigation/PageBientot.jsx';
 import { CHEMIN_MISE_A_JOUR } from './navigation/rappel.js';
 import { classeEntree } from './navigation/transitions.js';
 import BoiteScpi from './outils/BoiteScpi.jsx';
-import { CHEMIN_BOITE_SCPI, CHEMIN_IMPORT_CATALOGUE } from './outils/environnement.js';
+import {
+  CHEMIN_BOITE_SCPI,
+  CHEMIN_IMPORT_CATALOGUE,
+  CHEMIN_MA_BANQUE,
+} from './outils/environnement.js';
+import MaBanque from './outils/MaBanque.jsx';
 import { formulairesPassables } from './outils/passerFormulaires.js';
 import ImportCatalogue from './outils/ImportCatalogue.jsx';
 import Portefeuille from './portefeuille/Portefeuille.jsx';
@@ -219,6 +224,7 @@ export default function Routeur({ passer = formulairesPassables() }) {
           <Route path={CHEMIN_IMPORT_CATALOGUE} element={<ImportCatalogue />} />
           {/* Boîte de réception de la SCPI simulée (societe-gestion ; dev et poste uniquement) */}
           <Route path={CHEMIN_BOITE_SCPI} element={<BoiteScpi />} />
+          <Route path={CHEMIN_MA_BANQUE} element={<MaBanque />} />
           {/* Pages légales du pied de page (US-01b) */}
           <Route path="/mentions-legales" element={<MentionsLegales />} />
           <Route path="/contact" element={<Contact />} />
