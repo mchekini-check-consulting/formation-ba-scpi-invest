@@ -26,6 +26,8 @@ function ligne(valeurs: Partial<LigneInvestissement> = {}): LigneInvestissement 
     referenceVirement: null,
     motifRefus: null,
     tauxDistribution: 7.2,
+    pays: [],
+    secteurs: [],
     ...valeurs,
   };
 }
@@ -58,7 +60,9 @@ describe('revenuMensuel (C6, règle commune de l’epic)', () => {
   });
 
   it('usufruit : produit un revenu', () => {
-    expect(revenuMensuel(ligne({ type: 'usufruit', montant: 1200, tauxDistribution: 5 }), AUJOURDHUI)).toBe(5);
+    expect(
+      revenuMensuel(ligne({ type: 'usufruit', montant: 1200, tauxDistribution: 5 }), AUJOURDHUI),
+    ).toBe(5);
   });
 });
 
@@ -68,7 +72,12 @@ describe('regrouper (US-20, SCPI-267)', () => {
       [
         ligne({ montant: 5000, nombreParts: 25 }),
         ligne({ montant: 2000, nombreParts: 10 }),
-        ligne({ montant: 1000, nombreParts: 5, statut: 'refusee', motifRefus: 'Dossier incomplet' }),
+        ligne({
+          montant: 1000,
+          nombreParts: 5,
+          statut: 'refusee',
+          motifRefus: 'Dossier incomplet',
+        }),
       ],
       AUJOURDHUI,
     );
@@ -127,7 +136,7 @@ describe('regrouper (US-20, SCPI-267)', () => {
     expect(dossiers.map((d) => d.id)).toEqual([envoye.id, enAttente.id, ancien.id]);
     expect(dossiers[0]).toEqual({
       id: envoye.id,
-      numero: `D-${envoye.id}`,
+      numero: `BS-2026-${String(envoye.id).padStart(6, '0')}`,
       demandeLe: '2026-11-10T10:00:00.000Z',
       mode: 'ponctuel',
       type: 'pleine_propriete',
@@ -137,6 +146,7 @@ describe('regrouper (US-20, SCPI-267)', () => {
       jouissanceLe: null,
       referenceVirement: null,
       motifRefus: null,
+      revenuMensuel: 0,
     });
     expect(dossiers[1]).toMatchObject({
       referenceVirement: 'SIP-REF-1',
@@ -173,6 +183,25 @@ describe('regrouper (US-20, SCPI-267)', () => {
       montantInvesti: 2000.1,
       revenusMensuels: 10.17, // 6,00 € + 4,17 €
     });
+  });
+
+  it('US-24 : revenu mensuel de chaque dossier et exposition de la SCPI', () => {
+    const pays = [
+      { pays: 'France', pourcentage: 70 },
+      { pays: 'Allemagne', pourcentage: 30 },
+    ];
+    const secteurs = [{ secteur: 'Bureaux', pourcentage: 100 }];
+    const actif = ligne({ montant: 1000.1, tauxDistribution: 5, pays, secteurs });
+    const refuse = ligne({
+      statut: 'refusee',
+      demandeLe: new Date('2026-10-01T00:00:00.000Z'),
+      pays,
+      secteurs,
+    });
+    const { scpis } = regrouper([actif, refuse], AUJOURDHUI);
+    expect(scpis[0]).toMatchObject({ pays, secteurs });
+    // 1 000,10 × 5 % ÷ 12 = 4,17 € ; dossier refusé : 0
+    expect(scpis[0].dossiers.map((d) => d.revenuMensuel)).toEqual([0, 4.17]);
   });
 
   it('aucun dossier : liste vide', () => {

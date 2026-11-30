@@ -21,8 +21,8 @@ function application() {
   boite.ajouter({
     partition: 0,
     offset: 0,
-    cle: 'D-1',
-    valeur: '{"idMessage":"a","idDossier":"D-1"}',
+    cle: 'BS-2026-000001',
+    valeur: '{"idMessage":"a","idDossier":"BS-2026-000001"}',
   });
   return createApp(vi.fn(), captureLogs().log, [routesBoite(boite, { etat: () => ETAT }, envoi)]);
 }
@@ -35,12 +35,12 @@ describe('POST /accuses (US-13, dev)', () => {
     const res = await request(application())
       .post('/accuses')
       .set('Host', DEV)
-      .send({ idDossier: 'D-1', variante: 'normal' })
+      .send({ idDossier: 'BS-2026-000001', variante: 'normal' })
       .expect(201);
-    expect(res.body.message).toMatchObject({ idDossier: 'D-1', idMessage: expect.any(String) });
+    expect(res.body.message).toMatchObject({ idDossier: 'BS-2026-000001', idMessage: expect.any(String) });
     expect(publier).toHaveBeenCalledWith(
       'scpi.souscription.accuse-reception.v1',
-      'D-1',
+      'BS-2026-000001',
       res.body.message,
     );
   });
@@ -59,7 +59,7 @@ describe('POST /accuses (US-13, dev)', () => {
     await request(application())
       .post('/accuses')
       .set('Host', DEV)
-      .send({ idDossier: 'D-1', variante: 'normal' })
+      .send({ idDossier: 'BS-2026-000001', variante: 'normal' })
       .expect(500);
   });
 
@@ -67,7 +67,7 @@ describe('POST /accuses (US-13, dev)', () => {
     await request(application())
       .post('/accuses')
       .set('Host', QUALIF)
-      .send({ idDossier: 'D-1', variante: 'normal' })
+      .send({ idDossier: 'BS-2026-000001', variante: 'normal' })
       .expect(404);
   });
 });
@@ -80,7 +80,7 @@ describe('GET /messages (boîte de réception, dev)', () => {
       expect(res.body).toMatchObject({
         kafka: ETAT,
         compteurs: { lus: 1, doublons: 0, invalides: 0 },
-        messages: [{ cle: 'D-1', message: { idDossier: 'D-1' } }],
+        messages: [{ cle: 'BS-2026-000001', message: { idDossier: 'BS-2026-000001' } }],
       });
     },
   );

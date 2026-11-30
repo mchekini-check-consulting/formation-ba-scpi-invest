@@ -28,7 +28,8 @@ export class ErreurEnvoi extends Error {
 
 export const KAFKA_DESACTIVE =
   'Envoi Kafka désactivé : KAFKA_BOOTSTRAP_SERVERS absente dans cet environnement.';
-const FORMAT_DOSSIER = /^D-\d+$/;
+// Numéro du dossier au format du marché (backend : demandes/service.ts) : BS-2026-001041
+const FORMAT_DOSSIER = /^BS-\d{4}-\d{6,15}$/;
 
 export function creerEnvoiAccuses(
   publier: Publier | null,
@@ -42,7 +43,7 @@ export function creerEnvoiAccuses(
   return {
     async envoyer(idDossier: unknown, variante: unknown): Promise<MessageAccuse> {
       if (typeof idDossier !== 'string' || !FORMAT_DOSSIER.test(idDossier)) {
-        throw new ErreurEnvoi(400, 'idDossier attendu au format D-<numéro>.');
+        throw new ErreurEnvoi(400, 'idDossier attendu au format BS-<année>-<numéro>.');
       }
       if (!VARIANTES.includes(variante as Variante)) {
         throw new ErreurEnvoi(400, `variante attendue : ${VARIANTES.join(', ')}.`);

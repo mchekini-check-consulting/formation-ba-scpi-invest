@@ -45,8 +45,8 @@ describe('transmission des dossiers (US-12)', () => {
     expect(publier).toHaveBeenNthCalledWith(
       1,
       TOPIC,
-      'D-1041',
-      expect.objectContaining({ idDossier: 'D-1041', codeSCPI: 'TREU', montant: 1000 }),
+      'BS-2026-001041',
+      expect.objectContaining({ idDossier: 'BS-2026-001041', codeSCPI: 'TREU', montant: 1000 }),
     );
   });
 
@@ -123,7 +123,13 @@ describe('transmission des dossiers (US-12)', () => {
       expect.objectContaining({ level: 'WARN', msg: "2 dossier(s) en attente d'un code SCPI" }),
     );
     const texte = JSON.stringify(lignes);
-    for (const donnee of ['Martin', 'Claire', 'investisseur@exemple.test', 'cni.pdf', 'D-1041']) {
+    for (const donnee of [
+      'Martin',
+      'Claire',
+      'investisseur@exemple.test',
+      'cni.pdf',
+      'BS-2026-001041',
+    ]) {
       expect(texte).not.toContain(donnee);
     }
   });

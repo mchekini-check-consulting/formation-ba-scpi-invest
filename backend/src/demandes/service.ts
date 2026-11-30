@@ -71,7 +71,7 @@ export type Paiement = {
   reference: string | null;
 };
 
-// Dossier renvoyé à l'écran : numéro affiché « D-<id> », dates en ISO. US-16 (règle 3) :
+// Dossier renvoyé à l'écran : numéro affiché « BS-<année>-<id> », dates en ISO. US-16 (règle 3) :
 // seules les informations utiles au statut sont renvoyées (paiement si accepté, motif si
 // refusé, date de jouissance si actif) ; les autres restent à null.
 export type Dossier = Omit<LigneDossier, keyof SuiviDossier | 'demandeLe'> & {
@@ -149,9 +149,20 @@ export function verifier(
   return { saisie: { scpiId, nombreParts, type } };
 }
 
-// Numéro du dossier vu par l'investisseur et envoyé à la SCPI partenaire (US-12 : idDossier)
-export function numeroDossier(id: number): string {
-  return `D-${id}`;
+// Numéro du dossier vu par l'investisseur et envoyé à la SCPI partenaire (US-12 : idDossier),
+// au format du marché : « BS » (bulletin de souscription), année de la demande (heure de
+// Paris) et numéro du dossier sur 6 chiffres au moins. Ex. : BS-2026-000042
+const ANNEE_PARIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', year: 'numeric' });
+export const FORMAT_NUMERO_DOSSIER = /^BS-\d{4}-(\d{6,15})$/;
+
+export function numeroDossier(id: number, demandeLe: Date): string {
+  return `BS-${ANNEE_PARIS.format(demandeLe)}-${String(id).padStart(6, '0')}`;
+}
+
+// Numéro lu dans un message (accusé de réception) -> identifiant du dossier, ou null
+export function idDepuisNumero(numero: unknown): number | null {
+  const lu = typeof numero === 'string' ? FORMAT_NUMERO_DOSSIER.exec(numero) : null;
+  return lu ? Number(lu[1]) : null;
 }
 
 export function versDossier(ligne: LigneDossier): Dossier {
@@ -166,7 +177,7 @@ export function versDossier(ligne: LigneDossier): Dossier {
   } = ligne;
   return {
     ...dossier,
-    numero: numeroDossier(ligne.id),
+    numero: numeroDossier(ligne.id, ligne.demandeLe),
     demandeLe: ligne.demandeLe.toISOString(),
     accuseReceptionLe: accuseReceptionLe?.toISOString() ?? null,
     motifRefus: ligne.statut === 'refusee' ? motifRefus : null,

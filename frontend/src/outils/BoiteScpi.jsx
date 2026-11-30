@@ -124,7 +124,7 @@ function Boite({ lire, envoyer }) {
             <div className="boite-scpi__recherche">
               <input
                 type="search"
-                placeholder="Rechercher un dossier (D-1041) ou un code SCPI…"
+                placeholder="Rechercher un dossier (BS-2026-001041) ou un code SCPI…"
                 aria-label="Rechercher un dossier ou un code SCPI"
                 value={recherche}
                 onChange={(e) => setRecherche(e.target.value)}

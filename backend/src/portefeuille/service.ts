@@ -1,10 +1,6 @@
 import { detaillerAction } from '../logging/logger.js';
 import { loggable } from '../logging/service.js';
-import {
-  numeroDossier,
-  type StatutDossier,
-  type TypeInvestissement,
-} from '../demandes/service.js';
+import { numeroDossier, type StatutDossier, type TypeInvestissement } from '../demandes/service.js';
 
 // US-20 « Consulter la liste de mes investissements » (SCPI-267), bloc « Mes
 // investissements » du portefeuille : les dossiers de l'investisseur connecté, regroupés par
@@ -19,6 +15,9 @@ import {
 // distribution de la SCPI ÷ 12, s'il produit un revenu ce mois-ci (règle commune de l'epic
 // SCPI-247) : actif, pas en nue-propriété, jouissance au plus tard le 1er du mois en cours.
 // Un investisseur ne voit que ses propres dossiers (EN-02 règle 3, assuré par le dépôt).
+// US-24 « Filtrer mon portefeuille » (SCPI-271) : le filtrage se fait dans l'écran, qui
+// recalcule les chiffres de chaque SCPI sur les dossiers retenus. Il reçoit donc aussi le
+// revenu mensuel de chaque dossier et l'exposition de chaque SCPI (pays et secteurs, en %).
 // Données personnelles : jamais dans les logs (loggable ne journalise ni arguments ni retour).
 
 export type LigneInvestissement = {
@@ -37,7 +36,13 @@ export type LigneInvestissement = {
   motifRefus: string | null;
   // dernier taux de distribution connu de la SCPI, en % ; null si inconnu
   tauxDistribution: number | null;
+  // Exposition de la SCPI (catalogue) ; vide si inconnue ou SCPI retirée du catalogue
+  pays: ExpositionPays[];
+  secteurs: ExpositionSecteur[];
 };
+
+export type ExpositionPays = { pays: string; pourcentage: number };
+export type ExpositionSecteur = { secteur: string; pourcentage: number };
 
 export type DossierPortefeuille = {
   id: number;
@@ -51,6 +56,7 @@ export type DossierPortefeuille = {
   jouissanceLe: string | null;
   referenceVirement: string | null;
   motifRefus: string | null;
+  revenuMensuel: number; // US-24 : revenu estimé de ce dossier ce mois-ci (0 sinon)
 };
 
 export type ScpiPortefeuille = {
@@ -61,6 +67,8 @@ export type ScpiPortefeuille = {
   montantInvesti: number;
   nombreParts: number;
   revenusMensuels: number;
+  pays: ExpositionPays[];
+  secteurs: ExpositionSecteur[];
   dossiers: DossierPortefeuille[];
 };
 
@@ -97,10 +105,10 @@ export function revenuMensuel(ligne: LigneInvestissement, aujourdHui: Date): num
 }
 
 // Informations affichées selon le statut (comme le suivi, US-16 règle 3)
-function versDossier(ligne: LigneInvestissement): DossierPortefeuille {
+function versDossier(ligne: LigneInvestissement, aujourdHui: Date): DossierPortefeuille {
   return {
     id: ligne.id,
-    numero: numeroDossier(ligne.id),
+    numero: numeroDossier(ligne.id, ligne.demandeLe),
     demandeLe: ligne.demandeLe.toISOString(),
     mode: ligne.mode,
     type: ligne.type,
@@ -111,6 +119,7 @@ function versDossier(ligne: LigneInvestissement): DossierPortefeuille {
     referenceVirement:
       ligne.statut === 'acceptee_attente_paiement' ? ligne.referenceVirement : null,
     motifRefus: ligne.statut === 'refusee' ? ligne.motifRefus : null,
+    revenuMensuel: arrondi(revenuMensuel(ligne, aujourdHui)),
   };
 }
 
@@ -136,8 +145,12 @@ export function regrouper(lignes: LigneInvestissement[], aujourdHui: Date): Port
       nombreDossiers: groupe.length,
       montantInvesti: arrondi(actifs.reduce((total, l) => total + l.montant, 0)),
       nombreParts: actifs.reduce((total, l) => total + l.nombreParts, 0),
-      revenusMensuels: arrondi(actifs.reduce((total, l) => total + revenuMensuel(l, aujourdHui), 0)),
-      dossiers: groupe.map(versDossier),
+      revenusMensuels: arrondi(
+        actifs.reduce((total, l) => total + revenuMensuel(l, aujourdHui), 0),
+      ),
+      pays: recent.pays,
+      secteurs: recent.secteurs,
+      dossiers: groupe.map((l) => versDossier(l, aujourdHui)),
     };
   });
 

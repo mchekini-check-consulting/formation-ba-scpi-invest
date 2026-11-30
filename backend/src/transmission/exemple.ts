@@ -1,6 +1,6 @@
 import type { DossierATransmettre } from './message.js';
 
-// Dossier à transmettre (données fictives), partagé par les tests : D-1041, 5 parts à
+// Dossier à transmettre (données fictives), partagé par les tests : BS-2026-001041, 5 parts à
 // 200 € en pleine propriété sur la SCPI TREU (scénario « publication » de l'US-12)
 export function dossierExemple(surcharge: Partial<DossierATransmettre> = {}): DossierATransmettre {
   return {

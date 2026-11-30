@@ -18,14 +18,14 @@ describe('appel au backend societe-gestion', () => {
 
   // US-13
   it('accusé de réception : POST /accuses, renvoie le message envoyé', async () => {
-    const message = { idMessage: 'a', idDossier: 'D-1' };
+    const message = { idMessage: 'a', idDossier: 'BS-2026-000001' };
     const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ message }) });
     vi.stubGlobal('fetch', fetch);
-    await expect(envoyerAccuse('D-1')).resolves.toEqual(message);
+    await expect(envoyerAccuse('BS-2026-000001')).resolves.toEqual(message);
     expect(fetch).toHaveBeenCalledWith('/api/societe-gestion/accuses', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: '{"idDossier":"D-1","variante":"normal"}',
+      body: '{"idDossier":"BS-2026-000001","variante":"normal"}',
     });
   });
 
@@ -36,12 +36,12 @@ describe('appel au backend societe-gestion', () => {
         .fn()
         .mockResolvedValue({ ok: false, status: 409, json: async () => ({ message: 'Non.' }) }),
     );
-    await expect(envoyerAccuse('D-1', 'doublon', '/x')).rejects.toThrow('Non.');
+    await expect(envoyerAccuse('BS-2026-000001', 'doublon', '/x')).rejects.toThrow('Non.');
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({ ok: false, status: 502, json: async () => Promise.reject() }),
     );
-    await expect(envoyerAccuse('D-1', 'normal', '/x')).rejects.toThrow(
+    await expect(envoyerAccuse('BS-2026-000001', 'normal', '/x')).rejects.toThrow(
       'La société de gestion ne répond pas (502).',
     );
   });

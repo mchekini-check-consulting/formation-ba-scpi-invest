@@ -17,7 +17,7 @@ import {
 } from '../src/db/depots.js';
 import { createDb, createPool } from '../src/db/index.js';
 import { routesDemandes } from '../src/demandes/routes.js';
-import { creerDemandesService } from '../src/demandes/service.js';
+import { creerDemandesService, numeroDossier } from '../src/demandes/service.js';
 import { captureLogs } from '../src/logging/capture.js';
 import { migrate } from '../src/migrate.js';
 
@@ -96,7 +96,7 @@ describe('demandes d’investissement (e2e)', () => {
 
     expect(cree.body).toEqual({
       id: expect.any(Number),
-      numero: `D-${cree.body.id}`,
+      numero: numeroDossier(cree.body.id, new Date()),
       scpiId,
       scpiNom: 'SCPI Exemple',
       gerant: 'Gestion Exemple',

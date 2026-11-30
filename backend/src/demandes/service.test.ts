@@ -12,6 +12,7 @@ import {
   entierStrictementPositif,
   euros,
   messageMinimum,
+  idDepuisNumero,
   numeroDossier,
   verifier,
   type ConditionsScpi,
@@ -48,7 +49,7 @@ function ligne(partiel: Partial<LigneDossier> = {}): LigneDossier {
 // Dossier attendu à l'écran pour la ligne() par défaut
 const DOSSIER_ENVOYE = {
   id: 42,
-  numero: 'D-42',
+  numero: 'BS-2026-000042',
   scpiId: 7,
   scpiNom: 'SCPI Exemple',
   gerant: 'Gestion Exemple',
@@ -246,8 +247,19 @@ describe('créer une demande', () => {
 });
 
 describe('numéro de dossier', () => {
-  it('D- suivi de l’identifiant (US-12 : idDossier)', () => {
-    expect(numeroDossier(1041)).toBe('D-1041');
+  it('format du marché : BS, année de la demande, numéro sur 6 chiffres (US-12 : idDossier)', () => {
+    expect(numeroDossier(1041, new Date('2026-11-26T10:00:00Z'))).toBe('BS-2026-001041');
+    expect(numeroDossier(1234567, new Date('2026-11-26T10:00:00Z'))).toBe('BS-2026-1234567');
+    // Année à l'heure de Paris : le 31/12 à 23 h 30 UTC, c'est déjà le 1er janvier
+    expect(numeroDossier(42, new Date('2026-12-31T23:30:00Z'))).toBe('BS-2027-000042');
+  });
+
+  it('numéro relu dans un message : identifiant du dossier, ou null si format inconnu', () => {
+    expect(idDepuisNumero('BS-2026-001041')).toBe(1041);
+    expect(idDepuisNumero('BS-2026-1234567')).toBe(1234567);
+    for (const invalide of ['D-1041', 'BS-26-001041', 'BS-2026-41', 'bs-2026-001041', 42, null]) {
+      expect(idDepuisNumero(invalide)).toBeNull();
+    }
   });
 });
 
@@ -256,7 +268,7 @@ describe('lire une demande', () => {
     const d = depot();
     const dossier = await creerDemandesService(d).lire('u1', '42');
     expect(d.lire).toHaveBeenCalledWith('u1', 42);
-    expect(dossier.numero).toBe('D-42');
+    expect(dossier.numero).toBe('BS-2026-000042');
   });
 
   it('US-16 : demande envoyée, rien d’autre à afficher', async () => {

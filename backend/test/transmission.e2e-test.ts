@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { depotTransmission } from '../src/db/depots.js';
 import { createDb, createPool } from '../src/db/index.js';
+import { numeroDossier } from '../src/demandes/service.js';
 import type { CanalKafka } from '../src/kafka/producteur.js';
 import { captureLogs } from '../src/logging/capture.js';
 import { migrate } from '../src/migrate.js';
@@ -105,9 +106,9 @@ describe('transmission des dossiers (e2e)', () => {
     });
 
     expect(publies).toHaveLength(1);
-    expect(publies[0].cle).toBe(`D-${id}`);
+    expect(publies[0].cle).toBe(numeroDossier(id, new Date()));
     expect(publies[0].message).toMatchObject({
-      idDossier: `D-${id}`,
+      idDossier: numeroDossier(id, new Date()),
       codeSCPI: 'TREU',
       nombreParts: 5,
       prixPart: 200,
@@ -168,7 +169,7 @@ describe('transmission des dossiers (e2e)', () => {
     // Code ajouté par l'import suivant : transmis au passage suivant
     await pool.query(`update scpi_catalog set code = 'SACO' where id = $1`, [scpiSansCode]);
     expect(await service.transmettre()).toMatchObject({ transmis: 1, enAttenteSansCode: 0 });
-    expect(publies[0].cle).toBe(`D-${sansCode}`);
+    expect(publies[0].cle).toBe(numeroDossier(sansCode, new Date()));
   });
 
   it('deux serveurs en même temps : chaque dossier publié une seule fois', async () => {
@@ -177,6 +178,8 @@ describe('transmission des dossiers (e2e)', () => {
     const [a, b] = await Promise.all([service.transmettre(), service.transmettre()]);
 
     expect(a.transmis + b.transmis).toBe(5);
-    expect(publies.map((p) => p.cle).sort()).toEqual(ids.map((id) => `D-${id}`).sort());
+    expect(publies.map((p) => p.cle).sort()).toEqual(
+      ids.map((id) => numeroDossier(id, new Date())).sort(),
+    );
   });
 });

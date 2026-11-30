@@ -1,5 +1,6 @@
 import type { Logger } from 'pino';
 import { dlq } from '../kafka/config.js';
+import { idDepuisNumero } from '../demandes/service.js';
 import type { MessageLu } from '../kafka/lecteur.js';
 import type { CanalKafka } from '../kafka/producteur.js';
 import { businessLog, logger } from '../logging/logger.js';
@@ -30,12 +31,10 @@ export type ResultatAccuse = 'traite' | 'doublon' | 'rejete';
 export const MOTIFS = {
   illisible: 'Message illisible : objet JSON attendu',
   idMessage: 'Champ obligatoire absent ou vide : idMessage',
-  idDossier: 'Champ obligatoire absent ou invalide : idDossier (format D-<numéro>)',
+  idDossier: 'Champ obligatoire absent ou invalide : idDossier (format BS-<année>-<numéro>)',
   dateReception: 'Champ obligatoire absent ou invalide : dateReception (date ISO 8601)',
   dossierInconnu: 'Dossier inconnu',
 } as const;
-
-const FORMAT_DOSSIER = /^D-(\d{1,15})$/;
 
 function lireJson(valeur: string | null): Record<string, unknown> | null {
   try {
@@ -57,11 +56,11 @@ export function lireAccuse(
   if (typeof idMessage !== 'string' || idMessage.trim() === '') {
     return { motif: MOTIFS.idMessage };
   }
-  const numero = typeof idDossier === 'string' ? FORMAT_DOSSIER.exec(idDossier) : null;
-  if (!numero) return { motif: MOTIFS.idDossier };
+  const id = idDepuisNumero(idDossier);
+  if (id === null) return { motif: MOTIFS.idDossier };
   const date = typeof dateReception === 'string' ? new Date(dateReception) : null;
   if (!date || Number.isNaN(date.getTime())) return { motif: MOTIFS.dateReception };
-  return { accuse: { idMessage, idDossier: Number(numero[1]), dateReception: date } };
+  return { accuse: { idMessage, idDossier: id, dateReception: date } };
 }
 
 export function creerAccuseReceptionService(
@@ -91,7 +90,7 @@ export function creerAccuseReceptionService(
     if ('motif' in lu) return rejeter(message, json, lu.motif);
 
     const resultat = await depot.enregistrer(lu.accuse, message.topic);
-    const idDossier = `D-${lu.accuse.idDossier}`;
+    const idDossier = json?.idDossier;
     switch (resultat) {
       case 'dossier_inconnu':
         return rejeter(message, json, MOTIFS.dossierInconnu);

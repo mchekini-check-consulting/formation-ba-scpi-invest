@@ -44,7 +44,11 @@ export function creerTransmissionService(
     businessLog(log, level, 'service', 'TransmissionService', 'transmettre', msg, champs);
 
   const publier = async (dossier: DossierATransmettre) => {
-    await canal.publier(topic, numeroDossier(dossier.id), construireMessage(dossier));
+    await canal.publier(
+      topic,
+      numeroDossier(dossier.id, dossier.demandeLe),
+      construireMessage(dossier),
+    );
   };
 
   async function transmettre(): Promise<BilanTransmission> {

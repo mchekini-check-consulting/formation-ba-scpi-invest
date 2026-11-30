@@ -46,7 +46,7 @@ function extremites(bornes, pas) {
 }
 
 // Curseur à deux poignées (minimum et maximum), bornes issues des données disponibles
-function CurseurPlage({ titre, unite, pas, plage, bornes, anneeTaux, onChange }) {
+export function CurseurPlage({ titre, unite, pas, plage, bornes, anneeTaux, onChange }) {
   const id = useId();
   const ext = extremites(bornes, pas);
   const depuisFiltre = () => ({ min: plage.min ?? ext.min, max: plage.max ?? ext.max });
@@ -140,7 +140,7 @@ function ChoixMode({ titre, valeur, onChange }) {
   );
 }
 
-function CasesACocher({
+export function CasesACocher({
   titre,
   valeurs,
   choisies,

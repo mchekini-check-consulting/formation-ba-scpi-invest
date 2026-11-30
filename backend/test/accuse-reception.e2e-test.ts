@@ -36,8 +36,12 @@ describe('accusé de réception de la SCPI (e2e)', () => {
   const accuse = (idMessage: string, id: number, dateReception = '2026-11-18T09:15:00Z') =>
     service.traiter({
       topic: TOPIC,
-      cle: `D-${id}`,
-      valeur: JSON.stringify({ idMessage, idDossier: `D-${id}`, dateReception }),
+      cle: `BS-2026-${String(id).padStart(6, '0')}`,
+      valeur: JSON.stringify({
+        idMessage,
+        idDossier: `BS-2026-${String(id).padStart(6, '0')}`,
+        dateReception,
+      }),
     });
 
   beforeAll(async () => {
@@ -91,7 +95,7 @@ describe('accusé de réception de la SCPI (e2e)', () => {
     expect(await accuse('m-4', 9999)).toBe('rejete');
     expect(publier).toHaveBeenCalledWith(
       `${TOPIC}.dlq`,
-      'D-9999',
+      'BS-2026-009999',
       expect.objectContaining({ motif: MOTIFS.dossierInconnu }),
     );
     // idMessage non retenu : rejeté à nouveau s'il revient

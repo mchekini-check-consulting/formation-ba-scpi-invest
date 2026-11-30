@@ -21,7 +21,7 @@ function fauxFlux() {
   const commits: string[] = [];
   return {
     commits,
-    pousser(valeur: string | null, topic = TOPIC, cle: string | null = 'D-1041') {
+    pousser(valeur: string | null, topic = TOPIC, cle: string | null = 'BS-2026-001041') {
       const commit = vi.fn(() => void commits.push(valeur ?? ''));
       livrer(Promise.resolve({ value: { topic, key: cle, value: valeur, commit } as never }));
     },
@@ -75,7 +75,7 @@ describe('lecture Kafka des messages de la SCPI (backend)', () => {
     await vi.waitFor(() => expect(flux.commits).toHaveLength(1));
     expect(traiter).toHaveBeenCalledWith({
       topic: TOPIC,
-      cle: 'D-1041',
+      cle: 'BS-2026-001041',
       valeur: '{"idMessage":"a","secret":"Martin"}',
     });
     // Jamais le contenu des messages dans les logs
