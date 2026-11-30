@@ -1,0 +1,114 @@
+/* Bloc « Mes revenus » du portefeuille (US-23), maquette 2 validée par le BA : chiffres clés
+   en tuiles (comme les cartes SCPI) puis deux graphes sur cartes blanches côte à côte */
+
+.revenus {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  margin-top: 16px;
+}
+
+.revenus__chiffres {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 16px 20px;
+  list-style: none;
+}
+
+.revenus__graphes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.revenus__carte {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 18px 20px 14px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgb(22 44 101 / 6%);
+}
+
+.revenus__haut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.revenus__haut h3 {
+  margin: 0;
+  font: 700 15px var(--sans);
+  color: var(--encre);
+}
+
+.revenus__cle {
+  margin: 0;
+}
+
+.revenus__cle strong {
+  font: 800 20px var(--sans);
+  color: #193071;
+}
+
+.revenus__cle span {
+  font-size: 12.5px;
+  color: var(--encre-douce);
+}
+
+.revenus__legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--encre-douce);
+  list-style: none;
+}
+
+.revenus__legende li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.revenus__point {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.revenus__trait {
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.revenus__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.revenus__axe {
+  font: 11px var(--sans);
+  fill: #7a8399;
+}
+
+@media (width <= 900px) {
+  .revenus__chiffres {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .revenus__graphes {
+    grid-template-columns: 1fr;
+  }
+}

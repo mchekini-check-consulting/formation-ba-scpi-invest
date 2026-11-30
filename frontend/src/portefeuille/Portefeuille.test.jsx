@@ -104,6 +104,8 @@ async function afficher(options = {}) {
     allerA: vi.fn(),
     seDeconnecter: vi.fn().mockResolvedValue(undefined),
     chargerIdentite: () => Promise.resolve({ nomComplet: '', email: '', profil: null }),
+    estimerNet: vi.fn().mockResolvedValue(0.528),
+    aujourdHui: '2026-11-17',
     ...options,
   };
   await act(async () => {
@@ -478,5 +480,84 @@ describe('Mon portefeuille : filtres (US-24, SCPI-271)', () => {
     fireEvent.mouseDown(panneau().parentElement);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Filtres/ }));
+  });
+});
+
+describe('Mon portefeuille : mes revenus (US-23, SCPI-270)', () => {
+  // SCPI mensuelle en jouissance depuis le 01/09/2026 : septembre et octobre terminés
+  const AVEC_REVENUS = {
+    scpis: [
+      {
+        ...PORTEFEUILLE.scpis[0],
+        frequence: 'Mensuelle',
+        dossiers: [
+          dossier({
+            id: 201,
+            numero: 'BS-2026-000201',
+            demandeLe: '2026-07-10T10:00:00.000Z',
+            nombreParts: 25,
+            montant: 5000,
+            statut: 'investissement_actif',
+            jouissanceLe: '2026-09-01',
+            revenuMensuel: 42,
+          }),
+        ],
+      },
+    ],
+  };
+  const totaux = () =>
+    within(screen.getByRole('list', { name: 'Totaux de la période' }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent.replaceAll(/\s/g, ' '));
+
+  it('bloc sous les investissements, net de l’estimation fiscale', async () => {
+    const { estimerNet } = await afficher({
+      lister: vi.fn().mockResolvedValue(AVEC_REVENUS),
+      estimerNet: vi.fn().mockResolvedValue(0.5),
+    });
+    expect(estimerNet).toHaveBeenCalledWith([{ scpiId: 7, revenuAnnuel: 504 }]);
+    expect(
+      screen.getByRole('heading', { name: 'Mes revenus · de septembre 2026 à octobre 2026' }),
+    ).toBeTruthy();
+    expect(totaux()).toEqual([
+      'Total acquis84 €',
+      'Total versé brut84 €',
+      'Total versé net42 €',
+      'Reste à verser0 €',
+    ]);
+  });
+
+  it('estimation fiscale indisponible : net non communiqué', async () => {
+    await afficher({
+      lister: vi.fn().mockResolvedValue(AVEC_REVENUS),
+      estimerNet: vi.fn().mockRejectedValue(new ErreurApi(503, 'Indisponible')),
+    });
+    expect(totaux()[2]).toBe('Total versé netNon communiqué');
+  });
+
+  it('aucun revenu sur un mois terminé : message de la story', async () => {
+    await afficher();
+    expect(screen.getByText('Aucun revenu perçu pour l’instant.')).toBeTruthy();
+  });
+
+  it('période d’affichage des revenus (filtre) : défaut « Depuis le début », puis 3 mois', async () => {
+    const depuis2025 = structuredClone(AVEC_REVENUS);
+    depuis2025.scpis[0].dossiers[0].jouissanceLe = '2025-01-01';
+    const lister = vi.fn().mockResolvedValue(depuis2025);
+    await afficher({ lister });
+    expect(
+      screen.getByRole('heading', { name: 'Mes revenus · de janvier 2025 à octobre 2026' }),
+    ).toBeTruthy();
+    cleanup();
+
+    sessionStorage.setItem(
+      'scpi-invest.portefeuille.filtres',
+      JSON.stringify({ periodeRevenus: '3_mois' }),
+    );
+    await afficher({ lister });
+    expect(
+      screen.getByRole('heading', { name: 'Mes revenus · d’août 2026 à octobre 2026' }),
+    ).toBeTruthy();
+    expect(screen.getByText('Revenus : 3 mois')).toBeTruthy();
   });
 });

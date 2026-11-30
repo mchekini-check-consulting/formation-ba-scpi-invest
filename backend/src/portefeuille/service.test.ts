@@ -16,6 +16,7 @@ function ligne(valeurs: Partial<LigneInvestissement> = {}): LigneInvestissement 
     scpiId: 1,
     scpiNom: 'Transitions Europe',
     gerant: 'Arkéa REIM',
+    frequence: 'Trimestrielle',
     nombreParts: 10,
     montant: 1000,
     type: 'pleine_propriete',
@@ -202,6 +203,17 @@ describe('regrouper (US-20, SCPI-267)', () => {
     expect(scpis[0]).toMatchObject({ pays, secteurs });
     // 1 000,10 × 5 % ÷ 12 = 4,17 € ; dossier refusé : 0
     expect(scpis[0].dossiers.map((d) => d.revenuMensuel)).toEqual([0, 4.17]);
+  });
+
+  it('US-23 : fréquence de versement de la SCPI, null si inconnue', () => {
+    const { scpis } = regrouper(
+      [
+        ligne({ scpiId: 1, montant: 2000, frequence: 'Mensuelle' }),
+        ligne({ scpiId: 2, scpiNom: 'Sans fréquence', frequence: null }),
+      ],
+      AUJOURDHUI,
+    );
+    expect(scpis.map((s) => s.frequence)).toEqual(['Mensuelle', null]);
   });
 
   it('aucun dossier : liste vide', () => {
