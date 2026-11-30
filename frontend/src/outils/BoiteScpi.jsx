@@ -357,7 +357,7 @@ function Lecture({ m, decisions, envoyer, decider }) {
       {refus !== null && (
         <form className="boite-scpi__refus" onSubmit={envoyerRefus}>
           <label>
-            Motif du refus (facultatif)
+            <span>Motif du refus (facultatif)</span>
             <input
               value={refus}
               maxLength={200}

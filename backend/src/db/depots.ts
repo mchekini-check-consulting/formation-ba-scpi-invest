@@ -32,7 +32,7 @@ import type { DepotOutilsImport } from '../outils/service.js';
 import type { DepotPortefeuille, LigneInvestissement } from '../portefeuille/service.js';
 import type { DossierATransmettre } from '../transmission/message.js';
 import type { DepotAccuseReception } from '../reception/accuse-service.js';
-import type { DepotDecision } from '../reception/decision-service.js';
+import type { Decision, DepotDecision } from '../reception/decision-service.js';
 import type { DepotTransmission } from '../transmission/service.js';
 import {
   acceptationCgu,
@@ -1101,6 +1101,52 @@ const STATUTS_EN_ATTENTE_DE_DECISION = new Set(['demande_envoyee', 'demande_recu
 // une seconde tentative est déjà exceptionnelle)
 const TENTATIVES_REFERENCE = 5;
 
+// Transaction en cours (même requêtes que db)
+type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0];
+type ChangementsDossier = Partial<typeof dossierInvestissement.$inferInsert>;
+
+// Référence de virement pas encore utilisée par un autre dossier : jusqu'à 5 tirages
+async function referenceLibre(
+  tx: Transaction,
+  codeScpi: string,
+  reference: (codeScpi: string) => string,
+): Promise<string> {
+  for (let i = 0; i < TENTATIVES_REFERENCE; i++) {
+    const tirage = reference(codeScpi);
+    const prise = await tx
+      .select({ id: dossierInvestissement.id })
+      .from(dossierInvestissement)
+      .where(eq(dossierInvestissement.referenceVirement, tirage))
+      .limit(1);
+    if (prise.length === 0) return tirage;
+  }
+  throw new Error('Référence de virement : aucune référence libre après 5 tirages');
+}
+
+// Changements du dossier selon la décision, ou null si la SCPI n'a pas de code (référence
+// de virement impossible)
+async function changementsDecision(
+  tx: Transaction,
+  decision: Decision,
+  scpiId: number,
+  reference: (codeScpi: string) => string,
+): Promise<ChangementsDossier | null> {
+  if (decision.decision === 'REFUSEE') {
+    return { statut: 'refusee', motifRefus: decision.motif };
+  }
+  const [scpi] = await tx
+    .select({ code: TABLE_SCPI_CATALOG.code })
+    .from(TABLE_SCPI_CATALOG)
+    .where(eq(TABLE_SCPI_CATALOG.id, scpiId));
+  if (!scpi?.code) return null;
+  return {
+    statut: 'acceptee_attente_paiement',
+    ibanPaiement: decision.iban,
+    bicPaiement: decision.bic,
+    referenceVirement: await referenceLibre(tx, scpi.code, reference),
+  };
+}
+
 export function depotDecision(db: Db): DepotDecision {
   return {
     async enregistrer(decision, topic, reference) {
@@ -1121,38 +1167,8 @@ export function depotDecision(db: Db): DepotDecision {
         if (dejaTraite) return 'doublon';
         if (!STATUTS_EN_ATTENTE_DE_DECISION.has(dossier.statut)) return 'deja_decide';
 
-        let changements: Partial<typeof dossierInvestissement.$inferInsert>;
-        if (decision.decision === 'ACCEPTEE') {
-          const [scpi] = await tx
-            .select({ code: TABLE_SCPI_CATALOG.code })
-            .from(TABLE_SCPI_CATALOG)
-            .where(eq(TABLE_SCPI_CATALOG.id, dossier.scpiId));
-          if (!scpi?.code) return 'code_scpi_inconnu';
-          const libre = async (ref: string) =>
-            (
-              await tx
-                .select({ id: dossierInvestissement.id })
-                .from(dossierInvestissement)
-                .where(eq(dossierInvestissement.referenceVirement, ref))
-                .limit(1)
-            ).length === 0;
-          let referenceVirement: string | null = null;
-          for (let i = 0; i < TENTATIVES_REFERENCE && !referenceVirement; i++) {
-            const tirage = reference(scpi.code);
-            if (await libre(tirage)) referenceVirement = tirage;
-          }
-          if (!referenceVirement) {
-            throw new Error('Référence de virement : aucune référence libre après 5 tirages');
-          }
-          changements = {
-            statut: 'acceptee_attente_paiement',
-            ibanPaiement: decision.iban,
-            bicPaiement: decision.bic,
-            referenceVirement,
-          };
-        } else {
-          changements = { statut: 'refusee', motifRefus: decision.motif };
-        }
+        const changements = await changementsDecision(tx, decision, dossier.scpiId, reference);
+        if (!changements) return 'code_scpi_inconnu';
 
         const nouveau = await tx
           .insert(messageRecu)

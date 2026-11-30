@@ -61,8 +61,9 @@ export function normaliserIban(valeur: unknown): string | null {
   if (typeof valeur !== 'string') return null;
   const iban = valeur.replace(/\s+/g, '').toUpperCase();
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return null;
+  // Lettres converties en nombres : A = 10 … Z = 35 (lecture en base 36)
   const chiffres = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, (l) =>
-    String(l.charCodeAt(0) - 55),
+    String(Number.parseInt(l, 36)),
   );
   let reste = 0;
   for (const c of chiffres) reste = (reste * 10 + Number(c)) % 97;
