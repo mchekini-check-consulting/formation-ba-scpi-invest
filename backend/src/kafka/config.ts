@@ -20,6 +20,8 @@ export const TOPIC_TEST = 'scpi.outils.test.v1';
 export const TOPIC_DOSSIER = 'scpi.souscription.dossier.v1';
 // US-13 (SCPI-261) : accusés de réception envoyés par la SCPI partenaire
 export const TOPIC_ACCUSE_RECEPTION = 'scpi.souscription.accuse-reception.v1';
+// US-14 (SCPI-262) : décisions (acceptée, refusée) envoyées par la SCPI partenaire
+export const TOPIC_DECISION = 'scpi.souscription.decision.v1';
 
 // Topic d'erreur d'un topic reçu (règle C3) : messages invalides, avec le motif du rejet
 export const dlq = (topic: string) => `${topic}.dlq`;
@@ -33,5 +35,6 @@ export function topics(env: NodeJS.ProcessEnv = process.env) {
     test: env.KAFKA_TOPIC_TEST || TOPIC_TEST,
     dossier: env.KAFKA_TOPIC_DOSSIER || TOPIC_DOSSIER,
     accuseReception: env.KAFKA_TOPIC_ACCUSE_RECEPTION || TOPIC_ACCUSE_RECEPTION,
+    decision: env.KAFKA_TOPIC_DECISION || TOPIC_DECISION,
   };
 }

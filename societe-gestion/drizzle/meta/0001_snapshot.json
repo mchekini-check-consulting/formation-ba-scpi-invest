@@ -1,0 +1,108 @@
+{
+  "id": "a0afc236-571b-4f53-a6dd-71b83fa9744a",
+  "prevId": "796a53e4-1b74-4373-b36e-556a30047712",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.decision_envoyee": {
+      "name": "decision_envoyee",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "decision_envoyee_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "id_dossier": {
+          "name": "id_dossier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id_message": {
+          "name": "id_message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decision": {
+          "name": "decision",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "libelle_motif": {
+          "name": "libelle_motif",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "message": {
+          "name": "message",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "envoyee_le": {
+          "name": "envoyee_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "decision_envoyee_id_dossier_idx": {
+          "name": "decision_envoyee_id_dossier_idx",
+          "columns": [
+            {
+              "expression": "id_dossier",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "decision_envoyee_id_message_unique": {
+          "name": "decision_envoyee_id_message_unique",
+          "nullsNotDistinct": false,
+          "columns": ["id_message"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

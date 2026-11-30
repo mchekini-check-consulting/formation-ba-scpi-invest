@@ -29,7 +29,7 @@ export class ErreurEnvoi extends Error {
 export const KAFKA_DESACTIVE =
   'Envoi Kafka désactivé : KAFKA_BOOTSTRAP_SERVERS absente dans cet environnement.';
 // Numéro du dossier au format du marché (backend : demandes/service.ts) : BS-2026-001041
-const FORMAT_DOSSIER = /^BS-\d{4}-\d{6,15}$/;
+export const FORMAT_DOSSIER = /^BS-\d{4}-\d{6,15}$/;
 
 export function creerEnvoiAccuses(
   publier: Publier | null,

@@ -36,7 +36,8 @@ export const MOTIFS = {
   dossierInconnu: 'Dossier inconnu',
 } as const;
 
-function lireJson(valeur: string | null): Record<string, unknown> | null {
+// Valeur Kafka -> objet JSON, ou null (aussi utilisé pour la décision, US-14)
+export function lireJson(valeur: string | null): Record<string, unknown> | null {
   try {
     const json: unknown = JSON.parse(valeur ?? '');
     return json !== null && typeof json === 'object' && !Array.isArray(json)

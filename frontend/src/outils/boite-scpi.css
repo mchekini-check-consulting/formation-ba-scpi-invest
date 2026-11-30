@@ -212,32 +212,29 @@
   filter: grayscale(0.4);
 }
 
-/* Info-bulle d'un bouton inactif (un bouton désactivé ne reçoit pas le survol) */
-.boite-scpi__bientot {
-  position: relative;
-  display: inline-flex;
+/* US-14 : saisie du motif, ouverte par « Refuser » */
+.boite-scpi__refus {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 4px 0 8px;
 }
 
-.boite-scpi__bientot::after {
-  content: attr(data-info);
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--nuit);
-  color: #fff;
-  font-size: 12px;
-  padding: 6px 10px;
+.boite-scpi__refus label {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 280px;
+  font-size: 13px;
+  color: var(--encre-douce);
+}
+
+.boite-scpi__refus input {
+  font: 14px var(--sans);
+  border: 1px solid var(--ligne);
   border-radius: 8px;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s;
-  z-index: 5;
-}
-
-.boite-scpi__bientot:hover::after {
-  opacity: 1;
+  padding: 8px 12px;
+  background: #fff;
 }
 
 .boite-scpi .badge {
@@ -261,6 +258,38 @@
 .boite-scpi .badge--invalide {
   background: #f8d7d3;
   color: var(--erreur);
+}
+
+/* US-14 : décision déjà envoyée pour le dossier */
+.boite-scpi .badge--acceptee {
+  background: #d7f0e3;
+  color: #1d6b47;
+}
+
+.boite-scpi .badge--refusee {
+  background: #f8d7d3;
+  color: #a33a2c;
+}
+
+.boite-scpi__decisions {
+  border: 1px solid var(--ligne);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 4px 0 10px;
+  font-size: 13px;
+  background: #fff;
+}
+
+.boite-scpi__decisions-titre {
+  font-weight: 600;
+}
+
+.boite-scpi__decisions ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
 }
 
 .boite-scpi .badge--code {

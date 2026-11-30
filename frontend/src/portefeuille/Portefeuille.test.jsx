@@ -244,7 +244,7 @@ describe('Mon portefeuille : Mes investissements (US-20, SCPI-267)', () => {
     await afficher();
     fireEvent.click(ligneScpi('Iroko Zen'));
     const tableau = screen.getByRole('table', { name: 'Dossiers Iroko Zen' });
-    expect(tableau.textContent).toContain('En attente de paiement');
+    expect(tableau.textContent).toContain('Acceptée, en attente de paiement');
     expect(tableau.textContent).toContain('Réf. virement : SIP-IROK-4HX8QA');
   });
 
