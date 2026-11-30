@@ -7,10 +7,15 @@
 // Indépendant du KYC : la situation familiale du KYC n'est pas reprise.
 // Mise en page (maquette D) : carte du formulaire, une ligne par information, et à droite le
 // récapitulatif « Votre foyer fiscal », mis à jour pendant la saisie (nombre de parts).
-import { useEffect, useId, useRef, useState } from 'react';
+// US-07 (SCPI-256) : dessous, le bloc « Estimation fiscale de mes revenus de SCPI »
+// (EstimationFiscale.jsx), calculé à l'ouverture puis après chaque enregistrement ou
+// effacement (choix du BA : il reflète les informations enregistrées, pas la saisie).
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { deconnecter } from '../auth.js';
 import Confirmation from '../navigation/Confirmation.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
+import EstimationFiscale from './EstimationFiscale.jsx';
+import { estimerPortefeuille } from './estimation.js';
 import {
   MESSAGE_EFFACEES,
   MESSAGE_ENREGISTREES,
@@ -25,6 +30,7 @@ import {
   versFormulaire,
 } from './informations.js';
 import './fiscalite.css';
+import './estimation.css';
 
 export const TITRE = 'Mes informations fiscales';
 const ECHEC_CHARGEMENT =
@@ -99,6 +105,7 @@ export default function InformationsFiscales({
   lire = lireInformationsFiscales,
   enregistrer = enregistrerInformationsFiscales,
   effacer = effacerInformationsFiscales,
+  estimer = estimerPortefeuille,
   seDeconnecter = quitterParDefaut,
   chargerIdentite,
 }) {
@@ -114,6 +121,35 @@ export default function InformationsFiscales({
   const [confirmer, setConfirmer] = useState(false);
   const boutonEffacer = useRef(null);
   const id = useId();
+  // US-07 : estimation fiscale du portefeuille ; etat : 'chargement' | 'echec' | 'pret'
+  const [estimation, setEstimation] = useState({ etat: 'chargement', valeur: null });
+  // Seule la dernière demande compte (enregistrements rapprochés, écran quitté)
+  const derniereEstimation = useRef(0);
+
+  const demanderEstimation = useCallback(() => {
+    const numero = ++derniereEstimation.current;
+    estimer()
+      .then((valeur) => {
+        if (numero === derniereEstimation.current) setEstimation({ etat: 'pret', valeur });
+      })
+      .catch(() => {
+        if (numero === derniereEstimation.current) setEstimation({ etat: 'echec', valeur: null });
+      });
+  }, [estimer]);
+
+  // À l'ouverture : l'état initial est déjà « chargement »
+  useEffect(() => {
+    demanderEstimation();
+    return () => {
+      derniereEstimation.current += 1;
+    };
+  }, [demanderEstimation]);
+
+  // Après « Enregistrer » ou « Effacer »
+  function recalculer() {
+    setEstimation((avant) => ({ ...avant, etat: 'chargement' }));
+    demanderEstimation();
+  }
 
   useEffect(() => {
     let actif = true;
@@ -154,6 +190,7 @@ export default function InformationsFiscales({
       setValeurs(versFormulaire(await enregistrer(resultat.informations)));
       setEnregistrees(true);
       setSucces(MESSAGE_ENREGISTREES);
+      recalculer();
     } catch (err) {
       setAlerte(err.message);
     } finally {
@@ -172,6 +209,7 @@ export default function InformationsFiscales({
       setErreurs({});
       setEnregistrees(false);
       setSucces(MESSAGE_EFFACEES);
+      recalculer();
     } catch (err) {
       setAlerte(err.message);
     } finally {
@@ -324,6 +362,7 @@ export default function InformationsFiscales({
             {alerte}
           </p>
         )}
+        <EstimationFiscale etat={estimation.etat} estimation={estimation.valeur} />
       </>
     );
   }
