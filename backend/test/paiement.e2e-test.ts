@@ -70,7 +70,7 @@ describe('paiement reçu par la SCPI (e2e)', () => {
 
   beforeEach(async () => {
     publier.mockClear();
-    await pool.query('truncate dossier_investissement, message_recu');
+    await pool.query('truncate versement_programme, dossier_investissement, message_recu');
   });
 
   // Scénario « paiement reçu »
