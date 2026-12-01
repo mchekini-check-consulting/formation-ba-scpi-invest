@@ -13,13 +13,16 @@ import {
   depotAcceptationsCgu,
   depotPortefeuille,
   depotTentativesConnexion,
+  depotVersementsPortefeuille,
   secretDesSessions,
 } from '../src/db/depots.js';
 import { createDb, createPool } from '../src/db/index.js';
 import { captureLogs } from '../src/logging/capture.js';
 import { migrate } from '../src/migrate.js';
 import { routesPortefeuille } from '../src/portefeuille/routes.js';
+import { routesVersementsPortefeuille } from '../src/portefeuille/routes-versements.js';
 import { creerPortefeuilleService } from '../src/portefeuille/service.js';
+import { creerVersementsPortefeuilleService } from '../src/portefeuille/versements.js';
 
 // Portefeuille (US-20, SCPI-267) câblé comme dans server.ts, sur un PostgreSQL 16 jetable :
 // regroupement par SCPI, dernier taux de distribution, cloisonnement entre investisseurs
@@ -82,6 +85,10 @@ describe('portefeuille : liste de mes investissements (e2e)', () => {
           fournisseur,
         ),
         routesPortefeuille(creerPortefeuilleService(depotPortefeuille(db)), fournisseur),
+        routesVersementsPortefeuille(
+          creerVersementsPortefeuilleService(depotVersementsPortefeuille(db)),
+          fournisseur,
+        ),
       ],
     });
   });
@@ -166,5 +173,64 @@ describe('portefeuille : liste de mes investissements (e2e)', () => {
 
   it('non connecté : 401', async () => {
     await request(app).get('/portefeuille/investissements').expect(401);
+    await request(app).get('/portefeuille/versements').expect(401);
+  });
+
+  // US-21 (SCPI-268) : versements programmés du portefeuille
+  const ajouterVersement = (
+    utilisateurId: string,
+    prochaineEcheance: string,
+    rejet: string | null = null,
+  ) =>
+    pool.query(
+      `insert into versement_programme
+         (utilisateur_id, scpi_id, scpi_nom, parcours, nombre_parts, prix_part, montant,
+          intervalle_mois, premier_prelevement_le, prochaine_echeance_le, iban,
+          mandat_accepte_le, cumul_verse, dernier_prelevement_le,
+          dernier_prelevement_resultat, dernier_prelevement_motif)
+       values ($1, 1, 'Iroko Zen', 'deja_porteur', 1, 202, 202, 3, '2026-06-05', $2,
+               'FR7630006000011234567890189', now(), 404, '2026-09-05', $3, $4)`,
+      [utilisateurId, prochaineEcheance, rejet ? 'rejete' : 'effectue', rejet],
+    );
+
+  it('US-21 : versements de l’investisseur seulement, dernier rejet indiqué', async () => {
+    const lea = await creerCompte('lea@exemple.fr');
+    const tom = await creerCompte('tom@exemple.fr');
+    await ajouterVersement(lea.id, '2027-01-05', 'Provision insuffisante');
+    await ajouterVersement(lea.id, '2026-12-05');
+    // Versement d'un autre investisseur : jamais visible par Léa
+    await ajouterVersement(tom.id, '2026-12-01');
+
+    const { body } = await request(app)
+      .get('/portefeuille/versements')
+      .set('Authorization', lea.jeton)
+      .expect(200);
+
+    expect(body.versements).toEqual([
+      expect.objectContaining({
+        scpiNom: 'Iroko Zen',
+        nombreParts: 1,
+        montant: 202,
+        intervalleMois: 3,
+        prochaineEcheanceLe: '2026-12-05',
+        cumulVerse: 404,
+        statut: 'actif',
+        dernierRejet: null,
+      }),
+      expect.objectContaining({
+        prochaineEcheanceLe: '2027-01-05',
+        dernierRejet: { le: '2026-09-05', motif: 'Provision insuffisante' },
+      }),
+    ]);
+    // L'IBAN n'est jamais renvoyé à l'écran
+    expect(JSON.stringify(body)).not.toContain('FR76');
+  });
+
+  it('US-21 : aucun versement, liste vide', async () => {
+    const zoe = await creerCompte('zoe@exemple.fr');
+    await request(app)
+      .get('/portefeuille/versements')
+      .set('Authorization', zoe.jeton)
+      .expect(200, { versements: [] });
   });
 });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { listerInvestissements, partNette } from './api.js';
+import { listerInvestissements, listerVersementsProgrammes, partNette } from './api.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -26,6 +26,23 @@ describe('API du portefeuille (US-20)', () => {
     vi.stubGlobal('fetch', fetchMock);
     await listerInvestissements();
     expect(fetchMock.mock.calls[0][0]).toBe('/api/portefeuille/investissements');
+  });
+});
+
+describe('API du portefeuille (US-21)', () => {
+  it('listerVersementsProgrammes : GET /portefeuille/versements avec la session', async () => {
+    sessionStorage.setItem('scpi-invest.session', 'jeton-2');
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ versements: [] }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await listerVersementsProgrammes()).toEqual({ versements: [] });
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/portefeuille/versements');
+    expect(options.headers.Authorization).toBe('Bearer jeton-2');
   });
 });
 

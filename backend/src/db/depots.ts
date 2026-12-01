@@ -30,6 +30,7 @@ import type { DepotProfils, DepotQuestionnaires } from '../investisseur/service.
 import type { DepotSimulation, LigneSimulable } from '../simulation/service.js';
 import type { DepotOutilsImport } from '../outils/service.js';
 import type { DepotPortefeuille, LigneInvestissement } from '../portefeuille/service.js';
+import type { DepotVersementsPortefeuille, LigneVersement } from '../portefeuille/versements.js';
 import type { DossierATransmettre } from '../transmission/message.js';
 import type { DepotAccuseReception } from '../reception/accuse-service.js';
 import type { Decision, DepotDecision } from '../reception/decision-service.js';
@@ -971,6 +972,30 @@ export function depotPortefeuille(db: Db): DepotPortefeuille {
         left join scpi_catalog c on c.id = d.scpi_id
         where d.utilisateur_id = ${utilisateurId}`);
       return rows.map((ligne) => ({ ...ligne, demandeLe: new Date(ligne.demandeLe) }));
+    },
+  };
+}
+
+// US-21 (SCPI-268) : versements programmés de l'investisseur, pour le portefeuille
+export function depotVersementsPortefeuille(db: Db): DepotVersementsPortefeuille {
+  return {
+    async versements(utilisateurId) {
+      const { rows } = await db.execute<LigneVersement>(sql`
+        select v.id::float8 as id,
+               v.scpi_id as "scpiId",
+               v.scpi_nom as "scpiNom",
+               v.nombre_parts as "nombreParts",
+               v.montant::float8 as montant,
+               v.intervalle_mois as "intervalleMois",
+               v.prochaine_echeance_le::text as "prochaineEcheanceLe",
+               v.cumul_verse::float8 as "cumulVerse",
+               v.statut,
+               v.dernier_prelevement_le::text as "dernierPrelevementLe",
+               v.dernier_prelevement_resultat as "dernierPrelevementResultat",
+               v.dernier_prelevement_motif as "dernierPrelevementMotif"
+        from versement_programme v
+        where v.utilisateur_id = ${utilisateurId}`);
+      return rows;
     },
   };
 }

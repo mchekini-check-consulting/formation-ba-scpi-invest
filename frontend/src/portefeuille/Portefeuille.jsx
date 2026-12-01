@@ -14,11 +14,15 @@
 // liste et « Mes revenus », sur les SCPI et dossiers retenus par les filtres (choix du BA).
 // US-19 (SCPI-272) : bloc « Mes indicateurs » (investi, revenus mensuels, revenus versés) sous
 // le bandeau, avant la liste, sur les SCPI et dossiers retenus par les filtres (choix du BA).
+// US-21 (SCPI-268) : bloc « Mes versements programmés » sous « Mes investissements » (choix
+// du BA), chargé à part (GET /portefeuille/versements), caché sans versement ; les filtres
+// ne s'y appliquent pas (ils portent sur les dossiers). Lien « Programmer un versement »
+// (C1) dans le bandeau, toujours visible.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { deconnecter } from '../auth.js';
 import { LienInterne } from '../MiseEnPage.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
-import { listerInvestissements, partNette } from './api.js';
+import { listerInvestissements, listerVersementsProgrammes, partNette } from './api.js';
 import { BoutonFiltres, FiltresActifs, PanneauFiltres } from './Filtres.jsx';
 import {
   FILTRES_VIDES,
@@ -34,7 +38,9 @@ import MaRepartition from './MaRepartition.jsx';
 import MesIndicateurs from './MesIndicateurs.jsx';
 import MesInvestissements from './MesInvestissements.jsx';
 import MesRevenus from './MesRevenus.jsx';
+import MesVersements from './MesVersements.jsx';
 import { lignesEstimation } from './revenus.js';
+import { ERREUR_VERSEMENTS } from './versements-programmes.js';
 import '../fiche/fiche.css';
 import './portefeuille.css';
 
@@ -71,6 +77,9 @@ function Bandeau({ scpis, filtre = false }) {
           <LienInterne to="/catalogue" className="fiche__bouton fiche__bouton--principal">
             Investir dans une SCPI
           </LienInterne>
+          <LienInterne to="/versements/nouveau" className="fiche__bouton">
+            Programmer un versement
+          </LienInterne>
         </div>
       </div>
     </header>
@@ -95,8 +104,27 @@ function usePartNette(scpis, estimerNet) {
   return part.lignes === lignes ? part.valeur : null;
 }
 
+// US-21 : versements programmés ; { versements: null, erreur: '' } pendant le chargement.
+// Une session expirée est déjà traitée par le chargement des investissements.
+function useVersements(listerVersements) {
+  const [etat, setEtat] = useState({ versements: null, erreur: '' });
+  useEffect(() => {
+    let actif = true;
+    listerVersements()
+      .then(({ versements }) => actif && setEtat({ versements, erreur: '' }))
+      .catch((err) => {
+        if (actif && err.status !== 401) setEtat({ versements: null, erreur: ERREUR_VERSEMENTS });
+      });
+    return () => {
+      actif = false;
+    };
+  }, [listerVersements]);
+  return etat;
+}
+
 export default function Portefeuille({
   lister = listerInvestissements,
+  listerVersements = listerVersementsProgrammes,
   seDeconnecter = deconnecter,
   allerA = naviguer,
   chargerIdentite,
@@ -111,6 +139,7 @@ export default function Portefeuille({
   const boutonFiltres = useRef(null);
   // Jour de l'ouverture de l'écran (heure de Paris) : mois terminés des revenus (US-23)
   const [aujourdHui] = useState(() => jourFixe ?? jourParis(new Date()));
+  const programmes = useVersements(listerVersements);
 
   useEffect(() => {
     let actif = true;
@@ -198,6 +227,14 @@ export default function Portefeuille({
             filtre={actifs > 0}
             onReinitialiser={() => changerFiltres(FILTRES_VIDES)}
           />
+          {programmes.erreur && (
+            <p className="compte__alerte" role="alert">
+              {programmes.erreur}
+            </p>
+          )}
+          {programmes.versements?.length > 0 && (
+            <MesVersements versements={programmes.versements} />
+          )}
           {affichees.length > 0 && <MaRepartition scpis={affichees} chargerMonde={chargerMonde} />}
           {affichees.length > 0 && (
             <MesRevenus
