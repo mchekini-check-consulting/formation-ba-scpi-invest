@@ -3,6 +3,8 @@
 // par le BA, sur le modèle de la Fiche (bandeau bleu, chiffres clés, cartes) :
 //   - rappel de la SCPI : société de gestion, prix de part, minimum, frais de souscription ;
 //   - nombre de parts (chiffres seulement), jauge du minimum, type d'investissement ;
+//   - correction US-11 : en nue-propriété ou usufruit, durée du démembrement parmi celles de
+//     la SCPI et prix de part après décote ; types démembrés grisés si la SCPI n'en propose pas ;
 //   - récapitulatif mis à jour pendant la saisie, montant dans le bandeau ;
 //   - « Valider ma demande » (inactif tant que la saisie est refusée) crée le dossier puis
 //     ouvre son suivi (/demandes/<id>), au statut « Demande envoyée ».
@@ -17,12 +19,17 @@ import { formaterEuros, formaterTaux, NON_COMMUNIQUE } from '../utils/format.js'
 import { creerDemande } from './api.js';
 import {
   chiffresSeulement,
+  dureesProposees,
   evaluer,
   KYC_NON_VALIDE,
+  libelleDuree,
   libelleType,
+  NON_PROPOSE,
   partsInitiales,
+  prixPartChoisi,
   TYPE_PAR_DEFAUT,
   TYPES,
+  typePropose,
 } from './demande.js';
 import { Bandeau, Icone } from './Elements.jsx';
 import '../fiche/fiche.css';
@@ -99,37 +106,76 @@ function Jauge({ fiche, evaluation }) {
   );
 }
 
-function TypeInvestissement({ type, choisir }) {
+// Correction US-11 : nue-propriété et usufruit grisés pour une SCPI sans démembrement
+function TypeInvestissement({ fiche, type, choisir }) {
   return (
     <fieldset className="investir__types">
       <legend>Type d’investissement</legend>
       <div className="investir__tuiles">
-        {TYPES.map((t) => (
+        {TYPES.map((t) => {
+          const propose = typePropose(fiche, t.id);
+          const classes = [
+            'investir__tuile',
+            `investir__tuile--${t.id}`,
+            t.id === type && 'investir__tuile--choisie',
+            !propose && 'investir__tuile--indisponible',
+          ].filter(Boolean);
+          return (
+            <label key={t.id} className={classes.join(' ')}>
+              <span className="investir__tuile-haut">
+                <span className="investir__tuile-icone">
+                  <Icone nom={t.id} />
+                </span>
+                <input
+                  type="radio"
+                  name="type"
+                  value={t.id}
+                  checked={t.id === type}
+                  disabled={!propose}
+                  onChange={() => choisir(t.id)}
+                />
+              </span>
+              <strong>{t.libelle}</strong>
+              <span className="investir__tuile-texte">{propose ? t.texte : NON_PROPOSE}</span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+// Correction US-11 : durée du démembrement, chacune avec le prix d'une part pour le type
+// choisi (nue-propriété : moins chère quand la durée s'allonge ; usufruit : l'inverse)
+function DureeDemembrement({ fiche, type, duree, choisir }) {
+  return (
+    <fieldset className="investir__durees">
+      <legend>Durée du démembrement</legend>
+      <div className="investir__durees-choix">
+        {dureesProposees(fiche).map((d) => (
           <label
-            key={t.id}
+            key={d.duree}
             className={
-              t.id === type
-                ? `investir__tuile investir__tuile--${t.id} investir__tuile--choisie`
-                : `investir__tuile investir__tuile--${t.id}`
+              d.duree === duree ? 'investir__duree investir__duree--choisie' : 'investir__duree'
             }
           >
-            <span className="investir__tuile-haut">
-              <span className="investir__tuile-icone">
-                <Icone nom={t.id} />
-              </span>
-              <input
-                type="radio"
-                name="type"
-                value={t.id}
-                checked={t.id === type}
-                onChange={() => choisir(t.id)}
-              />
-            </span>
-            <strong>{t.libelle}</strong>
-            <span className="investir__tuile-texte">{t.texte}</span>
+            <input
+              type="radio"
+              name="duree"
+              value={d.duree}
+              checked={d.duree === duree}
+              onChange={() => choisir(d.duree)}
+            />
+            <strong>{libelleDuree(d.duree)}</strong>
+            <span>{formaterEuros(prixPartChoisi(fiche, type, d.duree))} la part</span>
           </label>
         ))}
       </div>
+      <p className="investir__aide">
+        {type === 'nue_propriete'
+          ? 'Plus la durée est longue, moins la part coûte : vous ne percevez pas les revenus pendant cette durée.'
+          : 'Plus la durée est longue, plus la part coûte : vous percevez les revenus pendant cette durée seulement.'}
+      </p>
     </fieldset>
   );
 }
@@ -149,7 +195,8 @@ function Ligne({ icone, couleur, libelle, valeur }) {
   );
 }
 
-function Recapitulatif({ fiche, evaluation, type, envoi, erreurEnvoi, valider }) {
+function Recapitulatif({ fiche, evaluation, type, duree, envoi, erreurEnvoi, valider }) {
+  const demembre = type !== 'pleine_propriete';
   return (
     <section className="fiche__carte-blanche fiche__frais investir__recap" aria-labelledby="recap">
       <h2 id="recap" className="fiche__titre-section">
@@ -166,8 +213,8 @@ function Recapitulatif({ fiche, evaluation, type, envoi, erreurEnvoi, valider })
         <Ligne
           icone="prix"
           couleur="souscription"
-          libelle="Prix de part"
-          valeur={fiche.prixPart ? formaterEuros(fiche.prixPart.valeur) : NON_COMMUNIQUE}
+          libelle={demembre ? 'Prix de part après décote' : 'Prix de part'}
+          valeur={evaluation.prix !== null ? formaterEuros(evaluation.prix) : NON_COMMUNIQUE}
         />
         <Ligne
           icone="gestion"
@@ -175,6 +222,14 @@ function Recapitulatif({ fiche, evaluation, type, envoi, erreurEnvoi, valider })
           libelle="Type d’investissement"
           valeur={libelleType(type)}
         />
+        {demembre && (
+          <Ligne
+            icone="horloge"
+            couleur="gestion"
+            libelle="Durée du démembrement"
+            valeur={duree !== null ? libelleDuree(duree) : '—'}
+          />
+        )}
         <Ligne
           icone="souscription"
           couleur="cashback"
@@ -211,15 +266,33 @@ function Recapitulatif({ fiche, evaluation, type, envoi, erreurEnvoi, valider })
 function Saisie({ fiche, envoyer, page }) {
   const [parts, setParts] = useState(() => partsInitiales(fiche));
   const [type, setType] = useState(TYPE_PAR_DEFAUT);
+  const [duree, setDuree] = useState(null);
   const [envoi, setEnvoi] = useState(false);
   const [erreurEnvoi, setErreurEnvoi] = useState('');
-  const evaluation = evaluer(parts, fiche);
+  const demembre = type !== 'pleine_propriete';
+  const evaluation = evaluer(parts, fiche, type, demembre ? duree : null);
+
+  // Correction US-11 : en nue-propriété ou usufruit, la plus courte durée est proposée
+  // d'abord (gardée si l'investisseur passe de l'un à l'autre)
+  function choisirType(nouveau) {
+    setType(nouveau);
+    setErreurEnvoi('');
+    const durees = dureesProposees(fiche);
+    if (nouveau !== 'pleine_propriete' && !durees.some((d) => d.duree === duree)) {
+      setDuree(durees[0]?.duree ?? null);
+    }
+  }
 
   async function valider() {
     setEnvoi(true);
     setErreurEnvoi('');
     try {
-      await envoyer({ scpiId: fiche.id, nombreParts: evaluation.nombre, type });
+      await envoyer({
+        scpiId: fiche.id,
+        nombreParts: evaluation.nombre,
+        type,
+        ...(demembre && { dureeDemembrement: duree }),
+      });
     } catch (err) {
       // 403 : KYC non validé (vérifié par le backend, même si l'écran a été contourné)
       setErreurEnvoi(err.status === 403 ? KYC_NON_VALIDE : err.message);
@@ -268,12 +341,24 @@ function Saisie({ fiche, envoyer, page }) {
               pas.
             </p>
           </div>
-          <TypeInvestissement type={type} choisir={setType} />
+          <TypeInvestissement fiche={fiche} type={type} choisir={choisirType} />
+          {demembre && (
+            <DureeDemembrement
+              fiche={fiche}
+              type={type}
+              duree={duree}
+              choisir={(d) => {
+                setDuree(d);
+                setErreurEnvoi('');
+              }}
+            />
+          )}
         </section>
         <Recapitulatif
           fiche={fiche}
           evaluation={evaluation}
           type={type}
+          duree={duree}
           envoi={envoi}
           erreurEnvoi={erreurEnvoi}
           valider={valider}

@@ -15,6 +15,12 @@ const FICHE = {
   minimumParts: 5,
   fraisSouscription: 10,
   prixPart: { annee: 2026, valeur: 200 },
+  // Correction US-11 : démembrement sur 5 ans (nue-propriété 80 %) et 10 ans (65 %)
+  demembrement: true,
+  durees: [
+    { duree: 5, prixNuePropriete: 160, prixUsufruit: 40 },
+    { duree: 10, prixNuePropriete: 130, prixUsufruit: 70 },
+  ],
 };
 
 function Arrivee() {
@@ -123,10 +129,80 @@ describe('écran Investir (US-11)', () => {
   it('scénario « demande valide » : dossier créé puis suivi ouvert avec le message', async () => {
     const { creer } = await afficher();
     saisir('6');
-    fireEvent.click(screen.getByRole('radio', { name: /Nue-propriété/ }));
     await act(async () => fireEvent.click(bouton()));
-    expect(creer).toHaveBeenCalledWith({ scpiId: 7, nombreParts: 6, type: 'nue_propriete' });
+    expect(creer).toHaveBeenCalledWith({ scpiId: 7, nombreParts: 6, type: 'pleine_propriete' });
     expect(screen.getByTestId('arrivee').textContent).toBe('/demandes/42 transmise');
+  });
+
+  // Correction US-11 : durée du démembrement et décote
+  it('pleine propriété : pas de choix de durée', async () => {
+    await afficher();
+    expect(screen.queryByRole('group', { name: 'Durée du démembrement' })).toBeNull();
+    expect(ligne('Prix de part')).toBe('200 €');
+  });
+
+  it('nue-propriété : durées de la SCPI avec leur prix, la plus courte choisie d’abord', async () => {
+    await afficher();
+    saisir('8');
+    fireEvent.click(screen.getByRole('radio', { name: /Nue-propriété/ }));
+    const durees = screen.getByRole('group', { name: 'Durée du démembrement' });
+    expect(within(durees).getByRole('radio', { name: /5 ans/ }).checked).toBe(true);
+    expect(texte()).toContain('5 ans160 € la part');
+    expect(texte()).toContain('10 ans130 € la part');
+    expect(ligne('Prix de part après décote')).toBe('160 €');
+    expect(ligne('Durée du démembrement')).toBe('5 ans');
+    expect(ligne('Type d’investissement')).toBe('Nue-propriété');
+  });
+
+  it('nue-propriété sur 10 ans : montant après décote, durée envoyée avec la demande', async () => {
+    const { creer } = await afficher();
+    saisir('8');
+    fireEvent.click(screen.getByRole('radio', { name: /Nue-propriété/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /10 ans/ }));
+    expect(ligne('Prix de part après décote')).toBe('130 €');
+    expect(texte()).toContain('1 040 €');
+    await act(async () => fireEvent.click(bouton()));
+    expect(creer).toHaveBeenCalledWith({
+      scpiId: 7,
+      nombreParts: 8,
+      type: 'nue_propriete',
+      dureeDemembrement: 10,
+    });
+  });
+
+  it('usufruit : la part coûte plus cher quand la durée s’allonge', async () => {
+    await afficher();
+    saisir('30');
+    fireEvent.click(screen.getByRole('radio', { name: /Usufruit/ }));
+    expect(texte()).toContain('5 ans40 € la part');
+    expect(texte()).toContain('10 ans70 € la part');
+    fireEvent.click(screen.getByRole('radio', { name: /10 ans/ }));
+    expect(ligne('Prix de part après décote')).toBe('70 €');
+    // Durée gardée en repassant en nue-propriété
+    fireEvent.click(screen.getByRole('radio', { name: /Nue-propriété/ }));
+    expect(ligne('Durée du démembrement')).toBe('10 ans');
+  });
+
+  it('minimum comparé au montant payé : 7 parts en nue-propriété sur 10 ans refusées', async () => {
+    await afficher();
+    saisir('7');
+    fireEvent.click(screen.getByRole('radio', { name: /Nue-propriété/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /10 ans/ }));
+    // 1 000 € ÷ 130 € = 7,7 -> 8 parts (et non les 5 parts de la pleine propriété)
+    const message = screen.getByRole('alert').textContent;
+    expect(message).toMatch(/^Le minimum à investir pour cette SCPI est de 1\s000\s€/);
+    expect(message).toContain('soit 8 parts.');
+    expect(bouton().disabled).toBe(true);
+  });
+
+  it('SCPI sans démembrement : nue-propriété et usufruit grisés, « Non proposé par cette SCPI »', async () => {
+    await afficher({
+      lire: vi.fn().mockResolvedValue({ ...FICHE, demembrement: false, durees: [] }),
+    });
+    expect(screen.getByRole('radio', { name: /Nue-propriété/ }).disabled).toBe(true);
+    expect(screen.getByRole('radio', { name: /Usufruit/ }).disabled).toBe(true);
+    expect(screen.getByRole('radio', { name: /Pleine propriété/ }).disabled).toBe(false);
+    expect(screen.getAllByText('Non proposé par cette SCPI')).toHaveLength(2);
   });
 
   it('demande refusée par le backend : message affiché, nouvelle tentative possible', async () => {

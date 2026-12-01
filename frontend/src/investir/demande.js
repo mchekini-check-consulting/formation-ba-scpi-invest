@@ -44,22 +44,49 @@ export function chiffresSeulement(saisie) {
     .replace(/^0+(?=\d)/, '');
 }
 
+// Correction US-11 (décisions de la BA) : en nue-propriété ou en usufruit, l'investisseur
+// choisit une des durées de démembrement de la SCPI (fiche.durees, calculées par le backend :
+// { duree, prixNuePropriete, prixUsufruit }) et paie le prix de part après décote. Une SCPI
+// sans durée ne propose que la pleine propriété.
+export const NON_PROPOSE = 'Non proposé par cette SCPI';
+export const DUREE_A_CHOISIR = 'Choisissez la durée du démembrement.';
+
+export const dureesProposees = (fiche) => fiche.durees ?? [];
+
+// Type proposé pour cette SCPI (pleine propriété : toujours)
+export const typePropose = (fiche, type) =>
+  type === 'pleine_propriete' || dureesProposees(fiche).length > 0;
+
+// « 1 an », « 10 ans »
+export const libelleDuree = (duree) => `${duree} ${duree > 1 ? 'ans' : 'an'}`;
+
+// Prix d'une part pour le type et la durée choisis ; null s'il n'est pas connu
+export function prixPartChoisi(fiche, type = 'pleine_propriete', duree = null) {
+  if (type === 'pleine_propriete') return fiche.prixPart?.valeur ?? null;
+  const choisie = dureesProposees(fiche).find((d) => d.duree === duree);
+  if (!choisie) return null;
+  return type === 'nue_propriete' ? choisie.prixNuePropriete : choisie.prixUsufruit;
+}
+
 // Contrôle et calcul pendant la saisie (règles 2, 4 et 5). fiche : réponse de
-// GET /scpis/<id> (prixPart { valeur, annee } ou null, minimum, minimumParts).
-//   montant : nombre de parts × prix de part (0 sans saisie)
+// GET /scpis/<id> (prixPart { valeur, annee } ou null, minimum, durees).
+//   prix : prix d'une part pour le type et la durée choisis (null si inconnu)
+//   montant : nombre de parts × ce prix (0 sans saisie) ; comparé au minimum (décision BA)
 //   erreur : message à afficher, '' si la demande peut être validée
 //   progression : part du minimum atteinte, de 0 à 100 (null sans minimum connu)
-export function evaluer(parts, fiche) {
+export function evaluer(parts, fiche, type = 'pleine_propriete', duree = null) {
   const nombre = parts === '' ? 0 : Number(parts);
-  const prix = fiche.prixPart?.valeur ?? null;
+  const prix = prixPartChoisi(fiche, type, duree);
   const montant = prix === null ? 0 : Math.round(nombre * prix * 100) / 100;
   const minimum = fiche.minimum ?? null;
   let erreur = '';
-  if (prix === null || prix <= 0) erreur = PRIX_INCONNU;
+  if (fiche.prixPart?.valeur == null || fiche.prixPart.valeur <= 0) erreur = PRIX_INCONNU;
+  else if (prix === null) erreur = DUREE_A_CHOISIR;
   else if (nombre <= 0) erreur = PARTS_INVALIDES;
-  else if (minimum !== null && montant < minimum) erreur = messageMinimum(fiche);
+  else if (minimum !== null && montant < minimum) erreur = messageMinimum(fiche, prix);
   return {
     nombre,
+    prix,
     montant,
     erreur,
     minimumAtteint: minimum === null || montant >= minimum,
@@ -67,8 +94,10 @@ export function evaluer(parts, fiche) {
   };
 }
 
-export function messageMinimum(fiche) {
-  return `Le minimum à investir pour cette SCPI est de ${formaterEuros(fiche.minimum)}, soit ${fiche.minimumParts} parts.`;
+// prix : prix d'une part payé (après décote en nue-propriété ou en usufruit)
+export function messageMinimum(fiche, prix = fiche.prixPart?.valeur) {
+  const parts = prix > 0 ? Math.ceil(fiche.minimum / prix) : fiche.minimumParts;
+  return `Le minimum à investir pour cette SCPI est de ${formaterEuros(fiche.minimum)}, soit ${parts} parts.`;
 }
 
 // Nombre de parts proposé à l'ouverture : celui du minimum (1 sans minimum connu)

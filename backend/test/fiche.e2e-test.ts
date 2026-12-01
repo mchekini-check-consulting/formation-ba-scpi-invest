@@ -94,6 +94,9 @@ describe('Fiche SCPI (e2e)', () => {
       frequence: 'Trimestrielle',
       cashback: 3,
       versementProgramme: false,
+      // Correction US-11 : pas de démembrement pour cette SCPI
+      demembrement: false,
+      durees: [],
       publicite: 'Texte Pierval Santé',
       prixPart: { annee, valeur: 204 },
       tauxDistribution: { annee, valeur: 5.1 },

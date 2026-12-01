@@ -142,6 +142,24 @@ describe('un seul écran pour toutes les étapes (correction de l’US-16)', () 
     expect(screen.queryByText('Accusé de réception', { selector: '.suivi__ligne dt' })).toBeNull();
   });
 
+  it('correction US-11 : nue-propriété sur 10 ans, durée affichée après le type', async () => {
+    await afficher({
+      lire: lire({
+        ...DOSSIER,
+        type: 'nue_propriete',
+        dureeDemembrement: 10,
+        prixPart: 130,
+        montant: 650,
+      }),
+    });
+    const libelles = [...document.querySelectorAll('.suivi__ligne dt')].map((dt) => dt.textContent);
+    expect(libelles.indexOf('Durée du démembrement')).toBe(
+      libelles.indexOf('Type d’investissement') + 1,
+    );
+    expect(ligne('Durée du démembrement')).toBe('10 ans');
+    expect(ligne('Prix de part')).toBe('130 €');
+  });
+
   it('demande envoyée : transmise, accusé de réception en attente, rien à faire', async () => {
     await afficher();
     attendreEcranComplet();

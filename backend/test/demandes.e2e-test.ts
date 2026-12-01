@@ -104,6 +104,7 @@ describe('demandes d’investissement (e2e)', () => {
       prixPart: 200,
       montant: 1000,
       type: 'pleine_propriete',
+      dureeDemembrement: null,
       statut: 'demande_envoyee',
       demandeLe: expect.any(String),
       accuseReceptionLe: null,
@@ -130,6 +131,52 @@ describe('demandes d’investissement (e2e)', () => {
     });
     // Valeurs saisies : jamais dans les logs
     expect(JSON.stringify(lignes)).not.toContain('pleine_propriete');
+  });
+
+  it('correction US-11 : nue-propriété sur 10 ans, part après décote et durée enregistrée', async () => {
+    // SCPI démembrable : part à 200 €, nue-propriété à 80 % sur 5 ans et 65 % sur 10 ans
+    const { rows } = await pool.query<{ id: number }>(
+      `insert into scpi_catalog (nom, gerant, minimum_souscription, demembrement)
+       values ('SCPI Démembrée', 'Gestion Exemple', 1000, true) returning id`,
+    );
+    const demembree = rows[0].id;
+    await pool.query('insert into scpi_prix_part (prix, annee, scpi_id) values (200, 2026, $1)', [
+      demembree,
+    ]);
+    await pool.query(
+      'insert into scpi_decote_demembrement (duree, decote, scpi_id) values (5, 80, $1), (10, 65, $1)',
+      [demembree],
+    );
+    const lea = await creerCompte('lea@exemple.fr');
+
+    const cree = await request(app)
+      .post('/demandes')
+      .set('Authorization', lea)
+      .send({ scpiId: demembree, nombreParts: 8, type: 'nue_propriete', dureeDemembrement: 10 })
+      .expect(201);
+    expect(cree.body).toMatchObject({
+      type: 'nue_propriete',
+      dureeDemembrement: 10,
+      prixPart: 130,
+      montant: 1040,
+    });
+    const { rows: enBase } = await pool.query(
+      'select duree_demembrement, prix_part::float8 as prix from dossier_investissement where id = $1',
+      [cree.body.id],
+    );
+    expect(enBase[0]).toEqual({ duree_demembrement: 10, prix: 130 });
+
+    // Durée non proposée : 400 ; SCPI sans démembrement : 400
+    await request(app)
+      .post('/demandes')
+      .set('Authorization', lea)
+      .send({ scpiId: demembree, nombreParts: 8, type: 'usufruit', dureeDemembrement: 7 })
+      .expect(400);
+    await request(app)
+      .post('/demandes')
+      .set('Authorization', lea)
+      .send({ scpiId, nombreParts: 8, type: 'usufruit', dureeDemembrement: 10 })
+      .expect(400);
   });
 
   it('minimum non atteint : 400, aucun dossier créé', async () => {
@@ -170,7 +217,7 @@ describe('demandes d’investissement (e2e)', () => {
     const cree = await request(app)
       .post('/demandes')
       .set('Authorization', marie)
-      .send({ scpiId, nombreParts: 6, type: 'usufruit' })
+      .send({ scpiId, nombreParts: 6, type: 'pleine_propriete' })
       .expect(201);
 
     const vu = await request(app)

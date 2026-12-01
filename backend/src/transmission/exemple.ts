@@ -12,6 +12,7 @@ export function dossierExemple(surcharge: Partial<DossierATransmettre> = {}): Do
     prixPart: 200,
     montant: 1000,
     type: 'pleine_propriete',
+    dureeDemembrement: null,
     demandeLe: new Date('2026-11-26T10:00:00Z'),
     email: 'investisseur@exemple.test',
     reponsesKyc: {

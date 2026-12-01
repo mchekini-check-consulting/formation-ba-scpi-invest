@@ -732,6 +732,11 @@ export function depotFiche(db: Db): DepotFiche {
                c.frequence::text as frequence,
                c.cashback,
                c.versement_programme as "versementProgramme",
+               c.demembrement,
+               coalesce((select json_agg(json_build_object('duree', x.duree,
+                                                           'partNuePropriete', x.decote))
+                         from scpi_decote_demembrement x where x.scpi_id = c.id), '[]')
+                 as decotes,
                c.publicite,
                coalesce((select json_agg(json_build_object('annee', p.annee,
                                                            'valeur', p.prix::float8))
@@ -887,7 +892,12 @@ export function depotDemandes(db: Db): DepotDemandes {
                c.nom,
                c.minimum_souscription::float8 as minimum,
                (select p.prix::float8 from scpi_prix_part p
-                 where p.scpi_id = c.id order by p.annee desc limit 1) as "prixPart"
+                 where p.scpi_id = c.id order by p.annee desc limit 1) as "prixPart",
+               c.demembrement,
+               coalesce((select json_agg(json_build_object('duree', x.duree,
+                                                           'partNuePropriete', x.decote))
+                         from scpi_decote_demembrement x where x.scpi_id = c.id), '[]')
+                 as decotes
         from scpi_catalog c
         where c.id = ${scpiId}`);
       return resultat.rows[0] ?? null;
@@ -910,6 +920,7 @@ export function depotDemandes(db: Db): DepotDemandes {
           prixPart: dossierInvestissement.prixPart,
           montant: dossierInvestissement.montant,
           type: dossierInvestissement.type,
+          dureeDemembrement: dossierInvestissement.dureeDemembrement,
           statut: dossierInvestissement.statut,
           demandeLe: dossierInvestissement.demandeLe,
           // US-16 : informations de suivi
@@ -1026,6 +1037,7 @@ export function depotTransmission(db: Db): DepotTransmission {
                  d.prix_part::float8 as "prixPart",
                  d.montant::float8 as montant,
                  d.type,
+                 d.duree_demembrement as "dureeDemembrement",
                  d.demande_le as "demandeLe",
                  d.utilisateur_id as "utilisateurId"
           from dossier_investissement d
