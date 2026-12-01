@@ -52,7 +52,7 @@ const TYPES_C3: Record<TypeInvestissement, string> = {
 };
 
 // Champ absent (facultatif non rempli) : null, pour que la SCPI reçoive toujours les mêmes clés
-function bloc(reponses: ReponsesKyc, champs: readonly string[]): Bloc {
+export function bloc(reponses: ReponsesKyc, champs: readonly string[]): Bloc {
   return Object.fromEntries(champs.map((champ) => [champ, reponses[champ] ?? null]));
 }
 

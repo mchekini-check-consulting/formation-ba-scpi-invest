@@ -1,0 +1,149 @@
+/* Écran « Programmer un versement » (US-17) : cartes et champs de l'écran Investir
+   (investir.css, fiche.css), plus le sélecteur du parcours, l'échéancier et le mandat. */
+
+.versement__echeancier,
+.versement__confirmation {
+  padding: 18px 24px;
+}
+
+.versement select,
+.versement input[type='date'] {
+  max-width: 100%;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 1.5px solid var(--bordure-champ);
+  border-radius: 12px;
+  background: #fff;
+  font: 700 16px var(--sans);
+  color: var(--encre);
+}
+
+.versement select {
+  width: 360px;
+}
+
+.versement input[type='date'] {
+  width: 200px;
+}
+
+.versement select:focus-visible,
+.versement input[type='date']:focus-visible,
+.versement__mandat input:focus-visible {
+  outline: 2px solid var(--bleu-vif);
+  outline-offset: 2px;
+}
+
+.versement input[type='date'][aria-invalid='true'] {
+  border-color: var(--erreur);
+}
+
+/* IBAN : assez large pour 34 caractères groupés par 4 */
+.versement #iban {
+  width: 380px;
+  font-size: 16px;
+  letter-spacing: 0.02em;
+}
+
+/* --- Sélecteur à deux positions (règle 3) ------------------------------- */
+
+.versement__parcours {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.versement__parcours legend {
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.versement__positions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--papier);
+}
+
+.versement__position {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--encre-douce);
+  cursor: pointer;
+}
+
+/* Bouton radio masqué visuellement, toujours accessible au clavier */
+.versement__position input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.versement__position:has(input:focus-visible) {
+  outline: 2px solid var(--bleu-vif);
+  outline-offset: 2px;
+}
+
+.versement__position--choisie {
+  background: var(--bleu);
+  color: #fff;
+}
+
+/* --- Mandat SEPA -------------------------------------------------------- */
+
+.versement__mandat {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--encre-douce);
+  cursor: pointer;
+}
+
+.versement__mandat input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  accent-color: var(--bleu);
+}
+
+/* --- Échéancier --------------------------------------------------------- */
+
+.versement__echeances {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.versement__echeances li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ligne);
+  font-size: 14px;
+}
+
+.versement__echeances li:last-child {
+  border-bottom: 0;
+}
+
+.versement > .investir__valider {
+  align-self: flex-end;
+}
+
+.versement__confirmation .compte__bouton {
+  align-self: flex-start;
+}

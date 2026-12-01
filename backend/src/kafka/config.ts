@@ -24,6 +24,8 @@ export const TOPIC_ACCUSE_RECEPTION = 'scpi.souscription.accuse-reception.v1';
 export const TOPIC_DECISION = 'scpi.souscription.decision.v1';
 // US-15 (SCPI-263) : paiements reçus par la SCPI partenaire (virement de l'investisseur)
 export const TOPIC_PAIEMENT = 'scpi.souscription.paiement.v1';
+// US-17 (SCPI-265) : mandats des versements programmés transmis à la SCPI partenaire
+export const TOPIC_MANDAT = 'scpi.versement-programme.mandat.v1';
 
 // Topic d'erreur d'un topic reçu (règle C3) : messages invalides, avec le motif du rejet
 export const dlq = (topic: string) => `${topic}.dlq`;
@@ -39,5 +41,6 @@ export function topics(env: NodeJS.ProcessEnv = process.env) {
     accuseReception: env.KAFKA_TOPIC_ACCUSE_RECEPTION || TOPIC_ACCUSE_RECEPTION,
     decision: env.KAFKA_TOPIC_DECISION || TOPIC_DECISION,
     paiement: env.KAFKA_TOPIC_PAIEMENT || TOPIC_PAIEMENT,
+    mandat: env.KAFKA_TOPIC_MANDAT || TOPIC_MANDAT,
   };
 }

@@ -141,6 +141,13 @@
       "when": 1795828014664,
       "tag": "0019_parametres_fiscaux",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796080730940,
+      "tag": "0020_funny_spirit",
+      "breakpoints": true
     }
   ]
 }

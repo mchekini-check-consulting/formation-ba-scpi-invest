@@ -36,6 +36,9 @@ import type { Decision, DepotDecision } from '../reception/decision-service.js';
 import type { DepotPaiement } from '../reception/paiement-service.js';
 import type { DepotDonneesTest } from '../outils/donnees-test-service.js';
 import type { DepotTransmission } from '../transmission/service.js';
+import type { VersementATransmettre } from '../versements/message.js';
+import type { DepotVersements, ScpiVersement } from '../versements/service.js';
+import type { DepotTransmissionVersements } from '../versements/transmission.js';
 import {
   acceptationCgu,
   authUser,
@@ -53,6 +56,7 @@ import {
   TABLE_IMPORT_RAPPORT,
   TABLE_SCPI_CATALOG,
   TABLE_SCPI_SUPPRIMEE,
+  versementProgramme,
 } from './schema.js';
 
 // Accès aux données (testé par test/*.e2e-test.ts sur une vraie base)
@@ -1218,11 +1222,13 @@ export function depotPaiement(db: Db): DepotPaiement {
 }
 
 // Outil de test (dev) : remise à zéro des demandes d'investissement. Comptes, KYC,
-// catalogue et paramètres ne sont pas touchés.
+// catalogue et paramètres ne sont pas touchés. US-17 : les versements programmés partent
+// aussi, en premier (ils peuvent pointer vers le dossier de l'investissement initial).
 export function depotDonneesTest(db: Db): DepotDonneesTest {
   return {
     async viderDemandes() {
       return db.transaction(async (tx) => {
+        await tx.delete(versementProgramme);
         const dossiers = await tx
           .delete(dossierInvestissement)
           .returning({ id: dossierInvestissement.id });
@@ -1231,6 +1237,150 @@ export function depotDonneesTest(db: Db): DepotDonneesTest {
           .returning({ idMessage: messageRecu.idMessage });
         return { dossiers: dossiers.length, messagesTraites: messages.length };
       });
+    },
+  };
+}
+
+// US-17 (SCPI-265) : versements programmés. SCPI du catalogue avec leur prix de part (année
+// la plus récente), leur minimum, l'indicateur « versement programmé » et la détention de
+// l'investisseur (au moins un dossier « Paiement reçu, investissement actif » sur la SCPI).
+const SCPI_VERSEMENT = (utilisateurId: string) => sql`
+  select c.id,
+         c.nom,
+         (select p.prix::float8 from scpi_prix_part p
+           where p.scpi_id = c.id order by p.annee desc limit 1) as "prixPart",
+         c.minimum_souscription::float8 as minimum,
+         coalesce(c.versement_programme, false) as "versementProgramme",
+         exists (select 1 from dossier_investissement d
+                  where d.utilisateur_id = ${utilisateurId}
+                    and d.scpi_id = c.id
+                    and d.statut = 'investissement_actif') as "detientDesParts"
+  from scpi_catalog c`;
+
+export function depotVersements(db: Db): DepotVersements {
+  const demandes = depotDemandes(db);
+  return {
+    kycComplet: (utilisateurId) => demandes.kycComplet(utilisateurId),
+    async scpis(utilisateurId) {
+      const { rows } = await db.execute<ScpiVersement>(
+        sql`${SCPI_VERSEMENT(utilisateurId)} order by c.nom, c.id`,
+      );
+      return rows;
+    },
+    async scpi(utilisateurId, scpiId) {
+      const { rows } = await db.execute<ScpiVersement>(
+        sql`${SCPI_VERSEMENT(utilisateurId)} where c.id = ${scpiId}`,
+      );
+      return rows[0] ?? null;
+    },
+    async creer(versement, initial) {
+      return db.transaction(async (tx) => {
+        let dossierInitial: { id: number; demandeLe: Date } | null = null;
+        if (initial) {
+          // Investissement initial : dossier ponctuel en pleine propriété (parcours E9)
+          [dossierInitial] = await tx
+            .insert(dossierInvestissement)
+            .values({
+              utilisateurId: versement.utilisateurId,
+              scpiId: versement.scpiId,
+              scpiNom: versement.scpiNom,
+              nombreParts: initial.nombreParts,
+              prixPart: versement.prixPart,
+              montant: initial.montant,
+              type: 'pleine_propriete',
+            })
+            .returning({
+              id: dossierInvestissement.id,
+              demandeLe: dossierInvestissement.demandeLe,
+            });
+        }
+        const [ligne] = await tx
+          .insert(versementProgramme)
+          .values({
+            ...versement,
+            dossierInitialId: dossierInitial?.id ?? null,
+            prochaineEcheanceLe: versement.premierPrelevementLe,
+            mandatAccepteLe: sql`now()`,
+          })
+          .returning({ id: versementProgramme.id });
+        return { id: ligne.id, dossierInitial };
+      });
+    },
+  };
+}
+
+// US-17, règle 13 : mandats à transmettre à la SCPI partenaire (comme depotTransmission)
+const MANDAT_A_TRANSMETTRE = sql`v.transmis_le is null`;
+
+type LigneMandat = Omit<VersementATransmettre, 'email' | 'reponsesKyc' | 'dossierInitial'> & {
+  utilisateurId: string;
+  dossierInitialId: number | null;
+  dossierInitialLe: string | null;
+};
+
+export function depotTransmissionVersements(db: Db): DepotTransmissionVersements {
+  return {
+    async transmettreProchain(publier) {
+      return db.transaction(async (tx) => {
+        const { rows } = await tx.execute<LigneMandat>(sql`
+          select v.id::float8 as id,
+                 v.id_message as "idMessage",
+                 c.code as "codeScpi",
+                 v.parcours,
+                 v.dossier_initial_id::float8 as "dossierInitialId",
+                 d.demande_le as "dossierInitialLe",
+                 v.nombre_parts as "nombreParts",
+                 v.prix_part::float8 as "prixPart",
+                 v.montant::float8 as montant,
+                 v.intervalle_mois as "intervalleMois",
+                 v.premier_prelevement_le::text as "premierPrelevementLe",
+                 v.iban,
+                 v.mandat_accepte_le as "mandatAccepteLe",
+                 v.utilisateur_id as "utilisateurId"
+          from versement_programme v
+          join scpi_catalog c on c.id = v.scpi_id
+          left join dossier_investissement d on d.id = v.dossier_initial_id
+          where ${MANDAT_A_TRANSMETTRE} and c.code is not null
+          order by v.cree_le, v.id
+          limit 1
+          for update of v skip locked`);
+        const ligne = rows[0];
+        if (!ligne) return false;
+        const { utilisateurId, dossierInitialId, dossierInitialLe, ...versement } = ligne;
+
+        const [compte] = await tx
+          .select({ email: authUser.email })
+          .from(authUser)
+          .where(eq(authUser.id, utilisateurId));
+        const [formulaire] = await tx
+          .select({ reponses: kyc.reponses })
+          .from(kyc)
+          .where(eq(kyc.utilisateurId, utilisateurId));
+
+        await publier({
+          ...versement,
+          mandatAccepteLe: new Date(versement.mandatAccepteLe),
+          dossierInitial:
+            dossierInitialId !== null && dossierInitialLe !== null
+              ? { id: dossierInitialId, demandeLe: new Date(dossierInitialLe) }
+              : null,
+          email: compte?.email ?? '',
+          reponsesKyc: formulaire?.reponses ?? {},
+        });
+        await tx
+          .update(versementProgramme)
+          .set({ transmisLe: sql`clock_timestamp()` })
+          .where(eq(versementProgramme.id, versement.id));
+        return true;
+      });
+    },
+    async enAttenteSansCode() {
+      const { rows } = await db.execute<{ n: number }>(sql`
+        select count(*)::int as n
+        from versement_programme v
+        left join scpi_catalog c on c.id = v.scpi_id
+        where ${MANDAT_A_TRANSMETTRE} and c.code is null`);
+      return rows[0]?.n ?? 0;
     },
   };
 }
