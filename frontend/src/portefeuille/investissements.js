@@ -18,7 +18,8 @@ const STATUTS_COURTS = {
 
 export const libelleStatutCourt = (id) => STATUTS_COURTS[id] ?? libelleStatut(id);
 
-export const AUCUN_INVESTISSEMENT = 'Vous n’avez encore fait aucune demande d’investissement.';
+// US-19 règle 2 (SCPI-272) : texte de la story
+export const AUCUN_INVESTISSEMENT = 'Vous n’avez encore rien investi.';
 
 // Pastilles du bandeau : « 1 SCPI », « 3 SCPI » (invariable) ; « 1 dossier », « 6 dossiers »
 export const nombreScpis = (n) => `${n} SCPI`;
