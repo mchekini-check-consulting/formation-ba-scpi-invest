@@ -60,10 +60,11 @@ export function echeancier(premier, intervalle, montant) {
 
 // IBAN : pays, clé, 11 à 30 caractères ; clé contrôlée (modulo 97)
 export function ibanValide(saisie) {
-  const iban = String(saisie).replace(/\s+/g, '').toUpperCase();
+  const iban = String(saisie).replaceAll(/\s+/g, '').toUpperCase();
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return false;
-  const chiffres = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, (l) =>
-    String(l.charCodeAt(0) - 55),
+  // Lettres converties en nombres : A = 10 … Z = 35 (lecture en base 36)
+  const chiffres = (iban.slice(4) + iban.slice(0, 4)).replaceAll(/[A-Z]/g, (l) =>
+    String(Number.parseInt(l, 36)),
   );
   let reste = 0;
   for (const c of chiffres) reste = (reste * 10 + Number(c)) % 97;
@@ -73,10 +74,10 @@ export function ibanValide(saisie) {
 // « FR76 3000 6000 0112 3456 7890 189 » : groupes de 4 pendant la saisie
 export const formaterIban = (saisie) =>
   saisie
-    .replace(/[^A-Za-z0-9]/g, '')
+    .replaceAll(/[^A-Za-z0-9]/g, '')
     .toUpperCase()
     .slice(0, 34)
-    .replace(/(.{4})(?=.)/g, '$1 ');
+    .replaceAll(/(.{4})(?=.)/g, '$1 ');
 
 export const minimumParts = (scpi) =>
   scpi.minimum && scpi.prixPart ? Math.ceil(scpi.minimum / scpi.prixPart) : null;
@@ -92,33 +93,20 @@ const arrondi = (montant) => Math.round(montant * 100) / 100;
 //   erreurs : message par champ (vide : le versement peut être validé)
 //   montant, montantInitial, echeancier (null tant que la saisie ne permet pas le calcul)
 export function evaluer(saisie, scpi, dateMin) {
-  const erreurs = {};
-  if (!scpi) erreurs.scpi = SCPI_A_CHOISIR;
-  else if (!scpi.versementProgramme) erreurs.scpi = VERSEMENT_NON_DISPONIBLE;
-  else if (!scpi.prixPart) erreurs.scpi = PRIX_INCONNU;
   const prix = scpi?.prixPart ?? 0;
-
-  const parts = Number(saisie.nombreParts || 0);
-  if (parts <= 0) erreurs.nombreParts = PARTS_INVALIDES;
-
-  let montantInitial = null;
-  if (saisie.parcours === 'premiere_souscription') {
-    const initiales = Number(saisie.partsInitiales || 0);
-    montantInitial = arrondi(initiales * prix);
-    if (initiales <= 0) erreurs.partsInitiales = PARTS_INVALIDES;
-    else if (scpi?.minimum && prix && montantInitial < scpi.minimum) {
-      erreurs.partsInitiales = messageMinimum(scpi);
-    }
-  }
-
-  const intervalle = Number(saisie.intervalle || 0);
-  if (!(intervalle >= 1 && intervalle <= 12)) erreurs.intervalle = INTERVALLE_INVALIDE;
-
-  if (!saisie.date || saisie.date < dateMin) {
-    erreurs.date = `Choisissez une date de premier prélèvement à partir du ${formaterDate(dateMin)}.`;
-  }
-  if (!ibanValide(saisie.iban)) erreurs.iban = IBAN_INVALIDE;
-  if (!saisie.mandat) erreurs.mandat = MANDAT_NON_ACCEPTE;
+  const parts = nombre(saisie.nombreParts);
+  const intervalle = nombre(saisie.intervalle);
+  const initial = investissementInitial(saisie, scpi, prix);
+  const erreurs = {
+    scpi: erreurScpi(scpi),
+    nombreParts: parts > 0 ? undefined : PARTS_INVALIDES,
+    partsInitiales: initial.erreur,
+    intervalle: intervalle >= 1 && intervalle <= 12 ? undefined : INTERVALLE_INVALIDE,
+    date: erreurDate(saisie.date, dateMin),
+    iban: ibanValide(saisie.iban) ? undefined : IBAN_INVALIDE,
+    mandat: saisie.mandat ? undefined : MANDAT_NON_ACCEPTE,
+  };
+  for (const champ of Object.keys(erreurs)) if (!erreurs[champ]) delete erreurs[champ];
 
   const montant = arrondi(parts * prix);
   const calculable = prix > 0 && parts > 0 && !erreurs.intervalle && !erreurs.date;
@@ -126,9 +114,32 @@ export function evaluer(saisie, scpi, dateMin) {
     erreurs,
     valide: Object.keys(erreurs).length === 0,
     montant,
-    montantInitial,
+    montantInitial: initial.montant,
     echeancier: calculable ? echeancier(saisie.date, intervalle, montant) : null,
   };
+}
+
+const nombre = (texte) => Number(texte || 0);
+
+function erreurScpi(scpi) {
+  if (!scpi) return SCPI_A_CHOISIR;
+  if (!scpi.versementProgramme) return VERSEMENT_NON_DISPONIBLE;
+  return scpi.prixPart ? undefined : PRIX_INCONNU;
+}
+
+// Première souscription : montant de l'investissement initial et respect du minimum (US-11)
+function investissementInitial(saisie, scpi, prix) {
+  if (saisie.parcours !== 'premiere_souscription') return { montant: null, erreur: undefined };
+  const initiales = nombre(saisie.partsInitiales);
+  const montant = arrondi(initiales * prix);
+  if (initiales <= 0) return { montant, erreur: PARTS_INVALIDES };
+  const sousMinimum = Boolean(scpi?.minimum && prix) && montant < scpi.minimum;
+  return { montant, erreur: sousMinimum ? messageMinimum(scpi) : undefined };
+}
+
+function erreurDate(date, dateMin) {
+  if (date && date >= dateMin) return undefined;
+  return `Choisissez une date de premier prélèvement à partir du ${formaterDate(dateMin)}.`;
 }
 
 // Corps de POST /versements
@@ -140,6 +151,6 @@ export const demande = (scpi, saisie) => ({
   nombreParts: Number(saisie.nombreParts),
   intervalleMois: Number(saisie.intervalle),
   datePremierPrelevement: saisie.date,
-  iban: saisie.iban.replace(/\s+/g, ''),
+  iban: saisie.iban.replaceAll(/\s+/g, ''),
   mandatAccepte: saisie.mandat === true,
 });
