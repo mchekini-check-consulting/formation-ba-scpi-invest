@@ -21,7 +21,9 @@ import { routesEstimationPortefeuille } from './fiscalite/routes-estimation-port
 import { routesFiscalite } from './fiscalite/routes.js';
 import { creerFiscaliteService } from './fiscalite/service.js';
 import { routesPortefeuille } from './portefeuille/routes.js';
+import { routesVersementsPortefeuille } from './portefeuille/routes-versements.js';
 import { creerPortefeuilleService } from './portefeuille/service.js';
+import { creerVersementsPortefeuilleService } from './portefeuille/versements.js';
 import { routesSimulation } from './simulation/routes.js';
 import { creerSimulationService } from './simulation/service.js';
 import {
@@ -57,6 +59,7 @@ import {
   depotProfils,
   depotQuestionnaires,
   depotSimulation,
+  depotVersementsPortefeuille,
   secretDesSessions,
 } from './db/depots.js';
 import { createDb, createPool } from './db/index.js';
@@ -126,6 +129,8 @@ const estimation = creerEstimationService(depotEstimation(db), depotFiscalite(db
 const demandes = creerDemandesService(depotDemandes(db));
 // US-20 (SCPI-267) : portefeuille, liste des investissements regroupés par SCPI
 const portefeuille = creerPortefeuilleService(depotPortefeuille(db));
+// US-21 (SCPI-268) : versements programmés affichés dans le portefeuille
+const versementsPortefeuille = creerVersementsPortefeuilleService(depotVersementsPortefeuille(db));
 // US-07 (SCPI-256) : estimation fiscale du portefeuille (écran « Mes informations fiscales »)
 const estimationPortefeuille = creerEstimationPortefeuilleService(
   depotEstimation(db),
@@ -222,6 +227,7 @@ createApp(() => db.execute(sql`select 1`), logger, {
     routesDemandes(demandes, fournisseur),
     routesVersements(versements, fournisseur),
     routesPortefeuille(portefeuille, fournisseur),
+    routesVersementsPortefeuille(versementsPortefeuille, fournisseur),
     // Avant le Catalogue : /scpis/comparables et /scpis/simulables ne doivent pas être pris pour une adresse /scpis/<id>
     routesComparaison(comparaison, fournisseur),
     routesSimulation(simulation, fournisseur),

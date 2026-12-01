@@ -5,6 +5,7 @@ import { ErreurApi } from '../auth.js';
 import { photoScpi } from '../catalogue/photos.js';
 import { AUCUN_RESULTAT } from './filtres.js';
 import { AUCUN_INVESTISSEMENT } from './investissements.js';
+import { ERREUR_VERSEMENTS } from './versements-programmes.js';
 import Portefeuille, { ERREUR_CHARGEMENT } from './Portefeuille.jsx';
 
 afterEach(() => {
@@ -101,6 +102,7 @@ const PORTEFEUILLE = {
 async function afficher(options = {}) {
   const props = {
     lister: vi.fn().mockResolvedValue(PORTEFEUILLE),
+    listerVersements: vi.fn().mockResolvedValue({ versements: [] }),
     allerA: vi.fn(),
     seDeconnecter: vi.fn().mockResolvedValue(undefined),
     chargerIdentite: () => Promise.resolve({ nomComplet: '', email: '', profil: null }),
@@ -613,5 +615,92 @@ describe('Indicateurs en tête du portefeuille (US-19, SCPI-272)', () => {
     await afficher({ lister: vi.fn().mockResolvedValue({ scpis: [] }) });
     expect(screen.queryByRole('region', { name: 'Mes indicateurs' })).toBeNull();
     expect(screen.getByText('Vous n’avez encore rien investi.')).toBeTruthy();
+  });
+});
+
+// US-21 (SCPI-268) : bloc « Mes versements programmés »
+describe('Mon portefeuille : mes versements programmés (US-21)', () => {
+  const versement = (valeurs) => ({
+    id: 1,
+    scpiId: 8,
+    scpiNom: 'Iroko Zen',
+    nombreParts: 1,
+    montant: 202,
+    intervalleMois: 3,
+    prochaineEcheanceLe: '2026-12-05',
+    cumulVerse: 404,
+    statut: 'actif',
+    dernierRejet: null,
+    ...valeurs,
+  });
+  const bloc = () => screen.queryByRole('region', { name: 'Mes versements programmés' });
+  const texte = (element) => element.textContent.replace(/\s/g, ' ');
+
+  it('critère d’acceptation : versement actif, sous « Mes investissements »', async () => {
+    await afficher({
+      listerVersements: vi.fn().mockResolvedValue({ versements: [versement()] }),
+    });
+    const ligne = within(bloc()).getByRole('listitem');
+    expect(texte(ligne)).toContain('Iroko Zen');
+    expect(texte(ligne)).toContain('1 part, 202 € tous les 3 mois');
+    expect(texte(ligne)).toContain('Prochaine échéance05/12/2026');
+    expect(texte(ligne)).toContain('Cumul versé404 €');
+    expect(texte(ligne)).toContain('Actif');
+    expect(texte(ligne)).not.toContain('rejeté');
+    // Ordre des blocs : investissements, puis versements programmés
+    const titres = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(titres.indexOf('Mes versements programmés')).toBe(
+      titres.indexOf('Mes investissements') + 1,
+    );
+  });
+
+  it('critère d’acceptation : dernier prélèvement rejeté, avec sa date et son motif', async () => {
+    await afficher({
+      listerVersements: vi.fn().mockResolvedValue({
+        versements: [
+          versement({ dernierRejet: { le: '2026-09-05', motif: 'Provision insuffisante' } }),
+        ],
+      }),
+    });
+    expect(
+      within(bloc()).getByText('Dernier prélèvement rejeté le 05/09/2026 : Provision insuffisante'),
+    ).toBeTruthy();
+  });
+
+  it('plusieurs parts, versement mensuel', async () => {
+    await afficher({
+      listerVersements: vi
+        .fn()
+        .mockResolvedValue({ versements: [versement({ nombreParts: 3, intervalleMois: 1 })] }),
+    });
+    expect(texte(bloc())).toContain('3 parts, 202 € tous les mois');
+  });
+
+  it('critère d’acceptation : aucun versement, bloc non affiché', async () => {
+    await afficher();
+    expect(bloc()).toBeNull();
+  });
+
+  it('règle 3 : lien « Programmer un versement » dans le bandeau', async () => {
+    await afficher();
+    expect(screen.getByRole('link', { name: 'Programmer un versement' }).getAttribute('href')).toBe(
+      '/versements/nouveau',
+    );
+  });
+
+  it('erreur du backend : message compréhensible, le reste du portefeuille reste affiché', async () => {
+    await afficher({
+      listerVersements: vi.fn().mockRejectedValue(new ErreurApi(503, 'indisponible')),
+    });
+    expect(screen.getByRole('alert').textContent).toBe(ERREUR_VERSEMENTS);
+    expect(screen.getByRole('heading', { name: 'Mes investissements' })).toBeTruthy();
+    expect(bloc()).toBeNull();
+  });
+
+  it('session expirée : pas de message en plus (renvoi vers la connexion)', async () => {
+    await afficher({
+      listerVersements: vi.fn().mockRejectedValue(new ErreurApi(401, 'Session expirée')),
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

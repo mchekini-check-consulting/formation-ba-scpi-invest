@@ -8,6 +8,12 @@ export function listerInvestissements(base = apiBase()) {
   return appelAuthentifie(`${base}/portefeuille/investissements`);
 }
 
+// US-21 (SCPI-268) : versements programmés de l'investisseur connecté
+//   listerVersementsProgrammes() -> { versements: [...] }, prochaine échéance d'abord
+export function listerVersementsProgrammes(base = apiBase()) {
+  return appelAuthentifie(`${base}/portefeuille/versements`);
+}
+
 // US-23 (SCPI-270) : part nette des revenus (après impôt sur le revenu et prélèvements
 // sociaux), calculée par l'estimation fiscale (US-07, comme la simulation US-09) sur le
 // revenu annuel de chaque SCPI : informations fiscales de l'investisseur, sinon taux par
