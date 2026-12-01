@@ -338,6 +338,63 @@ export const dossierInvestissement = pgTable(
   ],
 );
 
+// US-17 « Programmer un versement » (SCPI-265), données EN-02 (règle 2) : versement
+// programmé, une ligne par mise en place. Toujours en pleine propriété ; montant par
+// échéance = nombre entier de parts × prix de part au moment de la mise en place.
+// Parcours première souscription : dossier_initial_id = dossier de l'investissement initial
+// (créé en même temps, suit le parcours ponctuel). Le mandat est transmis une seule fois à
+// la SCPI partenaire (scpi.versement-programme.mandat.v1) : transmis_le, id_message (même
+// règle de reprise que US-12). Cumul versé et dernier prélèvement : mis à jour par US-18.
+// scpi_id sans clé étrangère (comme dossier_investissement). IBAN : jamais dans les logs.
+export const parcoursVersement = pgEnum('parcours_versement', [
+  'premiere_souscription',
+  'deja_porteur',
+]);
+
+export const statutVersement = pgEnum('statut_versement', ['actif']);
+
+export const resultatPrelevement = pgEnum('resultat_prelevement', ['effectue', 'rejete']);
+
+export const versementProgramme = pgTable(
+  'versement_programme',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    utilisateurId: text('utilisateur_id').notNull(),
+    scpiId: integer('scpi_id').notNull(),
+    scpiNom: text('scpi_nom').notNull(),
+    parcours: parcoursVersement('parcours').notNull(),
+    dossierInitialId: bigint('dossier_initial_id', { mode: 'number' }).references(
+      () => dossierInvestissement.id,
+    ),
+    nombreParts: integer('nombre_parts').notNull(),
+    prixPart: numeric('prix_part', { precision: 10, scale: 2, mode: 'number' }).notNull(),
+    montant: numeric('montant', { precision: 14, scale: 2, mode: 'number' }).notNull(),
+    intervalleMois: integer('intervalle_mois').notNull(),
+    premierPrelevementLe: date('premier_prelevement_le', { mode: 'string' }).notNull(),
+    prochaineEcheanceLe: date('prochaine_echeance_le', { mode: 'string' }).notNull(),
+    iban: text('iban').notNull(),
+    mandatAccepteLe: horodatage('mandat_accepte_le').notNull(),
+    cumulVerse: numeric('cumul_verse', { precision: 14, scale: 2, mode: 'number' })
+      .notNull()
+      .default(0),
+    statut: statutVersement('statut').notNull().default('actif'),
+    dernierPrelevementLe: date('dernier_prelevement_le', { mode: 'string' }),
+    dernierPrelevementResultat: resultatPrelevement('dernier_prelevement_resultat'),
+    dernierPrelevementMotif: text('dernier_prelevement_motif'),
+    creeLe: horodatage('cree_le').notNull().defaultNow(),
+    transmisLe: horodatage('transmis_le'),
+    idMessage: uuid('id_message').notNull().defaultRandom(),
+    modifieLe: horodatage('modifie_le').notNull().defaultNow(),
+  },
+  (t) => [
+    index('versement_programme_utilisateur_id_idx').on(t.utilisateurId),
+    // Mandats encore à transmettre à la SCPI (lus toutes les minutes)
+    index('versement_programme_a_transmettre_idx')
+      .on(t.creeLe)
+      .where(sql`transmis_le is null`),
+  ],
+);
+
 // US-13 (SCPI-261), règle commune C3 : idMessage des messages reçus de la SCPI partenaire
 // déjà traités. Écrit dans la même transaction que leur effet sur le dossier : un message
 // dont l'idMessage est déjà là est un doublon, ignoré. Les messages invalides n'y sont pas

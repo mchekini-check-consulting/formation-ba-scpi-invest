@@ -44,6 +44,8 @@ import {
   depotComparaison,
   depotDemandes,
   depotTransmission,
+  depotTransmissionVersements,
+  depotVersements,
   depotFiche,
   depotEstimation,
   depotFiscalite,
@@ -79,6 +81,9 @@ import { routesOutilsKafka } from './outils/kafka-routes.js';
 import { creerOutilsKafkaService } from './outils/kafka-service.js';
 import { demarrerTransmission } from './transmission/planification.js';
 import { creerTransmissionService } from './transmission/service.js';
+import { routesVersements } from './versements/routes.js';
+import { creerVersementsService } from './versements/service.js';
+import { creerTransmissionVersementsService } from './versements/transmission.js';
 import { logger } from './logging/logger.js';
 import { migrate } from './migrate.js';
 import { routesOutilsImport } from './outils/routes.js';
@@ -128,6 +133,9 @@ const estimationPortefeuille = creerEstimationPortefeuilleService(
   depotPortefeuille(db),
 );
 
+// US-17 (SCPI-265) : versements programmés (et investissement initial en première souscription)
+const versements = creerVersementsService(depotVersements(db));
+
 // US-07a : import du catalogue au démarrage puis chaque nuit à 2h (désactivé sans les variables R2)
 const tacheImport = demarrerImportNocturne(pool, db);
 
@@ -163,7 +171,16 @@ const outilsKafka = creerOutilsKafkaService({
 // US-12 (SCPI-260) : dossiers « Demande envoyée » transmis à la SCPI partenaire toutes les
 // minutes (désactivé sans Kafka)
 const transmission = creerTransmissionService(depotTransmission(db), kafka, topics().dossier);
-demarrerTransmission(kafka, () => transmission.transmettre());
+// US-17 (SCPI-265) : mandats des versements programmés, au même rythme, après les dossiers
+const transmissionVersements = creerTransmissionVersementsService(
+  depotTransmissionVersements(db),
+  kafka,
+  topics().mandat,
+);
+demarrerTransmission(kafka, async () => {
+  await transmission.transmettre();
+  await transmissionVersements.transmettre();
+});
 
 // Messages de la SCPI partenaire (contrat C3), lus en continu (désactivé sans Kafka) :
 // US-13 (SCPI-261) accusé de réception ; US-14 (SCPI-262) décision ; US-15 (SCPI-263)
@@ -203,6 +220,7 @@ createApp(() => db.execute(sql`select 1`), logger, {
     routesEstimationFiscale(estimation, fournisseur),
     routesEstimationPortefeuille(estimationPortefeuille, fournisseur),
     routesDemandes(demandes, fournisseur),
+    routesVersements(versements, fournisseur),
     routesPortefeuille(portefeuille, fournisseur),
     // Avant le Catalogue : /scpis/comparables et /scpis/simulables ne doivent pas être pris pour une adresse /scpis/<id>
     routesComparaison(comparaison, fournisseur),

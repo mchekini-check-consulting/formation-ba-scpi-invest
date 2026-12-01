@@ -32,6 +32,7 @@ describe('configuration Kafka', () => {
       accuseReception: TOPIC_ACCUSE_RECEPTION,
       decision: TOPIC_DECISION,
       paiement: TOPIC_PAIEMENT,
+      mandat: 'scpi.versement-programme.mandat.v1',
     });
     expect(
       topics({
@@ -40,8 +41,16 @@ describe('configuration Kafka', () => {
         KAFKA_TOPIC_ACCUSE_RECEPTION: 'a',
         KAFKA_TOPIC_DECISION: 'x',
         KAFKA_TOPIC_PAIEMENT: 'p',
+        KAFKA_TOPIC_MANDAT: 'm',
       }),
-    ).toEqual({ test: 't', dossier: 'd', accuseReception: 'a', decision: 'x', paiement: 'p' });
+    ).toEqual({
+      test: 't',
+      dossier: 'd',
+      accuseReception: 'a',
+      decision: 'x',
+      paiement: 'p',
+      mandat: 'm',
+    });
   });
 
   it('topic d’erreur : <topic>.dlq (noms C3)', () => {
