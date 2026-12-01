@@ -7,8 +7,12 @@ export const AUTRES = 'Autres';
 
 // Couleurs des parts, de la plus forte à la plus faible : celles des secteurs de la fiche
 // US-02 (couleurSecteur), complétées jusqu'à 8 ; « Autres » en gris
-const COULEURS = [...Array.from({ length: 6 }, (_, i) => couleurSecteur(i)), '#1fb5d1', '#5b2ee6'];
-const GRIS = '#b4b9c6';
+export const COULEURS = [
+  ...Array.from({ length: 6 }, (_, i) => couleurSecteur(i)),
+  '#1fb5d1',
+  '#5b2ee6',
+];
+export const GRIS = '#b4b9c6';
 
 const arrondir = (n) => Math.round(n * 100) / 100;
 

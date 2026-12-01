@@ -10,6 +10,8 @@
 // calculé sur les SCPI et dossiers retenus par les filtres et sur leur période d'affichage
 // des revenus ; le net vient de l'estimation fiscale (POST /estimation-fiscale), redemandée
 // quand les SCPI retenues changent. Sans réponse, le net n'est pas affiché.
+// US-22 (SCPI-269) : bloc « Ma répartition » (pays en camembert, secteurs en anneau) entre la
+// liste et « Mes revenus », sur les SCPI et dossiers retenus par les filtres (choix du BA).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { deconnecter } from '../auth.js';
 import { LienInterne } from '../MiseEnPage.jsx';
@@ -26,6 +28,7 @@ import {
   relireFiltres,
 } from './filtres.js';
 import { nombreDossiers, nombreScpis } from './investissements.js';
+import MaRepartition from './MaRepartition.jsx';
 import MesInvestissements from './MesInvestissements.jsx';
 import MesRevenus from './MesRevenus.jsx';
 import { lignesEstimation } from './revenus.js';
@@ -95,6 +98,7 @@ export default function Portefeuille({
   allerA = naviguer,
   chargerIdentite,
   estimerNet = partNette,
+  chargerMonde,
   aujourdHui: jourFixe,
 }) {
   const [etat, setEtat] = useState({ scpis: null, erreur: '' });
@@ -190,6 +194,7 @@ export default function Portefeuille({
             filtre={actifs > 0}
             onReinitialiser={() => changerFiltres(FILTRES_VIDES)}
           />
+          {affichees.length > 0 && <MaRepartition scpis={affichees} chargerMonde={chargerMonde} />}
           {affichees.length > 0 && (
             <MesRevenus
               scpis={affichees}

@@ -3,9 +3,12 @@
 // étiquettes posées sur les pays (décision BA : elles cachaient les pays). Le nom et la part
 // d'un pays s'affichent dans une bulle au survol (souris) ou au toucher (mobile) ; toutes
 // les parts restent écrites dans la légende sous la carte, pour tous les lecteurs.
+// Portefeuille (US-22, maquette H) : un pays qui a un montant l'affiche aussi dans la bulle
+// (« France · 62 % · 15 190 € ») ; la simulation n'en donne pas, sa bulle est inchangée.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { chargerMonde, dessinerCarte, HAUTEUR, LARGEUR } from '../fiche/carte.js';
 import { formaterPart } from '../fiche/donnees.js';
+import { formaterEuros } from '../utils/format.js';
 
 export default function CarteSimulation({ pays, charger = chargerMonde }) {
   const [monde, setMonde] = useState(null);
@@ -44,6 +47,7 @@ export default function CarteSimulation({ pays, charger = chargerMonde }) {
   // Nom, part et position de la bulle de chaque pays (centre du pays sur la carte)
   const infos = new Map((carte?.etiquettes ?? []).map((e) => [e.iso, e]));
   const bulle = actif === null ? null : infos.get(actif);
+  const montants = new Map(pays.filter((p) => p.montant != null).map((p) => [p.iso, p.montant]));
 
   return (
     <div ref={cadre} className="fiche__cadre-carte simulation__cadre-carte">
@@ -104,6 +108,7 @@ export default function CarteSimulation({ pays, charger = chargerMonde }) {
           aria-hidden="true"
         >
           {bulle.nom} · <strong>{formaterPart(bulle.part)}</strong>
+          {montants.has(bulle.iso) && ` · ${formaterEuros(montants.get(bulle.iso))}`}
         </div>
       )}
     </div>
