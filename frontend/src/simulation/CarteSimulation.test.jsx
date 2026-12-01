@@ -57,4 +57,13 @@ describe('Carte des pays de la simulation', () => {
     await afficher(vi.fn().mockRejectedValue(new Error('réseau')));
     expect(document.querySelector('svg')).toBeNull();
   });
+
+  it('portefeuille (US-22) : montant du pays dans la bulle quand il est connu', async () => {
+    const avecMontants = PAYS.map((p, i) => ({ ...p, montant: [15190, 4410][i] }));
+    await act(async () => {
+      render(<CarteSimulation pays={avecMontants} charger={() => Promise.resolve(monde)} />);
+    });
+    fireEvent.pointerOver(pays(250));
+    expect(texte(bulle())).toBe('France · 70,92 % · 15 190 €');
+  });
 });
