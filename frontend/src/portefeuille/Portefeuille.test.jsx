@@ -105,6 +105,8 @@ async function afficher(options = {}) {
     seDeconnecter: vi.fn().mockResolvedValue(undefined),
     chargerIdentite: () => Promise.resolve({ nomComplet: '', email: '', profil: null }),
     estimerNet: vi.fn().mockResolvedValue(0.528),
+    // Carte du monde (US-22) jamais chargée : seule la légende est vérifiée
+    chargerMonde: () => new Promise(() => {}),
     aujourdHui: '2026-11-17',
     ...options,
   };
@@ -559,5 +561,57 @@ describe('Mon portefeuille : mes revenus (US-23, SCPI-270)', () => {
       screen.getByRole('heading', { name: 'Mes revenus · d’août 2026 à octobre 2026' }),
     ).toBeTruthy();
     expect(screen.getByText('Revenus : 3 mois')).toBeTruthy();
+  });
+});
+
+describe('Mon portefeuille : ma répartition (US-22, SCPI-269)', () => {
+  const parts = (nom) =>
+    within(screen.getByRole('list', { name: nom }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent.replaceAll(/\s/g, ' '));
+
+  it('entre la liste et « Mes revenus », investissements actifs seulement', async () => {
+    await afficher();
+    const titres = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    const position = titres.indexOf('Ma répartition');
+    expect(position).toBeGreaterThan(-1);
+    expect(titres[position + 1]).toMatch(/^Mes revenus/);
+    // 7 000 € actifs sur Transitions Europe ; Iroko Zen (aucun actif) ignorée
+    expect(parts('Répartition géographique')).toEqual([
+      'France70 %4 900 €',
+      'Allemagne30 %2 100 €',
+    ]);
+    expect(parts('Répartition sectorielle')).toEqual(['Bureaux100 %7 000 €']);
+  });
+
+  it('suit les filtres : dossier refusé seul, « Aucune donnée »', async () => {
+    sessionStorage.setItem(
+      'scpi-invest.portefeuille.filtres',
+      JSON.stringify({ statuts: ['refusee'] }),
+    );
+    await afficher();
+    expect(screen.getByRole('heading', { name: 'Ma répartition' })).toBeTruthy();
+    expect(screen.getAllByText('Aucune donnée')).toHaveLength(2);
+  });
+});
+
+describe('Indicateurs en tête du portefeuille (US-19, SCPI-272)', () => {
+  const nombre = (libelle) =>
+    screen.getByText(libelle).closest('li').textContent.replace(/[  ]/g, ' ');
+
+  it('trois indicateurs avant « Mes investissements », sur les SCPI affichées', async () => {
+    await afficher();
+    const bloc = screen.getByRole('region', { name: 'Mes indicateurs' });
+    const liste = screen.getByRole('region', { name: 'Mes investissements' });
+    // eslint-disable-next-line no-bitwise
+    expect(bloc.compareDocumentPosition(liste) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(nombre('Montant total investi')).toContain('7 000 €');
+    expect(nombre('Revenus mensuels')).toContain('Octobre 2026');
+  });
+
+  it('aucun dossier : pas d’indicateurs, « Vous n’avez encore rien investi. »', async () => {
+    await afficher({ lister: vi.fn().mockResolvedValue({ scpis: [] }) });
+    expect(screen.queryByRole('region', { name: 'Mes indicateurs' })).toBeNull();
+    expect(screen.getByText('Vous n’avez encore rien investi.')).toBeTruthy();
   });
 });
