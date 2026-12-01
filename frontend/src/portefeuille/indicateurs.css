@@ -1,0 +1,90 @@
+/* Bloc « Mes indicateurs » du portefeuille (US-19), maquette F validée par le BA : trois
+   cartes en dégradé pastel aux couleurs de l'appli (bleu ciel, turquoise, ocre) sous le
+   bandeau ; tuile d'icône des cartes SCPI à côté du libellé, chiffre en police des titres ;
+   cartes empilées sur petit écran */
+
+.indicateurs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.indicateurs__carte {
+  display: flex;
+  flex-direction: column;
+  /* Cartes basses (demande du BA) : peu d'espace autour et entre les lignes */
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 20px;
+  border-radius: 18px;
+}
+
+.indicateurs__libelle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.indicateurs__libelle .portefeuille__tuile {
+  flex-basis: 26px;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.indicateurs__libelle .fiche__icone {
+  width: 16px;
+  height: 16px;
+}
+
+.indicateurs__valeur {
+  font-family: var(--serif);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.indicateurs__detail {
+  font-size: 12px;
+}
+
+/* Couleurs des cartes : texte foncé de la même teinte que le fond (contraste ≥ 4,5:1) */
+.indicateurs__carte--bleu {
+  background: linear-gradient(135deg, #edf3fc 0%, #cfe0f3 100%);
+  color: #18295a;
+}
+
+.indicateurs__carte--bleu .indicateurs__valeur {
+  color: #1e3a8a;
+}
+
+.indicateurs__carte--turquoise {
+  background: linear-gradient(135deg, #ebf8f5 0%, #c9eee6 100%);
+  color: #0b4f45;
+}
+
+.indicateurs__carte--turquoise .indicateurs__valeur {
+  color: #0b6b5e;
+}
+
+.indicateurs__carte--ocre {
+  background: linear-gradient(135deg, #fdf5ea 0%, #f9dfbd 100%);
+  color: #6b3a0e;
+}
+
+.indicateurs__carte--ocre .indicateurs__valeur {
+  color: #8a4510;
+}
+
+@media (width <= 700px) {
+  .indicateurs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

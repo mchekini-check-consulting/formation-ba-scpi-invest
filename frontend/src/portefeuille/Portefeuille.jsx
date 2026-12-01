@@ -12,6 +12,8 @@
 // quand les SCPI retenues changent. Sans réponse, le net n'est pas affiché.
 // US-22 (SCPI-269) : bloc « Ma répartition » (pays en camembert, secteurs en anneau) entre la
 // liste et « Mes revenus », sur les SCPI et dossiers retenus par les filtres (choix du BA).
+// US-19 (SCPI-272) : bloc « Mes indicateurs » (investi, revenus mensuels, revenus versés) sous
+// le bandeau, avant la liste, sur les SCPI et dossiers retenus par les filtres (choix du BA).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { deconnecter } from '../auth.js';
 import { LienInterne } from '../MiseEnPage.jsx';
@@ -29,6 +31,7 @@ import {
 } from './filtres.js';
 import { nombreDossiers, nombreScpis } from './investissements.js';
 import MaRepartition from './MaRepartition.jsx';
+import MesIndicateurs from './MesIndicateurs.jsx';
 import MesInvestissements from './MesInvestissements.jsx';
 import MesRevenus from './MesRevenus.jsx';
 import { lignesEstimation } from './revenus.js';
@@ -188,6 +191,7 @@ export default function Portefeuille({
               onFermer={fermerFiltres}
             />
           )}
+          {affichees.length > 0 && <MesIndicateurs scpis={affichees} aujourdHui={aujourdHui} />}
           <MesInvestissements
             scpis={affichees}
             toutes={scpis}

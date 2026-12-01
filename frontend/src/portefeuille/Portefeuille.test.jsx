@@ -594,3 +594,24 @@ describe('Mon portefeuille : ma répartition (US-22, SCPI-269)', () => {
     expect(screen.getAllByText('Aucune donnée')).toHaveLength(2);
   });
 });
+
+describe('Indicateurs en tête du portefeuille (US-19, SCPI-272)', () => {
+  const nombre = (libelle) =>
+    screen.getByText(libelle).closest('li').textContent.replace(/[  ]/g, ' ');
+
+  it('trois indicateurs avant « Mes investissements », sur les SCPI affichées', async () => {
+    await afficher();
+    const bloc = screen.getByRole('region', { name: 'Mes indicateurs' });
+    const liste = screen.getByRole('region', { name: 'Mes investissements' });
+    // eslint-disable-next-line no-bitwise
+    expect(bloc.compareDocumentPosition(liste) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(nombre('Montant total investi')).toContain('7 000 €');
+    expect(nombre('Revenus mensuels')).toContain('Octobre 2026');
+  });
+
+  it('aucun dossier : pas d’indicateurs, « Vous n’avez encore rien investi. »', async () => {
+    await afficher({ lister: vi.fn().mockResolvedValue({ scpis: [] }) });
+    expect(screen.queryByRole('region', { name: 'Mes indicateurs' })).toBeNull();
+    expect(screen.getByText('Vous n’avez encore rien investi.')).toBeTruthy();
+  });
+});
