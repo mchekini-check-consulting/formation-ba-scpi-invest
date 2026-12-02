@@ -22,6 +22,12 @@ export const GROUPES = [
         description: 'Estimer vos revenus',
         chemin: '/simulation',
       },
+      {
+        id: 'mes-simulations',
+        libelle: 'Mes simulations',
+        description: 'Vos simulations enregistrées',
+        chemin: '/simulations',
+      },
     ],
   },
   {

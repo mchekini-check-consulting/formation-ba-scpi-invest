@@ -24,7 +24,7 @@ const arrondir = (montant) => Math.round(montant * 100) / 100;
 let compteur = 0;
 // Nouvelle ligne : SCPI (null : pas encore choisie), parts saisies (texte du champ), type,
 // durée de démembrement (null en pleine propriété), durée de placement (en années)
-export function nouvelleLigne(scpi = null, parts = '1') {
+export function nouvelleLigne(scpi = null, parts = '') {
   compteur += 1;
   return {
     cle: compteur,
@@ -45,7 +45,7 @@ export function lireLignes(parametre, scpis) {
     .map((morceau) => morceau.split(':'))
     .filter(([id]) => connues.has(Number(id)))
     .map(([id, parts]) =>
-      nouvelleLigne(Number(id), /^\d+$/.test(parts ?? '') && Number(parts) > 0 ? parts : '1'),
+      nouvelleLigne(Number(id), /^\d+$/.test(parts ?? '') && Number(parts) > 0 ? parts : ''),
     );
   return lignes.length ? lignes : [nouvelleLigne()];
 }
@@ -117,6 +117,8 @@ export function revenusParAnnee(lignes) {
 // Seules les lignes « ok » comptent dans le montant simulé et les revenus.
 export function calculerLigne(ligne, scpi, duree = ligne.duree) {
   if (!scpi) return { etat: 'vide' };
+  // Nombre de parts pas encore saisi (champ vide par défaut, décision BA) : pas de message
+  if (ligne.parts === '') return { etat: 'partsAbsentes' };
   if (!/^\d+$/.test(ligne.parts) || Number(ligne.parts) <= 0) return { etat: 'partsInvalides' };
   if (absent(scpi.prixPart) || absent(scpi.tauxDistribution)) return { etat: 'nonCommunique' };
   const parts = Number(ligne.parts);

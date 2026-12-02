@@ -5,7 +5,7 @@
 // enregistré.
 // US-09 (SCPI-258) : revenus « Bruts » et « Après fiscalité » (impôt calculé par le
 // backend, règles US-07) et trois graphiques (barres, pays, secteurs).
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { deconnecter } from '../auth.js';
 import { chargerMonde as chargerMondeParDefaut } from '../fiche/carte.js';
@@ -37,6 +37,11 @@ import { Barres, Carte, Disque, Legende } from './Graphiques.jsx';
 import { repartition, revenusParScpi } from './repartitions.js';
 import MaFiscalite from './MaFiscalite.jsx';
 import { garderSimulation, lireSimulationEnCours } from './memoire.js';
+import { API_SIMULATIONS } from '../mes-simulations/api.js';
+import EnregistrerSimulation from '../mes-simulations/EnregistrerSimulation.jsx';
+import { EnteteSimulation, MessageEnregistrement } from '../mes-simulations/EnteteSimulation.jsx';
+import { lignesAEnregistrer, nomPropose } from '../mes-simulations/regles.js';
+import { useSimulationEnregistree } from '../mes-simulations/useSimulationEnregistree.js';
 import Resultat, { MENTION } from './Resultat.jsx';
 import './simulation.css';
 
@@ -149,6 +154,52 @@ function Messages({ resultat, type }) {
   }
 }
 
+// Nombre de parts : saisie libre (chiffres seulement) ou flèches pour ajouter / retirer une
+// part (décision BA). Vide par défaut ; la flèche du bas s'arrête à 1.
+function ChampParts({ id, actif, parts, changer }) {
+  const nombre = Number(parts) || 0;
+  return (
+    <div className="simulation__compteur">
+      <input
+        id={id}
+        inputMode="numeric"
+        disabled={!actif}
+        placeholder="—"
+        value={actif ? parts : ''}
+        onChange={(e) => changer(e.target.value.replace(/\D/g, ''))}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            changer(String(e.key === 'ArrowUp' ? nombre + 1 : Math.max(1, nombre - 1)));
+          }
+        }}
+      />
+      <div className="simulation__fleches">
+        <button
+          type="button"
+          aria-label="Ajouter une part"
+          disabled={!actif}
+          onClick={() => changer(String(nombre + 1))}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 15l6-6 6 6" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          aria-label="Retirer une part"
+          disabled={!actif || nombre <= 1}
+          onClick={() => changer(String(nombre - 1))}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function LigneSimulation({ numero, ligne, scpi, scpis, resultat, changer, retirer, retirable }) {
   const id = `simulation-ligne-${ligne.cle}`;
   const types = typesProposes(scpi);
@@ -172,13 +223,11 @@ function LigneSimulation({ numero, ligne, scpi, scpis, resultat, changer, retire
         </div>
         <div className="simulation__champ simulation__champ--parts">
           <label htmlFor={`${id}-parts`}>Nombre de parts</label>
-          <input
+          <ChampParts
             id={`${id}-parts`}
-            inputMode="numeric"
-            disabled={!scpi}
-            placeholder="—"
-            value={scpi ? ligne.parts : ''}
-            onChange={(e) => changer({ ...ligne, parts: e.target.value.replace(/[^\d]/g, '') })}
+            actif={Boolean(scpi)}
+            parts={ligne.parts}
+            changer={(valeur) => changer({ ...ligne, parts: valeur })}
           />
         </div>
         <div className="simulation__champ">
@@ -350,15 +399,23 @@ export default function Simulation({
   seDeconnecter = deconnecter,
   allerA = naviguer,
   chargerIdentite,
+  simulations = API_SIMULATIONS,
 }) {
   const [parametres] = useSearchParams();
-  // Les lignes de l'adresse ne sont lues qu'à l'ouverture
+  // Les lignes de l'adresse ne sont lues qu'à l'ouverture ; ?simulation=<id> : simulation
+  // enregistrée à rouvrir (écran « Mes simulations »)
   const [selectionInitiale] = useState(() => parametres.get('scpi'));
+  const [idOuverte] = useState(() => parametres.get('simulation'));
+  // Simulation en cours reprise (retour sur l'écran), sauf pour rouvrir une simulation
+  // enregistrée ou en commencer une nouvelle (?nouvelle, « + Nouvelle simulation »)
+  const [enCours] = useState(() =>
+    idOuverte || parametres.has('nouvelle') ? null : reprise(selectionInitiale),
+  );
   const [scpis, setScpis] = useState(null);
   const [alerte, setAlerte] = useState('');
   const [lignes, setLignes] = useState([]);
   // Taux choisi sans informations fiscales (null : celui du backend, 30 %) ; non enregistré
-  const [taux, setTaux] = useState(() => reprise(selectionInitiale)?.taux ?? null);
+  const [taux, setTaux] = useState(() => enCours?.taux ?? null);
   // Dernière estimation reçue, et la demande à laquelle elle répond
   const [estimation, setEstimation] = useState(null);
   const [erreurFiscale, setErreurFiscale] = useState(null);
@@ -369,8 +426,9 @@ export default function Simulation({
       .then((resultat) => {
         if (!actif) return;
         setScpis(resultat);
-        // Simulation en cours reprise (retour sur l'écran), sinon lignes de l'adresse
-        setLignes(reprise(selectionInitiale)?.lignes ?? lireLignes(selectionInitiale, resultat));
+        // Simulation en cours reprise (retour sur l'écran), sinon lignes de l'adresse ; une
+        // simulation enregistrée à rouvrir les remplace ensuite
+        setLignes(enCours?.lignes ?? lireLignes(selectionInitiale, resultat));
       })
       .catch((err) => {
         if (!actif) return;
@@ -380,12 +438,23 @@ export default function Simulation({
     return () => {
       actif = false;
     };
-  }, [lire, allerA, selectionInitiale]);
+  }, [lire, allerA, selectionInitiale, enCours]);
+
+  const enregistrement = useSimulationEnregistree({
+    api: simulations,
+    idOuverte,
+    ouverteInitiale: enCours?.ouverte,
+    scpis,
+    setLignes,
+  });
+  const { ouverte } = enregistrement;
+  const [fenetre, setFenetre] = useState(false);
+  const boutonEnregistrer = useRef(null);
 
   // Simulation gardée à chaque modification, pour la retrouver en revenant sur l'écran
   useEffect(() => {
-    if (scpis) garderSimulation({ origine: selectionInitiale, lignes, taux });
-  }, [scpis, selectionInitiale, lignes, taux]);
+    if (scpis) garderSimulation({ origine: selectionInitiale, lignes, taux, ouverte });
+  }, [scpis, selectionInitiale, lignes, taux, ouverte]);
 
   async function quitter() {
     await seDeconnecter();
@@ -456,17 +525,51 @@ export default function Simulation({
   // Écran d'accueil : une seule ligne, sans SCPI choisie (ni croix, ni « Ajouter »)
   const accueil = lignes.length === 1 && lignes[0].scpi === null;
 
+  // Résultat du moment, gardé avec la simulation enregistrée (liste de « Mes simulations »)
+  const resultatEnregistre = {
+    montant: total.montant,
+    revenusNetsAn: net ? net.annuel : null,
+    duree,
+  };
+  async function enregistrer(saisie, mode) {
+    await enregistrement.enregistrer(
+      { ...saisie, lignes: lignesAEnregistrer(lignes), ...resultatEnregistre },
+      mode,
+    );
+    setFenetre(false);
+  }
+
   return (
     <PageApplication
       titre="Simuler"
       actif="simulation"
       seDeconnecter={quitter}
       chargerIdentite={chargerIdentite}
+      bandeau={
+        <EnteteSimulation
+          ouverte={ouverte}
+          nombre={enregistrement.nombre}
+          peutEnregistrer={lignesOk.length > 0}
+          ouvrirFenetre={() => setFenetre(true)}
+          bouton={boutonEnregistrer}
+        />
+      }
     >
-      {alerte && (
-        <p className="compte__alerte" role="alert">
-          {alerte}
+      {[alerte, enregistrement.alerte].filter(Boolean).map((texte) => (
+        <p key={texte} className="compte__alerte" role="alert">
+          {texte}
         </p>
+      ))}
+      {enregistrement.message && <MessageEnregistrement message={enregistrement.message} />}
+      {fenetre && (
+        <EnregistrerSimulation
+          nomPropose={nomPropose(lignesOk, duree)}
+          ouverte={ouverte}
+          resultat={resultatEnregistre}
+          valider={enregistrer}
+          fermer={() => setFenetre(false)}
+          retour={boutonEnregistrer}
+        />
       )}
       {!scpis ? (
         !alerte && <p className="compte__texte">Chargement…</p>

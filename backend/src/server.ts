@@ -48,6 +48,7 @@ import {
   depotTransmission,
   depotTransmissionVersements,
   depotVersements,
+  depotMesSimulations,
   depotFiche,
   depotEstimation,
   depotFiscalite,
@@ -85,6 +86,8 @@ import { creerOutilsKafkaService } from './outils/kafka-service.js';
 import { demarrerTransmission } from './transmission/planification.js';
 import { creerTransmissionService } from './transmission/service.js';
 import { routesVersements } from './versements/routes.js';
+import { routesMesSimulations } from './mes-simulations/routes.js';
+import { creerMesSimulationsService } from './mes-simulations/service.js';
 import { creerVersementsService } from './versements/service.js';
 import { creerTransmissionVersementsService } from './versements/transmission.js';
 import { logger } from './logging/logger.js';
@@ -140,6 +143,8 @@ const estimationPortefeuille = creerEstimationPortefeuilleService(
 
 // US-17 (SCPI-265) : versements programmés (et investissement initial en première souscription)
 const versements = creerVersementsService(depotVersements(db));
+// Simulations enregistrées de l'investisseur (bloc « Mes simulations » de l'écran Simuler)
+const mesSimulations = creerMesSimulationsService(depotMesSimulations(db));
 
 // US-07a : import du catalogue au démarrage puis chaque nuit à 2h (désactivé sans les variables R2)
 const tacheImport = demarrerImportNocturne(pool, db);
@@ -231,6 +236,7 @@ createApp(() => db.execute(sql`select 1`), logger, {
     // Avant le Catalogue : /scpis/comparables et /scpis/simulables ne doivent pas être pris pour une adresse /scpis/<id>
     routesComparaison(comparaison, fournisseur),
     routesSimulation(simulation, fournisseur),
+    routesMesSimulations(mesSimulations, fournisseur),
     routesCatalogue(catalogue, fournisseur),
     // US-02 : après le Comparateur et le Catalogue (/scpis/filtres, /scpis/recherche...)
     routesFiche(fiche, fournisseur),
