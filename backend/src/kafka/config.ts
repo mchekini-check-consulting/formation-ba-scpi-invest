@@ -26,6 +26,10 @@ export const TOPIC_DECISION = 'scpi.souscription.decision.v1';
 export const TOPIC_PAIEMENT = 'scpi.souscription.paiement.v1';
 // US-17 (SCPI-265) : mandats des versements programmés transmis à la SCPI partenaire
 export const TOPIC_MANDAT = 'scpi.versement-programme.mandat.v1';
+// US-18 (SCPI-266) : résultat de chaque prélèvement (effectué, rejeté) envoyé par la SCPI
+export const TOPIC_PRELEVEMENT = 'scpi.versement-programme.prelevement.v1';
+// US-18 (SCPI-266) : revenus versés par la SCPI pour chaque placement
+export const TOPIC_DISTRIBUTION = 'scpi.revenus.distribution.v1';
 
 // Topic d'erreur d'un topic reçu (règle C3) : messages invalides, avec le motif du rejet
 export const dlq = (topic: string) => `${topic}.dlq`;
@@ -42,5 +46,7 @@ export function topics(env: NodeJS.ProcessEnv = process.env) {
     decision: env.KAFKA_TOPIC_DECISION || TOPIC_DECISION,
     paiement: env.KAFKA_TOPIC_PAIEMENT || TOPIC_PAIEMENT,
     mandat: env.KAFKA_TOPIC_MANDAT || TOPIC_MANDAT,
+    prelevement: env.KAFKA_TOPIC_PRELEVEMENT || TOPIC_PRELEVEMENT,
+    distribution: env.KAFKA_TOPIC_DISTRIBUTION || TOPIC_DISTRIBUTION,
   };
 }

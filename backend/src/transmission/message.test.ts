@@ -10,6 +10,7 @@ describe('message du dossier (C3, scpi.souscription.dossier.v1)', () => {
       idMessage: '6f1c2b1e-0000-4000-8000-000000001041',
       idDossier: 'BS-2026-001041',
       codeSCPI: 'TREU',
+      nomSCPI: 'Transitions Europe',
       delaiJouissance: 5,
       nombreParts: 5,
       prixPart: 200,

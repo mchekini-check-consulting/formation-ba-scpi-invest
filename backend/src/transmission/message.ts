@@ -10,6 +10,9 @@ export type DossierATransmettre = {
   id: number;
   idMessage: string; // fixé à la création du dossier : identique à chaque tentative
   codeScpi: string;
+  // US-18 : nom de la SCPI au moment de la demande, pour les écrans de test de la SCPI et de
+  // la banque (champ ajouté au message, validé par le BA le 02/12/2026)
+  scpiNom: string;
   // US-15 : délai de jouissance de la SCPI (catalogue), en mois ; null si non renseigné.
   // La SCPI en déduit la date d'entrée en jouissance au paiement.
   delaiJouissance: number | null;
@@ -64,6 +67,7 @@ export function construireMessage(dossier: DossierATransmettre) {
     idMessage: dossier.idMessage,
     idDossier: numeroDossier(dossier.id, dossier.demandeLe),
     codeSCPI: dossier.codeScpi,
+    nomSCPI: dossier.scpiNom,
     delaiJouissance: dossier.delaiJouissance,
     nombreParts: dossier.nombreParts,
     prixPart: dossier.prixPart,

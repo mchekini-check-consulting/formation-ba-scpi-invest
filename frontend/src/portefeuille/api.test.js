@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { listerInvestissements, listerVersementsProgrammes, partNette } from './api.js';
+import {
+  lireRevenusRecus,
+  listerInvestissements,
+  listerVersementsProgrammes,
+  partNette,
+} from './api.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -71,5 +76,22 @@ describe('API du portefeuille (US-23)', () => {
     expect(await partNette([])).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(await partNette([{ scpiId: 1, revenuAnnuel: 0 }])).toBeNull();
+  });
+});
+
+describe('API du portefeuille (US-18)', () => {
+  it('lireRevenusRecus : GET /portefeuille/revenus avec la session', async () => {
+    sessionStorage.setItem('scpi-invest.session', 'jeton-3');
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ revenus: [], total: 0 }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await lireRevenusRecus()).toEqual({ revenus: [], total: 0 });
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/portefeuille/revenus');
+    expect(options.headers.Authorization).toBe('Bearer jeton-3');
   });
 });

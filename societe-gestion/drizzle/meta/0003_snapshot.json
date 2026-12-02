@@ -1,0 +1,472 @@
+{
+  "id": "0420d8b2-585e-4265-859f-5c8dc68d2f56",
+  "prevId": "eb2908cf-f1a9-4886-897a-0e9c8739be55",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.decision_envoyee": {
+      "name": "decision_envoyee",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "decision_envoyee_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "id_dossier": {
+          "name": "id_dossier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id_message": {
+          "name": "id_message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decision": {
+          "name": "decision",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "libelle_motif": {
+          "name": "libelle_motif",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "message": {
+          "name": "message",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "envoyee_le": {
+          "name": "envoyee_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "reference_virement": {
+          "name": "reference_virement",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "code_scpi": {
+          "name": "code_scpi",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "montant_attendu": {
+          "name": "montant_attendu",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "delai_jouissance": {
+          "name": "delai_jouissance",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jouissance_imposee": {
+          "name": "jouissance_imposee",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "decision_envoyee_id_dossier_idx": {
+          "name": "decision_envoyee_id_dossier_idx",
+          "columns": [
+            {
+              "expression": "id_dossier",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "decision_envoyee_id_message_unique": {
+          "name": "decision_envoyee_id_message_unique",
+          "nullsNotDistinct": false,
+          "columns": ["id_message"]
+        },
+        "decision_envoyee_reference_virement_unique": {
+          "name": "decision_envoyee_reference_virement_unique",
+          "nullsNotDistinct": false,
+          "columns": ["reference_virement"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.prelevement_envoye": {
+      "name": "prelevement_envoye",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "prelevement_envoye_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "id_versement": {
+          "name": "id_versement",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id_message": {
+          "name": "id_message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resultat": {
+          "name": "resultat",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "date_prelevement": {
+          "name": "date_prelevement",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "montant": {
+          "name": "montant",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code_scpi": {
+          "name": "code_scpi",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reference_prelevement": {
+          "name": "reference_prelevement",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nombre_parts": {
+          "name": "nombre_parts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "date_jouissance": {
+          "name": "date_jouissance",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "libelle_motif": {
+          "name": "libelle_motif",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "message": {
+          "name": "message",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "envoye_le": {
+          "name": "envoye_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "prelevement_envoye_id_versement_idx": {
+          "name": "prelevement_envoye_id_versement_idx",
+          "columns": [
+            {
+              "expression": "id_versement",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "prelevement_envoye_id_message_unique": {
+          "name": "prelevement_envoye_id_message_unique",
+          "nullsNotDistinct": false,
+          "columns": ["id_message"]
+        },
+        "prelevement_envoye_reference_prelevement_unique": {
+          "name": "prelevement_envoye_reference_prelevement_unique",
+          "nullsNotDistinct": false,
+          "columns": ["reference_prelevement"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.revenu_envoye": {
+      "name": "revenu_envoye",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "revenu_envoye_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "reference_paiement": {
+          "name": "reference_paiement",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code_scpi": {
+          "name": "code_scpi",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "periode_debut": {
+          "name": "periode_debut",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "periode_fin": {
+          "name": "periode_fin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "montant": {
+          "name": "montant",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id_message": {
+          "name": "id_message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "message": {
+          "name": "message",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "envoye_le": {
+          "name": "envoye_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "revenu_envoye_id_message_unique": {
+          "name": "revenu_envoye_id_message_unique",
+          "nullsNotDistinct": false,
+          "columns": ["id_message"]
+        },
+        "revenu_envoye_reference_periode": {
+          "name": "revenu_envoye_reference_periode",
+          "nullsNotDistinct": false,
+          "columns": ["reference_paiement", "periode_debut"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.virement_recu": {
+      "name": "virement_recu",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "virement_recu_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "id_message": {
+          "name": "id_message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "iban": {
+          "name": "iban",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bic": {
+          "name": "bic",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "montant": {
+          "name": "montant",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "libelle": {
+          "name": "libelle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "date_virement": {
+          "name": "date_virement",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "statut": {
+          "name": "statut",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "motif_anomalie": {
+          "name": "motif_anomalie",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "id_dossier": {
+          "name": "id_dossier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reference_virement": {
+          "name": "reference_virement",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "date_jouissance": {
+          "name": "date_jouissance",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recu_le": {
+          "name": "recu_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "virement_recu_id_message_unique": {
+          "name": "virement_recu_id_message_unique",
+          "nullsNotDistinct": false,
+          "columns": ["id_message"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

@@ -7,6 +7,7 @@ export function dossierExemple(surcharge: Partial<DossierATransmettre> = {}): Do
     id: 1041,
     idMessage: '6f1c2b1e-0000-4000-8000-000000001041',
     codeScpi: 'TREU',
+    scpiNom: 'Transitions Europe',
     delaiJouissance: 5,
     nombreParts: 5,
     prixPart: 200,

@@ -155,6 +155,13 @@
       "when": 1796168137796,
       "tag": "0021_duree_demembrement",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796231834693,
+      "tag": "0022_prelevements_revenus",
+      "breakpoints": true
     }
   ]
 }

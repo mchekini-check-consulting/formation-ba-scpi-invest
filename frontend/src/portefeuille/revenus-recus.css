@@ -1,0 +1,64 @@
+/* Bloc « Revenus reçus » du portefeuille (US-18) : total en tête, tableau sur une carte
+   blanche comme les autres blocs ; défilement horizontal sur petit écran */
+
+.revenus-recus__entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 18px;
+}
+
+.revenus-recus__total {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+
+.revenus-recus__total span {
+  color: var(--encre-douce);
+  font-size: 13px;
+}
+
+.revenus-recus__total strong {
+  color: #193071;
+  font-size: 18px;
+}
+
+.revenus-recus__cadre {
+  overflow-x: auto;
+  padding: 6px 20px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgb(22 44 101 / 6%);
+}
+
+.revenus-recus__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.revenus-recus__table th {
+  padding: 10px 8px;
+  color: var(--encre-douce);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.revenus-recus__table td {
+  padding: 10px 8px;
+  border-top: 1px solid rgb(22 44 101 / 8%);
+  white-space: nowrap;
+}
+
+.revenus-recus__table .revenus-recus__montant {
+  text-align: right;
+}
+
+.revenus-recus__table td.revenus-recus__montant {
+  color: #193071;
+  font-weight: 600;
+}

@@ -33,6 +33,8 @@ describe('configuration Kafka', () => {
       decision: TOPIC_DECISION,
       paiement: TOPIC_PAIEMENT,
       mandat: 'scpi.versement-programme.mandat.v1',
+      prelevement: 'scpi.versement-programme.prelevement.v1',
+      distribution: 'scpi.revenus.distribution.v1',
     });
     expect(
       topics({
@@ -42,6 +44,8 @@ describe('configuration Kafka', () => {
         KAFKA_TOPIC_DECISION: 'x',
         KAFKA_TOPIC_PAIEMENT: 'p',
         KAFKA_TOPIC_MANDAT: 'm',
+        KAFKA_TOPIC_PRELEVEMENT: 'r',
+        KAFKA_TOPIC_DISTRIBUTION: 'v',
       }),
     ).toEqual({
       test: 't',
@@ -50,6 +54,8 @@ describe('configuration Kafka', () => {
       decision: 'x',
       paiement: 'p',
       mandat: 'm',
+      prelevement: 'r',
+      distribution: 'v',
     });
   });
 

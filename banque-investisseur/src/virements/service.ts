@@ -66,7 +66,17 @@ export const ERREURS = {
   bic: 'BIC du bénéficiaire invalide (8 ou 11 caractères).',
   montant: `Montant invalide : nombre positif, 2 décimales au plus, ${MONTANT_MAX.toLocaleString('fr-FR')} € au plus.`,
   libelle: `Libellé obligatoire, ${LONGUEUR_MAX_LIBELLE} caractères au plus.`,
+  dateExecution: 'Date du virement invalide (AAAA-MM-JJ, entre 2000 et 2099).',
 } as const;
+
+// US-18, outil de test (option 1 validée par le BA le 02/12/2026) : date du virement
+// choisie par le testeur, passée ou future, pour simuler un paiement ancien ou à venir ;
+// absente : aujourd'hui (heure de Paris). Date calendaire existante, années 2000 à 2099.
+export function lireDateExecution(valeur: unknown): string | null {
+  if (typeof valeur !== 'string' || !/^20\d{2}-\d{2}-\d{2}$/.test(valeur)) return null;
+  const date = new Date(`${valeur}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(valeur) ? valeur : null;
+}
 
 // IBAN : espaces retirés, majuscules ; pays, clé, puis 11 à 30 caractères, clé contrôlée
 // (modulo 97, norme ISO 13616)
@@ -124,6 +134,12 @@ export function creerServiceVirements(
       if (!libelle || libelle.length > LONGUEUR_MAX_LIBELLE) {
         throw new ErreurVirement(400, ERREURS.libelle);
       }
+      const choisie = corps.dateExecution;
+      const dateExecution =
+        choisie === undefined || choisie === null || choisie === ''
+          ? JOUR_PARIS.format(maintenant())
+          : lireDateExecution(choisie);
+      if (!dateExecution) throw new ErreurVirement(400, ERREURS.dateExecution);
       if (!publier) throw new ErreurVirement(503, KAFKA_DESACTIVE);
 
       const virement: Virement = {
@@ -132,7 +148,7 @@ export function creerServiceVirements(
         bicBeneficiaire,
         montant,
         libelle,
-        dateExecution: JOUR_PARIS.format(maintenant()),
+        dateExecution,
       };
       // Gardé seulement une fois publié : un virement non envoyé n'apparaît pas
       await publierAvecDelai(publier(topic, ibanBeneficiaire, virement), delaiKafkaMs);

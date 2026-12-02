@@ -63,6 +63,15 @@ export const messageDate = (min: string) =>
 export const echeance = (premier: string, intervalle: number, k: number) =>
   ajouterMois(premier, k * intervalle);
 
+// US-18 (SCPI-266), règles 3 et 5 : après un prélèvement (effectué ou rejeté), la prochaine
+// échéance avance d'un intervalle. Toujours recalculée depuis le premier prélèvement, comme
+// l'échéancier annoncé (US-17) : 31/01 -> 28/02 -> 31/03, et non 28/03.
+export function echeanceSuivante(premier: string, intervalle: number, prochaine: string) {
+  let k = 0;
+  while (echeance(premier, intervalle, k) <= prochaine) k += 1;
+  return echeance(premier, intervalle, k);
+}
+
 // Règle 12 : 3 premières échéances, nombre d'échéances et total sur 12 mois à partir du
 // premier prélèvement (1 mois : 12 échéances ; 3 mois : 4 ; 5 mois : 3 ; 12 mois : 1)
 export function echeancier(premier: string, intervalle: number, montant: number) {

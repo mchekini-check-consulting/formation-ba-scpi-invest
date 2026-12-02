@@ -5,15 +5,20 @@
 // l'accusé à SCPI Invest ; « Accepter » et « Refuser » (US-14) lui envoient la décision
 // (refus avec un motif facultatif). Chacun a deux variantes pour tester les règles C3 :
 // doublon, message invalide.
+// US-18 : mandats de versement programmé reçus et boutons de prélèvement (MandatsScpi.jsx),
+// versement des revenus aux placements (RevenusScpi.jsx).
 // Les messages contiennent le KYC : identité, coordonnées et email masqués par défaut.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { EnTete, LienInterne } from '../MiseEnPage.jsx';
 import { useOnglet } from './onglet.js';
 import {
+  antidaterDossier,
   date,
   envoyerAccuse,
   envoyerDecision,
+  envoyerPrelevement,
+  envoyerRevenus,
   euros,
   lireMessages,
   MASQUE,
@@ -21,6 +26,8 @@ import {
   remettreAZero,
 } from './boiteScpi.js';
 import { outilsDeTestVisibles } from './environnement.js';
+import MandatsScpi from './MandatsScpi.jsx';
+import RevenusScpi from './RevenusScpi.jsx';
 import './boite-scpi.css';
 import './outils.css';
 
@@ -59,6 +66,9 @@ export default function BoiteScpi({
   lire = lireMessages,
   envoyer = envoyerAccuse,
   decider = envoyerDecision,
+  prelever = envoyerPrelevement,
+  verser = envoyerRevenus,
+  antidater = antidaterDossier,
   remettre = remettreAZero,
   visible = outilsDeTestVisibles(),
 }) {
@@ -68,7 +78,15 @@ export default function BoiteScpi({
     <div className="cadre outils boite-scpi">
       <EnTete actions={false} />
       {visible ? (
-        <Boite lire={lire} envoyer={envoyer} decider={decider} remettre={remettre} />
+        <Boite
+          lire={lire}
+          envoyer={envoyer}
+          decider={decider}
+          prelever={prelever}
+          verser={verser}
+          antidater={antidater}
+          remettre={remettre}
+        />
       ) : (
         <section className="outils__ferme">
           <h1 className="titre-section">Outil indisponible dans cet environnement</h1>
@@ -82,99 +100,195 @@ export default function BoiteScpi({
   );
 }
 
-function Boite({ lire, envoyer, decider, remettre }) {
+// Maquette A (choix du BA, 02/12/2026) : menu par sujet à gauche (dossiers, virements,
+// mandats, revenus, avec leurs compteurs ; état de Kafka ; remise à zéro), contenu à droite.
+const SECTIONS = [
+  ['dossiers', 'Dossiers reçus'],
+  ['virements', 'Virements reçus'],
+  ['mandats', 'Mandats'],
+  ['revenus', 'Revenus'],
+];
+
+// Filtres de la liste des dossiers, selon la décision appliquée par SCPI Invest : la
+// première envoyée (les suivantes testent la règle C3 « seconde décision »)
+const FILTRES = [
+  ['tous', 'Tous', () => true],
+  ['a-traiter', 'À traiter', (appliquee) => !appliquee],
+  ['acceptes', 'Acceptés', (appliquee) => appliquee?.decision === 'ACCEPTEE'],
+  ['refuses', 'Refusés', (appliquee) => appliquee?.decision === 'REFUSEE'],
+];
+
+function Boite({ lire, envoyer, decider, prelever, verser, antidater, remettre }) {
   const requete = useQuery({ queryKey: ['outils', 'boite-scpi'], queryFn: () => lire() });
+  const [section, setSection] = useState('dossiers');
   const [recherche, setRecherche] = useState('');
+  const [filtre, setFiltre] = useState('tous');
   const [choisi, setChoisi] = useState(null);
 
   const messages = useMemo(() => requete.data?.messages ?? [], [requete.data]);
   // US-14 : décisions déjà envoyées, par numéro de dossier (plus récente d'abord)
   const decisions = requete.data?.decisions ?? {};
   const decisionsDe = (m) => decisions[m.message?.idDossier] ?? [];
+  const virements = requete.data?.virements ?? [];
   const filtres = useMemo(() => {
     const texte = recherche.trim().toUpperCase();
+    const garder = FILTRES.find(([id]) => id === filtre)[2];
     return messages.filter(
       (m) =>
-        !texte ||
-        (m.cle ?? '').toUpperCase().includes(texte) ||
-        String(m.message?.codeSCPI ?? '').includes(texte),
+        (!texte ||
+          (m.cle ?? '').toUpperCase().includes(texte) ||
+          String(m.message?.codeSCPI ?? '').includes(texte)) &&
+        garder((decisions[m.message?.idDossier] ?? []).at(-1)),
     );
-  }, [messages, recherche]);
+  }, [messages, recherche, filtre, decisions]);
   const ouvert = messages.find((m) => cle(m) === choisi) ?? filtres[0] ?? null;
+  const compte = {
+    dossiers: messages.length,
+    virements: virements.length,
+    mandats: requete.data?.mandats?.length ?? 0,
+    revenus: requete.data?.revenus?.envoyes?.length ?? 0,
+  };
 
   return (
-    <section className="boite-scpi__corps">
-      <div className="boite-scpi__entete">
-        <div>
-          <span className="pastille-dev">Outil de test — dev</span>
-          <h1>Boîte de réception de la SCPI</h1>
-          <p className="boite-scpi__aide">
-            Ce que SCPI Invest envoie à la SCPI partenaire, tel que la société de gestion le reçoit
-            dans Kafka.
-          </p>
-        </div>
-        <div className="boite-scpi__resume">
-          {requete.data && <Resume donnees={requete.data} />}
-          <button
-            type="button"
-            className="btn btn--clair"
-            onClick={() => requete.refetch()}
-            disabled={requete.isFetching}
-          >
-            {requete.isFetching ? 'Actualisation…' : 'Actualiser'}
-          </button>
-        </div>
-      </div>
-      <RemiseAZero remettre={remettre} />
+    <div className="boite-scpi__app">
+      <aside className="boite-scpi__menu">
+        <span className="pastille-dev">Outil de test — dev</span>
+        <nav aria-label="Sections de la boîte">
+          <span className="boite-scpi__menu-titre">Société de gestion</span>
+          {SECTIONS.map(([id, libelle]) => (
+            <button
+              key={id}
+              type="button"
+              className={`boite-scpi__section${section === id ? ' boite-scpi__section--active' : ''}`}
+              aria-current={section === id ? 'page' : undefined}
+              onClick={() => setSection(id)}
+            >
+              {libelle} <b>{requete.data ? compte[id] : '…'}</b>
+            </button>
+          ))}
+        </nav>
+        {requete.data && <EtatKafka kafka={requete.data.kafka} />}
+        <RemiseAZero remettre={remettre} />
+      </aside>
 
-      {requete.isPending && <p className="boite-scpi__info">Chargement des messages…</p>}
-      {requete.isError && (
-        <p className="boite-scpi__erreur" role="alert">
-          {requete.error.message} Vérifiez que le backend societe-gestion est lancé.
-        </p>
-      )}
-      {requete.data && (
-        <div className="boite-scpi__boite">
-          <nav className="boite-scpi__liste" aria-label="Messages reçus">
-            <div className="boite-scpi__recherche">
-              <input
-                type="search"
-                placeholder="Rechercher un dossier (BS-2026-001041) ou un code SCPI…"
-                aria-label="Rechercher un dossier ou un code SCPI"
-                value={recherche}
-                onChange={(e) => setRecherche(e.target.value)}
-              />
-            </div>
-            {filtres.length === 0 && (
-              <p className="boite-scpi__info">
-                {messages.length === 0 ? 'Aucun message reçu pour l’instant.' : 'Aucun résultat.'}
-              </p>
-            )}
-            {filtres.map((m) => (
-              <Element
-                key={cle(m)}
-                m={m}
-                derniere={decisionsDe(m)[0]}
-                actif={ouvert && cle(m) === cle(ouvert)}
-                choisir={() => setChoisi(cle(m))}
-              />
-            ))}
-          </nav>
-          <section className="boite-scpi__lecture">
-            {ouvert ? (
-              <Lecture
-                key={cle(ouvert)}
-                m={ouvert}
-                decisions={decisionsDe(ouvert)}
-                envoyer={envoyer}
-                decider={decider}
-              />
-            ) : null}
-          </section>
+      <section className="boite-scpi__corps">
+        <div className="boite-scpi__entete">
+          <div>
+            <h1>Boîte de réception de la SCPI</h1>
+            <p className="boite-scpi__aide">
+              Ce que SCPI Invest envoie à la société de gestion, et ce qu’elle lui répond.
+            </p>
+          </div>
+          <div className="boite-scpi__resume">
+            {requete.data && <Resume donnees={requete.data} />}
+            <button
+              type="button"
+              className="btn btn--clair"
+              onClick={() => requete.refetch()}
+              disabled={requete.isFetching}
+            >
+              {requete.isFetching ? 'Actualisation…' : 'Actualiser'}
+            </button>
+          </div>
         </div>
-      )}
-      {requete.data && <VirementsRecus virements={requete.data.virements ?? []} />}
-    </section>
+
+        {requete.isPending && <p className="boite-scpi__info">Chargement des messages…</p>}
+        {requete.isError && (
+          <p className="boite-scpi__erreur" role="alert">
+            {requete.error.message} Vérifiez que le backend societe-gestion est lancé.
+          </p>
+        )}
+        {requete.data && section === 'dossiers' && (
+          <div className="boite-scpi__boite">
+            <nav className="boite-scpi__liste" aria-label="Messages reçus">
+              <div className="boite-scpi__recherche">
+                <input
+                  type="search"
+                  placeholder="Dossier (BS-2026-001041) ou code SCPI…"
+                  aria-label="Rechercher un dossier ou un code SCPI"
+                  value={recherche}
+                  onChange={(e) => setRecherche(e.target.value)}
+                />
+              </div>
+              <fieldset className="boite-scpi__filtres" aria-label="Filtrer les dossiers">
+                {FILTRES.map(([id, libelle]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={filtre === id}
+                    className={`boite-scpi__filtre${filtre === id ? ' boite-scpi__filtre--actif' : ''}`}
+                    onClick={() => setFiltre(id)}
+                  >
+                    {libelle}
+                  </button>
+                ))}
+              </fieldset>
+              {filtres.length === 0 && (
+                <p className="boite-scpi__info">
+                  {messages.length === 0 ? 'Aucun message reçu pour l’instant.' : 'Aucun résultat.'}
+                </p>
+              )}
+              {filtres.map((m) => (
+                <Element
+                  key={cle(m)}
+                  m={m}
+                  derniere={decisionsDe(m)[0]}
+                  actif={ouvert && cle(m) === cle(ouvert)}
+                  choisir={() => setChoisi(cle(m))}
+                />
+              ))}
+            </nav>
+            <section className="boite-scpi__lecture">
+              {ouvert ? (
+                <Lecture
+                  key={cle(ouvert)}
+                  m={ouvert}
+                  decisions={decisionsDe(ouvert)}
+                  virement={virements.find(
+                    (v) => v.statut === 'rapproche' && v.idDossier === ouvert.message?.idDossier,
+                  )}
+                  envoyer={envoyer}
+                  decider={decider}
+                  antidater={antidater}
+                />
+              ) : null}
+            </section>
+          </div>
+        )}
+        {requete.data && section === 'virements' && <VirementsRecus virements={virements} />}
+        {requete.data && section === 'mandats' && (
+          <MandatsScpi
+            mandats={requete.data.mandats ?? []}
+            prelevements={requete.data.prelevements ?? {}}
+            prelever={prelever}
+          />
+        )}
+        {requete.data && section === 'revenus' && (
+          <RevenusScpi revenus={requete.data.revenus} verser={verser} />
+        )}
+      </section>
+    </div>
+  );
+}
+
+// État de la lecture Kafka de la société de gestion (menu latéral)
+function etatKafka(kafka) {
+  if (!kafka.active) return ['Kafka désactivé', 'off'];
+  if (kafka.connecte) return ['Kafka connecté', 'on'];
+  const raison = kafka.erreur ? ` (${kafka.erreur})` : '';
+  return [`Kafka injoignable${raison}`, 'ko'];
+}
+
+function EtatKafka({ kafka }) {
+  const [libelle, etat] = etatKafka(kafka);
+  return (
+    <div className="boite-scpi__kafka">
+      <span className={`boite-scpi__etat boite-scpi__etat--${etat}`}>{libelle}</span>
+      <span className="boite-scpi__mono">
+        {kafka.groupe ? `groupe ${kafka.groupe}` : '—'}
+        {kafka.topic ? ` · ${kafka.topic}` : ''}
+      </span>
+    </div>
   );
 }
 
@@ -262,9 +376,10 @@ function RemiseAZero({ remettre }) {
             <b>Effacer toutes les demandes ?</b>
           </p>
           <p id="remise-texte">
-            Dossiers, décisions, virements et messages Kafka du parcours de souscription seront
-            définitivement effacés, y compris les essais des autres personnes sur cet environnement.
-            Les comptes, les KYC et le catalogue sont gardés.
+            Dossiers, versements programmés, décisions, virements, prélèvements, revenus, mouvements
+            de la banque et messages Kafka seront définitivement effacés, y compris les essais des
+            autres personnes sur cet environnement. Les comptes, les KYC et le catalogue sont
+            gardés.
           </p>
           <button type="button" className="btn btn--rouge" onClick={() => remise.mutate()}>
             Oui, tout effacer
@@ -307,13 +422,31 @@ export function BilanRemise({ bilan: { resultats, erreur } }) {
           <li>
             SCPI Invest : {pluriel(plateforme.dossiers, 'dossier')},{' '}
             {pluriel(plateforme.messagesTraites, 'message traité')}
+            {plateforme.revenus !== undefined && (
+              <>
+                , {plateforme.revenus} revenu{plateforme.revenus > 1 ? 's reçus' : ' reçu'}
+              </>
+            )}
           </li>
         )}
-        {banque && <li>Banque : {pluriel(banque.virements, 'virement émis')}</li>}
+        {banque && (
+          <li>
+            Banque : {pluriel(banque.virements, 'virement émis')}
+            {banque.mouvements !== undefined && <>, {pluriel(banque.mouvements, 'mouvement')}</>}
+          </li>
+        )}
         {scpi && (
           <li>
             SCPI : {pluriel(scpi.decisions, 'décision')}, {pluriel(scpi.virements, 'virement reçu')}
-            , {pluriel(scpi.messagesBoite, 'message')} de la boîte ; {bilanKafka(scpi.kafka)}
+            {scpi.prelevements !== undefined && <>, {pluriel(scpi.prelevements, 'prélèvement')}</>}
+            {scpi.revenus !== undefined && (
+              <>
+                , {scpi.revenus} revenu{scpi.revenus > 1 ? 's versés' : ' versé'}
+              </>
+            )}
+            , {pluriel(scpi.messagesBoite, 'message')} de la boîte
+            {scpi.mandats !== undefined && <>, {pluriel(scpi.mandats, 'mandat')}</>} ;{' '}
+            {bilanKafka(scpi.kafka)}
           </li>
         )}
       </ul>
@@ -326,30 +459,23 @@ export function BilanRemise({ bilan: { resultats, erreur } }) {
 const jour = (aaaammjj) => (aaaammjj ? aaaammjj.split('-').reverse().join('/') : '—');
 
 function Resume({ donnees }) {
-  const { kafka, compteurs, messages } = donnees;
-  const dossiers = new Set(messages.map((m) => m.cle)).size;
-  const etat = !kafka.active
-    ? ['Kafka désactivé', 'off']
-    : kafka.connecte
-      ? ['Kafka connecté', 'on']
-      : [`Kafka injoignable${kafka.erreur ? ` (${kafka.erreur})` : ''}`, 'ko'];
+  const { compteurs, messages, decisions = {} } = donnees;
+  const dossiers = [...new Set(messages.map((m) => m.message?.idDossier).filter(Boolean))];
+  // Décision appliquée par SCPI Invest : la première envoyée
+  const appliquee = (id) => (decisions[id] ?? []).at(-1)?.decision;
   return (
     <dl className="boite-scpi__chiffres-entete">
       <div>
-        <dt>messages</dt>
-        <dd>{compteurs.lus}</dd>
+        <dt>à traiter</dt>
+        <dd>{dossiers.filter((id) => !appliquee(id)).length}</dd>
       </div>
       <div>
-        <dt>dossiers</dt>
-        <dd>{dossiers}</dd>
+        <dt>acceptés</dt>
+        <dd>{dossiers.filter((id) => appliquee(id) === 'ACCEPTEE').length}</dd>
       </div>
       <div>
         <dt>doublons</dt>
         <dd>{compteurs.doublons}</dd>
-      </div>
-      <div>
-        <dt className={`boite-scpi__etat boite-scpi__etat--${etat[1]}`}>{etat[0]}</dt>
-        <dd className="boite-scpi__mono">{kafka.topic ?? '—'}</dd>
       </div>
     </dl>
   );
@@ -381,6 +507,7 @@ function Element({ m, derniere, actif, choisir }) {
           <span>{euros(msg.montant)}</span>
           <span className="boite-scpi__bas">
             <span className="badge badge--code">{msg.codeSCPI}</span>
+            {msg.nomSCPI && <span className="boite-scpi__nom-scpi">{msg.nomSCPI}</span>}
             {TYPES[msg.typeInvestissement] ?? msg.typeInvestissement}
             {m.doublon && <span className="badge badge--doublon">doublon</span>}
             {derniere && DECISIONS[derniere.decision] && (
@@ -441,16 +568,118 @@ function DecisionsEnvoyees({ decisions }) {
   );
 }
 
-function Lecture({ m, decisions, envoyer, decider }) {
-  const [details, setDetails] = useState(true);
+// Maquette A : étapes du dossier côté SCPI — reçu, décision, virement rapproché
+function iconeEtape(etape) {
+  if (etape.refus) return '✕';
+  return etape.fait ? '✓' : '';
+}
+
+function Etapes({ decision, virement }) {
+  const etapes = [
+    { libelle: 'Reçu', fait: true },
+    {
+      libelle: decision?.decision === 'REFUSEE' ? 'Refusé' : 'Accepté',
+      detail: decision?.referenceVirement,
+      fait: Boolean(decision),
+      refus: decision?.decision === 'REFUSEE',
+    },
+    {
+      libelle: 'Virement rapproché',
+      detail: virement && `jouissance au ${jour(virement.dateJouissance)}`,
+      fait: Boolean(virement),
+    },
+  ];
+  return (
+    <ol className="boite-scpi__etapes" aria-label="Étapes du dossier">
+      {etapes.map((e) => (
+        <li
+          key={e.libelle}
+          className={`boite-scpi__etape${e.fait ? ' boite-scpi__etape--faite' : ''}${e.refus ? ' boite-scpi__etape--refus' : ''}`}
+        >
+          <span aria-hidden="true">{iconeEtape(e)}</span>
+          {e.libelle}
+          {e.detail && <small className="boite-scpi__mono">{e.detail}</small>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+// US-18, outil de test (option 1 du BA, 02/12/2026) : dates choisies par le testeur, toutes
+// facultatives — date de dépôt (SCPI Invest l'antidate, même année), date de réception
+// (accusé) et date de jouissance imposée (acceptation) ; vides : dates normales.
+function DatesDeTest({ dates, changer, idDossier, antidater }) {
+  const client = useQueryClient();
+  const antidatage = useMutation({
+    mutationFn: () => antidater(idDossier, dates.depot),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ['outils', 'boite-scpi'] }),
+  });
+  const champ = (nom, libelle) => (
+    <label>
+      <span>{libelle}</span>
+      <input type="date" value={dates[nom]} onChange={(e) => changer(nom, e.target.value)} />
+    </label>
+  );
+  return (
+    <fieldset className="boite-scpi__dates-test">
+      <legend>Dates de test (facultatives)</legend>
+      <p className="boite-scpi__aide">
+        À remplir avant de cliquer sur « Accusé de réception » ou « Accepter » : la date est envoyée
+        avec le message et ne peut plus changer ensuite.
+      </p>
+      <div>
+        {champ('depot', 'Date de dépôt chez SCPI Invest')}
+        <button
+          type="button"
+          className="btn btn--clair"
+          disabled={!idDossier || !dates.depot || antidatage.isPending}
+          onClick={() => antidatage.mutate()}
+        >
+          Antidater
+        </button>
+      </div>
+      {champ('reception', 'Date de réception (accusé)')}
+      {champ('jouissance', 'Jouissance imposée (acceptation)')}
+      {antidatage.isSuccess && (
+        <output className="boite-scpi__succes">
+          Dossier {antidatage.data.numero} déposé le {date(antidatage.data.demandeLe)} chez SCPI
+          Invest.
+        </output>
+      )}
+      {antidatage.isError && (
+        <p className="boite-scpi__erreur" role="alert">
+          {antidatage.error.message}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+// « Comète (COME) », ou « SCPI COME » si le message ne porte pas le nom
+function nomScpi(msg) {
+  return msg.nomSCPI ? `${msg.nomSCPI} (${msg.codeSCPI})` : `SCPI ${msg.codeSCPI}`;
+}
+
+function Lecture({ m, decisions, virement, envoyer, decider, antidater }) {
+  // Maquette A : détails de l'investisseur (KYC, justificatifs) repliés par défaut
+  const [details, setDetails] = useState(false);
+  const [dates, setDates] = useState({ depot: '', reception: '', jouissance: '' });
+  const changerDate = (nom, valeur) => setDates((d) => ({ ...d, [nom]: valeur }));
   // US-14 : saisie du motif, ouverte par « Refuser »
   const [refus, setRefus] = useState(null);
   const msg = m.message;
   const idDossier = typeof msg?.idDossier === 'string' ? msg.idDossier : null;
   const client = useQueryClient();
   const envoi = useMutation({
-    mutationFn: ({ quoi, variante, motif }) =>
-      quoi === 'accuse' ? envoyer(idDossier, variante) : decider(idDossier, variante, motif),
+    mutationFn: ({ quoi, variante, motif }) => {
+      // Dates de test : envoyées seulement avec l'accusé normal et l'acceptation
+      if (quoi === 'accuse') {
+        const reception = variante === 'normal' ? dates.reception : '';
+        return envoyer(idDossier, variante, reception);
+      }
+      const jouissance = variante === 'acceptee' ? dates.jouissance : '';
+      return decider(idDossier, variante, motif, jouissance);
+    },
     // Décision envoyée : la boîte est relue pour afficher la décision sur le dossier
     onSuccess: (_message, { quoi }) => {
       if (quoi === 'decision')
@@ -479,7 +708,7 @@ function Lecture({ m, decisions, envoyer, decider }) {
         <div>
           <h2>
             {m.invalide ? 'Message illisible' : `Demande ${msg.idDossier ?? m.cle}`}
-            {!m.invalide && msg.codeSCPI ? ` — SCPI ${msg.codeSCPI}` : ''}
+            {!m.invalide && msg.codeSCPI ? ` — ${nomScpi(msg)}` : ''}
           </h2>
           <p className="boite-scpi__meta">
             <span className="badge badge--recu">Reçu</span>
@@ -494,11 +723,21 @@ function Lecture({ m, decisions, envoyer, decider }) {
           </p>
         </div>
         <div className="boite-scpi__actions">
-          <button type="button" className="btn btn--bleu" onClick={() => setDetails((d) => !d)}>
-            {details ? 'Masquer les détails' : 'Détails'}
-          </button>
-          {bouton('accuse', 'normal', 'Accusé de réception', 'btn--clair')}
-          {bouton('decision', 'acceptee', 'Accepter', 'btn--vert')}
+          {/* Date de test saisie : rappelée sur le bouton, qui l'enverra */}
+          {bouton(
+            'accuse',
+            'normal',
+            dates.reception
+              ? `Accusé de réception — ${jour(dates.reception)}`
+              : 'Accusé de réception',
+            'btn--clair',
+          )}
+          {bouton(
+            'decision',
+            'acceptee',
+            dates.jouissance ? `Accepter — jouissance ${jour(dates.jouissance)}` : 'Accepter',
+            'btn--vert',
+          )}
           <button
             type="button"
             className="btn btn--rouge"
@@ -529,6 +768,14 @@ function Lecture({ m, decisions, envoyer, decider }) {
           </button>
         </form>
       )}
+      {!m.invalide && (
+        <DatesDeTest
+          dates={dates}
+          changer={changerDate}
+          idDossier={idDossier}
+          antidater={antidater}
+        />
+      )}
       <DecisionsEnvoyees decisions={decisions} />
       <div className="boite-scpi__tests-c3">
         <span>Tester les règles C3 :</span>
@@ -552,6 +799,7 @@ function Lecture({ m, decisions, envoyer, decider }) {
         <pre className="boite-scpi__json">{m.brut}</pre>
       ) : (
         <>
+          <Etapes decision={decisions[decisions.length - 1]} virement={virement} />
           <div className="boite-scpi__chiffres">
             <Chiffre titre="Montant" valeur={euros(msg.montant)} />
             <Chiffre titre="Parts" valeur={`${msg.nombreParts} × ${euros(msg.prixPart)}`} />
@@ -561,13 +809,21 @@ function Lecture({ m, decisions, envoyer, decider }) {
             />
             <Chiffre titre="Demandé le" valeur={date(msg.dateDemande)} />
           </div>
-          {details ? (
-            <Details msg={msg} />
-          ) : (
-            <p className="boite-scpi__info">
-              Cliquez sur « Détails » pour voir le contenu complet du message.
-            </p>
-          )}
+          <div className="boite-scpi__volet">
+            <button
+              type="button"
+              className="boite-scpi__volet-titre"
+              aria-expanded={details}
+              onClick={() => setDetails((d) => !d)}
+            >
+              <span>Investisseur, KYC et justificatifs</span>
+              <small>
+                données personnelles masquées · {msg.justificatifs?.length ?? 0} pièce
+                {(msg.justificatifs?.length ?? 0) > 1 ? 's' : ''}
+              </small>
+            </button>
+            {details && <Details msg={msg} />}
+          </div>
         </>
       )}
     </>
