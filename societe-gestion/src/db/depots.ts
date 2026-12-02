@@ -120,7 +120,7 @@ export function depotDecisions(db: Db): DepotDecisions {
         .from(decisionEnvoyee)
         .where(eq(decisionEnvoyee.referenceVirement, reference))
         .limit(1);
-      if (!ligne || ligne.codeScpi === null || ligne.montant === null) return null;
+      if (!ligne?.codeScpi || ligne.montant === null) return null;
       return { ...ligne, codeScpi: ligne.codeScpi, montant: ligne.montant };
     },
     async derniere(idDossier) {
@@ -140,7 +140,9 @@ export function depotDecisions(db: Db): DepotDecisions {
         .limit(MAX_DECISIONS);
       const resultat: Record<string, DecisionEnvoyee[]> = {};
       for (const l of lignes) {
-        (resultat[l.idDossier] ??= []).push({
+        const liste = resultat[l.idDossier] ?? [];
+        resultat[l.idDossier] = liste;
+        liste.push({
           idMessage: l.idMessage,
           decision: l.decision as DecisionEnvoyee['decision'],
           libelleMotif: l.libelleMotif,

@@ -107,7 +107,7 @@ function lireVirement(json: Record<string, unknown> | null): Lu | null {
   const { idMessage, ibanBeneficiaire, bicBeneficiaire, montant, libelle, dateExecution } = json;
   const textes = [idMessage, ibanBeneficiaire, bicBeneficiaire, libelle];
   if (!textes.every((t) => typeof t === 'string' && t.trim() !== '')) return null;
-  if (typeof montant !== 'number' || !(montant > 0)) return null;
+  if (typeof montant !== 'number' || Number.isNaN(montant) || montant <= 0) return null;
   if (typeof dateExecution !== 'string' || !DATE.test(dateExecution)) return null;
   return {
     idMessage: idMessage as string,

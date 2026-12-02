@@ -117,7 +117,8 @@ describe('POST /remise-a-zero (dev)', () => {
   });
 
   it('fermé ailleurs qu’en dev : 404', async () => {
-    await request(application()).post('/remise-a-zero').set('Host', QUALIF).expect(404);
+    const res = await request(application()).post('/remise-a-zero').set('Host', QUALIF);
+    expect(res.status).toBe(404);
   });
 });
 
@@ -177,11 +178,11 @@ describe('POST /decisions (US-14, dev)', () => {
   });
 
   it('fermé ailleurs qu’en dev : 404', async () => {
-    await request(application())
+    const res = await request(application())
       .post('/decisions')
       .set('Host', QUALIF)
-      .send({ idDossier: 'BS-2026-000001', variante: 'acceptee' })
-      .expect(404);
+      .send({ idDossier: 'BS-2026-000001', variante: 'acceptee' });
+    expect(res.status).toBe(404);
   });
 });
 
@@ -214,19 +215,19 @@ describe('POST /accuses (US-13, dev)', () => {
 
   it('erreur inattendue : 500', async () => {
     publier.mockRejectedValueOnce(new Error('Kafka indisponible'));
-    await request(application())
+    const res = await request(application())
       .post('/accuses')
       .set('Host', DEV)
-      .send({ idDossier: 'BS-2026-000001', variante: 'normal' })
-      .expect(500);
+      .send({ idDossier: 'BS-2026-000001', variante: 'normal' });
+    expect(res.status).toBe(500);
   });
 
   it('fermé ailleurs qu’en dev : 404', async () => {
-    await request(application())
+    const res = await request(application())
       .post('/accuses')
       .set('Host', QUALIF)
-      .send({ idDossier: 'BS-2026-000001', variante: 'normal' })
-      .expect(404);
+      .send({ idDossier: 'BS-2026-000001', variante: 'normal' });
+    expect(res.status).toBe(404);
   });
 });
 

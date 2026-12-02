@@ -30,7 +30,9 @@ export function depotDecisionsMemoire(maintenant = () => new Date()): DepotDecis
     async parDossier() {
       const resultat: Record<string, DecisionEnvoyee[]> = {};
       for (const { message, envoyeeLe } of lignes) {
-        (resultat[message.idDossier] ??= []).push({
+        const liste = resultat[message.idDossier] ?? [];
+        resultat[message.idDossier] = liste;
+        liste.push({
           idMessage: message.idMessage,
           decision: message.decision ?? 'REFUSEE',
           libelleMotif: message.libelleMotif ?? null,
