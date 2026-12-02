@@ -27,6 +27,7 @@ function Essai() {
 }
 
 const bouton = () => screen.getByRole('button', { name: /SCPI et ses dossiers/ });
+const touche = (key) => fireEvent.keyDown(screen.getByRole('listbox'), { key });
 
 describe('liste déroulante sur mesure', () => {
   it('affiche le choix ; clic : options, choix courant marqué ; clic sur une option', () => {
@@ -34,34 +35,39 @@ describe('liste déroulante sur mesure', () => {
     expect(bouton().textContent).toBe('Upéka (UPEK) — BS-2026-000012');
     expect(bouton().getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(bouton());
+    expect(document.activeElement).toBe(screen.getByRole('listbox'));
     expect(screen.getByRole('option', { name: /Upéka/ }).getAttribute('aria-selected')).toBe(
       'true',
     );
-    fireEvent.mouseEnter(screen.getByRole('option', { name: /Comète/ }));
+    fireEvent.mouseMove(screen.getByRole('option', { name: /Comète/ }));
+    expect(screen.getByRole('listbox').getAttribute('aria-activedescendant')).toMatch(/option-0$/);
+    fireEvent.mouseMove(screen.getByRole('listbox'));
+    fireEvent.click(screen.getByRole('listbox'));
+    expect(screen.getByRole('listbox')).toBeTruthy();
     fireEvent.click(screen.getByRole('option', { name: /Comète/ }));
     expect(bouton().textContent).toBe('Comète (COME) — BS-2026-000014');
     expect(screen.queryByRole('listbox')).toBeNull();
+    expect(document.activeElement).toBe(bouton());
   });
 
-  it('clavier : flèches, Entrée ; Tab et Échap ferment ; autre touche sans effet', () => {
+  it('clavier : flèches, Entrée, Espace ; Tab et Échap ferment ; autre touche sans effet', () => {
     render(<Essai />);
     fireEvent.keyDown(bouton(), { key: 'x' });
     expect(screen.queryByRole('listbox')).toBeNull();
     fireEvent.keyDown(bouton(), { key: 'ArrowDown' });
-    expect(screen.getByRole('listbox')).toBeTruthy();
-    fireEvent.keyDown(bouton(), { key: 'ArrowDown' });
-    fireEvent.keyDown(bouton(), { key: 'ArrowDown' });
-    fireEvent.keyDown(bouton(), { key: 'x' });
-    fireEvent.keyDown(bouton(), { key: 'Enter' });
+    touche('ArrowDown');
+    touche('ArrowDown');
+    touche('x');
+    touche('Enter');
     expect(bouton().textContent).toBe('TREU — V-2002');
     fireEvent.keyDown(bouton(), { key: 'Enter' });
-    fireEvent.keyDown(bouton(), { key: 'ArrowUp' });
-    fireEvent.keyDown(bouton(), { key: 'ArrowUp' });
-    fireEvent.keyDown(bouton(), { key: 'ArrowUp' });
-    fireEvent.keyDown(bouton(), { key: ' ' });
+    touche('ArrowUp');
+    touche('ArrowUp');
+    touche('ArrowUp');
+    touche(' ');
     expect(bouton().textContent).toBe('Comète (COME) — BS-2026-000014');
-    fireEvent.keyDown(bouton(), { key: 'ArrowDown' });
-    fireEvent.keyDown(bouton(), { key: 'Tab' });
+    fireEvent.keyDown(bouton(), { key: ' ' });
+    touche('Tab');
     expect(screen.queryByRole('listbox')).toBeNull();
     fireEvent.click(bouton());
     fireEvent.keyDown(document, { key: 'Escape' });

@@ -210,7 +210,9 @@ export function depotPrelevements(db: Db): DepotPrelevements {
       const resultat: Record<string, ReturnType<typeof versPrelevementEnvoye>[]> = {};
       for (const { message, envoyeLe } of lignes) {
         const m = message as MessagePrelevement;
-        (resultat[m.idVersement] ??= []).push(versPrelevementEnvoye(m, envoyeLe));
+        const liste = resultat[m.idVersement] ?? [];
+        liste.push(versPrelevementEnvoye(m, envoyeLe));
+        resultat[m.idVersement] = liste;
       }
       return resultat;
     },

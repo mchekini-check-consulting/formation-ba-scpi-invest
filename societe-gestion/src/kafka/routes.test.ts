@@ -284,11 +284,11 @@ describe('POST /prelevements (US-18, dev)', () => {
   });
 
   it('fermé ailleurs qu’en dev : 404', async () => {
-    await request(application())
+    const res = await request(application())
       .post('/prelevements')
       .set('Host', QUALIF)
-      .send({ idVersement: 'V-2002', variante: 'effectue' })
-      .expect(404);
+      .send({ idVersement: 'V-2002', variante: 'effectue' });
+    expect(res.status).toBe(404);
   });
 });
 
@@ -322,10 +322,10 @@ describe('POST /revenus (US-18, dev)', () => {
   });
 
   it('fermé ailleurs qu’en dev : 404', async () => {
-    await request(application())
+    const res = await request(application())
       .post('/revenus')
       .set('Host', QUALIF)
-      .send({ ...demande, variante: 'apercu' })
-      .expect(404);
+      .send({ ...demande, variante: 'apercu' });
+    expect(res.status).toBe(404);
   });
 });

@@ -271,7 +271,7 @@ export function creerVersementRevenus(
         dateSaisie(corps.dateVersement, 'dateVersement') ?? JOUR_PARIS.format(maintenant());
 
       if (variante === 'invalide') {
-        const [premiere] = calcul.filter((l) => l.statut === 'a_verser');
+        const premiere = calcul.find((l) => l.statut === 'a_verser');
         if (!premiere) throw new ErreurEnvoi(409, 'Aucun placement à payer sur cette période.');
         const { referencePaiement: _ref, ...message } = distribution(
           premiere,

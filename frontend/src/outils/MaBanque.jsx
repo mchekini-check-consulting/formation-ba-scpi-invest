@@ -128,8 +128,7 @@ function Banque({ lire, emettre, lireRecus }) {
           />
         </label>
         <label>
-          Date du virement (vide : aujourd’hui)
-          <input {...champ('dateExecution')} type="date" />
+          Date du virement (vide : aujourd’hui) <input {...champ('dateExecution')} type="date" />
         </label>
         <button type="submit" className="btn btn--sombre" disabled={envoi.isPending}>
           {envoi.isPending ? 'Envoi…' : 'Envoyer le virement'}

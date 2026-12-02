@@ -83,11 +83,7 @@ export default function ChoixMois({ libelle, valeur, onChange, aujourdhui }) {
         </svg>
       </button>
       {ouvert && (
-        <div
-          className="choix-mois__fenetre"
-          role="dialog"
-          aria-label={`${libelle} : mois et année`}
-        >
+        <dialog open className="choix-mois__fenetre" aria-label={`${libelle} : mois et année`}>
           <div className="choix-mois__annee">
             <button type="button" aria-label="Année précédente" onClick={() => setAnnee(annee - 1)}>
               ‹
@@ -113,7 +109,7 @@ export default function ChoixMois({ libelle, valeur, onChange, aujourdhui }) {
               );
             })}
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   );

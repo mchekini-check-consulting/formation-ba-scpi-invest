@@ -385,8 +385,11 @@
 }
 
 .choix-mois__fenetre {
+  right: auto;
   width: 252px;
+  margin: 0;
   padding: 10px;
+  color: var(--encre);
 }
 
 .choix-mois__annee {
@@ -724,6 +727,7 @@
 }
 
 .boite-scpi__succes {
+  display: block;
   color: var(--succes);
   background: #e8f5e9;
   border-radius: 14px;
@@ -845,7 +849,7 @@
 }
 
 .boite-scpi__section--active {
-  background: rgb(31 181 168 / 16%);
+  background: #12374f;
   color: #fff;
   box-shadow: inset 3px 0 0 #1fb5a8;
 }
@@ -908,7 +912,10 @@
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  min-width: 0;
+  margin: 0;
   padding: 0 12px 10px;
+  border: 0;
 }
 
 .boite-scpi__filtre {
@@ -984,7 +991,7 @@
 .boite-scpi__etape--faite > span {
   background: #1fb5a8;
   border-color: #1fb5a8;
-  color: #fff;
+  color: #0e1a33;
 }
 
 .boite-scpi__etape--refus > span {

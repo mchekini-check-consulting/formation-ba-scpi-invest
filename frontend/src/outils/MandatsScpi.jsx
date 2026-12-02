@@ -159,10 +159,10 @@ function Mandat({ mandat, etat, prelever }) {
         {bouton('invalide', 'Prélèvement invalide', 'btn--lien')}
       </div>
       {envoi.isSuccess && (
-        <p className="boite-scpi__succes" role="status">
+        <output className="boite-scpi__succes">
           {RESULTATS[envoi.variables.variante]} — idMessage{' '}
           <span className="boite-scpi__mono">{envoi.data.idMessage}</span>
-        </p>
+        </output>
       )}
       {envoi.isError && (
         <p className="boite-scpi__erreur" role="alert">

@@ -210,7 +210,7 @@ function Boite({ lire, envoyer, decider, prelever, verser, antidater, remettre }
                   onChange={(e) => setRecherche(e.target.value)}
                 />
               </div>
-              <div className="boite-scpi__filtres" role="group" aria-label="Filtrer les dossiers">
+              <fieldset className="boite-scpi__filtres" aria-label="Filtrer les dossiers">
                 {FILTRES.map(([id, libelle]) => (
                   <button
                     key={id}
@@ -222,7 +222,7 @@ function Boite({ lire, envoyer, decider, prelever, verser, antidater, remettre }
                     {libelle}
                   </button>
                 ))}
-              </div>
+              </fieldset>
               {filtres.length === 0 && (
                 <p className="boite-scpi__info">
                   {messages.length === 0 ? 'Aucun message reçu pour l’instant.' : 'Aucun résultat.'}
@@ -272,12 +272,15 @@ function Boite({ lire, envoyer, decider, prelever, verser, antidater, remettre }
 }
 
 // État de la lecture Kafka de la société de gestion (menu latéral)
+function etatKafka(kafka) {
+  if (!kafka.active) return ['Kafka désactivé', 'off'];
+  if (kafka.connecte) return ['Kafka connecté', 'on'];
+  const raison = kafka.erreur ? ` (${kafka.erreur})` : '';
+  return [`Kafka injoignable${raison}`, 'ko'];
+}
+
 function EtatKafka({ kafka }) {
-  const [libelle, etat] = !kafka.active
-    ? ['Kafka désactivé', 'off']
-    : kafka.connecte
-      ? ['Kafka connecté', 'on']
-      : [`Kafka injoignable${kafka.erreur ? ` (${kafka.erreur})` : ''}`, 'ko'];
+  const [libelle, etat] = etatKafka(kafka);
   return (
     <div className="boite-scpi__kafka">
       <span className={`boite-scpi__etat boite-scpi__etat--${etat}`}>{libelle}</span>
@@ -566,6 +569,11 @@ function DecisionsEnvoyees({ decisions }) {
 }
 
 // Maquette A : étapes du dossier côté SCPI — reçu, décision, virement rapproché
+function iconeEtape(etape) {
+  if (etape.refus) return '✕';
+  return etape.fait ? '✓' : '';
+}
+
 function Etapes({ decision, virement }) {
   const etapes = [
     { libelle: 'Reçu', fait: true },
@@ -588,7 +596,7 @@ function Etapes({ decision, virement }) {
           key={e.libelle}
           className={`boite-scpi__etape${e.fait ? ' boite-scpi__etape--faite' : ''}${e.refus ? ' boite-scpi__etape--refus' : ''}`}
         >
-          <span aria-hidden="true">{e.refus ? '✕' : e.fait ? '✓' : ''}</span>
+          <span aria-hidden="true">{iconeEtape(e)}</span>
           {e.libelle}
           {e.detail && <small className="boite-scpi__mono">{e.detail}</small>}
         </li>
@@ -633,10 +641,10 @@ function DatesDeTest({ dates, changer, idDossier, antidater }) {
       {champ('reception', 'Date de réception (accusé)')}
       {champ('jouissance', 'Jouissance imposée (acceptation)')}
       {antidatage.isSuccess && (
-        <p className="boite-scpi__succes" role="status">
+        <output className="boite-scpi__succes">
           Dossier {antidatage.data.numero} déposé le {date(antidatage.data.demandeLe)} chez SCPI
           Invest.
-        </p>
+        </output>
       )}
       {antidatage.isError && (
         <p className="boite-scpi__erreur" role="alert">
@@ -645,6 +653,11 @@ function DatesDeTest({ dates, changer, idDossier, antidater }) {
       )}
     </fieldset>
   );
+}
+
+// « Comète (COME) », ou « SCPI COME » si le message ne porte pas le nom
+function nomScpi(msg) {
+  return msg.nomSCPI ? `${msg.nomSCPI} (${msg.codeSCPI})` : `SCPI ${msg.codeSCPI}`;
 }
 
 function Lecture({ m, decisions, virement, envoyer, decider, antidater }) {
@@ -658,10 +671,15 @@ function Lecture({ m, decisions, virement, envoyer, decider, antidater }) {
   const idDossier = typeof msg?.idDossier === 'string' ? msg.idDossier : null;
   const client = useQueryClient();
   const envoi = useMutation({
-    mutationFn: ({ quoi, variante, motif }) =>
-      quoi === 'accuse'
-        ? envoyer(idDossier, variante, variante === 'normal' ? dates.reception : '')
-        : decider(idDossier, variante, motif, variante === 'acceptee' ? dates.jouissance : ''),
+    mutationFn: ({ quoi, variante, motif }) => {
+      // Dates de test : envoyées seulement avec l'accusé normal et l'acceptation
+      if (quoi === 'accuse') {
+        const reception = variante === 'normal' ? dates.reception : '';
+        return envoyer(idDossier, variante, reception);
+      }
+      const jouissance = variante === 'acceptee' ? dates.jouissance : '';
+      return decider(idDossier, variante, motif, jouissance);
+    },
     // Décision envoyée : la boîte est relue pour afficher la décision sur le dossier
     onSuccess: (_message, { quoi }) => {
       if (quoi === 'decision')
@@ -690,9 +708,7 @@ function Lecture({ m, decisions, virement, envoyer, decider, antidater }) {
         <div>
           <h2>
             {m.invalide ? 'Message illisible' : `Demande ${msg.idDossier ?? m.cle}`}
-            {!m.invalide && msg.codeSCPI
-              ? ` — ${msg.nomSCPI ? `${msg.nomSCPI} (${msg.codeSCPI})` : `SCPI ${msg.codeSCPI}`}`
-              : ''}
+            {!m.invalide && msg.codeSCPI ? ` — ${nomScpi(msg)}` : ''}
           </h2>
           <p className="boite-scpi__meta">
             <span className="badge badge--recu">Reçu</span>

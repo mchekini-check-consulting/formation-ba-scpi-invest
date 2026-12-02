@@ -126,7 +126,9 @@ export function depotPrelevementsMemoire(maintenant = () => new Date()): DepotPr
     async parVersement() {
       const resultat: Record<string, PrelevementEnvoye[]> = {};
       for (const { message, envoyeLe } of lignes) {
-        (resultat[message.idVersement] ??= []).push(versPrelevementEnvoye(message, envoyeLe));
+        const liste = resultat[message.idVersement] ?? [];
+        liste.push(versPrelevementEnvoye(message, envoyeLe));
+        resultat[message.idVersement] = liste;
       }
       return resultat;
     },

@@ -72,10 +72,10 @@ describe('antidater la date de dépôt (US-18, dev)', () => {
 
   it('fermé ailleurs qu’en dev : 404', async () => {
     const { app } = application();
-    await request(app)
+    const res = await request(app)
       .post(ROUTE_DATE)
       .set('Host', QUALIF)
-      .send({ numero: 'BS-2026-000010', date: '2026-01-15' })
-      .expect(404);
+      .send({ numero: 'BS-2026-000010', date: '2026-01-15' });
+    expect(res.status).toBe(404);
   });
 });

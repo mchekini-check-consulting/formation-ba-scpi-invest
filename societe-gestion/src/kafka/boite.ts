@@ -44,7 +44,7 @@ export type DetailDossier = {
   type: TypeInvestissement;
   dureeDemembrement: number | null;
 };
-const TYPES: readonly string[] = ['PLEINE_PROPRIETE', 'NUE_PROPRIETE', 'USUFRUIT'];
+const TYPES: ReadonlySet<string> = new Set(['PLEINE_PROPRIETE', 'NUE_PROPRIETE', 'USUFRUIT']);
 
 // US-18 : ce que la SCPI reprend d'un mandat de versement programmé reçu (US-17) pour
 // prélever : montant de chaque échéance, calendrier, délai de jouissance (null si absent :
@@ -161,7 +161,7 @@ export function creerBoite(max = MAX_MESSAGES) {
         if (doublon || message?.idDossier !== idDossier) continue;
         const { codeSCPI, nomSCPI, nombreParts, typeInvestissement, dureeDemembrement } = message;
         if (typeof codeSCPI !== 'string' || !entierPositif(nombreParts)) continue;
-        if (typeof typeInvestissement !== 'string' || !TYPES.includes(typeInvestissement)) continue;
+        if (typeof typeInvestissement !== 'string' || !TYPES.has(typeInvestissement)) continue;
         return {
           codeScpi: codeSCPI,
           nomScpi: typeof nomSCPI === 'string' && nomSCPI.trim() ? nomSCPI : null,
@@ -176,7 +176,7 @@ export function creerBoite(max = MAX_MESSAGES) {
     // ignorés), pour une boîte qui lit le topic des mandats
     mandat(idVersement: string): MandatRecu | null {
       for (const { message, doublon } of messages) {
-        if (doublon || !message || message.idVersement !== idVersement) continue;
+        if (doublon || message?.idVersement !== idVersement) continue;
         const mandat = lireMandat(message);
         if (mandat) return mandat;
       }

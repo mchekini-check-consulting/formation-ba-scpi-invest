@@ -118,7 +118,16 @@ export function lirePrelevement(
       prelevement: { ...commun, resultat, motif: libelle || MOTIF_NON_COMMUNIQUE },
     };
   }
+  return lireEffectue(json, commun);
+}
 
+// Prélèvement effectué : référence, parts × prix = montant, jouissance au plus tôt le jour
+// du prélèvement
+function lireEffectue(
+  json: Record<string, unknown>,
+  commun: { idMessage: string; idVersement: number; datePrelevement: string; montant: number },
+): { prelevement: Prelevement } | { motif: string } {
+  const { datePrelevement: date, montant } = commun;
   const { referencePrelevement, nombreParts, prixPart, dateJouissance } = json;
   const reference = normaliserReferencePrelevement(referencePrelevement);
   if (!reference) return { motif: MOTIFS.reference };
@@ -135,7 +144,7 @@ export function lirePrelevement(
   return {
     prelevement: {
       ...commun,
-      resultat,
+      resultat: 'EFFECTUE',
       reference,
       nombreParts,
       prixPart,

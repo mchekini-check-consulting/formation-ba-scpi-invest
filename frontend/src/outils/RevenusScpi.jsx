@@ -41,8 +41,10 @@ const RESULTATS = {
 
 // Option de la liste : « Upéka (UPEK) — BS-2026-000005, BS-2026-000006 » ; nom inconnu
 // (message d'avant le 02/12/2026) : le code seul
-export const libelleScpi = ({ code, nom, placements }) =>
-  `${nom ? `${nom} (${code})` : code} — ${placements.join(', ')}`;
+export const libelleScpi = ({ code, nom, placements }) => {
+  const scpi = nom ? `${nom} (${code})` : code;
+  return `${scpi} — ${placements.join(', ')}`;
+};
 
 export default function RevenusScpi({ revenus, verser }) {
   const scpis = revenus?.scpis ?? [];
@@ -57,7 +59,8 @@ export default function RevenusScpi({ revenus, verser }) {
   });
   const client = useQueryClient();
   const envoi = useMutation({
-    mutationFn: (variante) =>
+    // Doublon : le dernier versement renvoyé tel quel, sans la saisie
+    mutationFn: ({ variante }) =>
       verser(
         variante === 'doublon'
           ? { variante }
@@ -68,7 +71,7 @@ export default function RevenusScpi({ revenus, verser }) {
               variante,
             },
       ),
-    onSuccess: (_resultat, variante) => {
+    onSuccess: (_resultat, { variante }) => {
       if (variante !== 'apercu')
         void client.invalidateQueries({ queryKey: ['outils', 'boite-scpi'] });
     },
@@ -85,7 +88,7 @@ export default function RevenusScpi({ revenus, verser }) {
       type="button"
       className={`btn ${classe}`}
       disabled={!actif || envoi.isPending}
-      onClick={() => envoi.mutate(variante)}
+      onClick={() => envoi.mutate({ variante })}
     >
       {libelle}
     </button>
@@ -148,9 +151,9 @@ export default function RevenusScpi({ revenus, verser }) {
         </>
       )}
       {envoi.isSuccess && (
-        <p className="boite-scpi__succes" role="status">
-          {RESULTATS[envoi.variables](envoi.data.envoyes.length)}
-        </p>
+        <output className="boite-scpi__succes">
+          {RESULTATS[envoi.variables.variante](envoi.data.envoyes.length)}
+        </output>
       )}
       {envoi.isError && (
         <p className="boite-scpi__erreur" role="alert">

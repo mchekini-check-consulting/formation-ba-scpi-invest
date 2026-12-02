@@ -1,12 +1,17 @@
 // Liste déroulante sur fond blanc, à la hauteur des champs voisins (la liste native du
-// navigateur, sans bordure, se voyait mal). Clavier : flèches, Entrée, Échap.
-import { useCallback, useId, useRef, useState } from 'react';
+// navigateur, sans bordure, se voyait mal). Ouverte, la liste prend le clavier : flèches,
+// Entrée ou Espace pour choisir, Tab ou Échap pour fermer.
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useFermeture } from './useFermeture.js';
+
+// Rang de l'option visée par un événement (clic, souris) sur la liste
+const rang = (e) => Number(e.target.closest('[role="option"]')?.dataset.rang ?? -1);
 
 export default function ListeDeroulante({ libelle, valeur, options, onChange }) {
   const id = useId();
   const cadre = useRef(null);
   const bouton = useRef(null);
+  const liste = useRef(null);
   const [ouvert, setOuvert] = useState(false);
   const choisi = Math.max(
     0,
@@ -15,6 +20,9 @@ export default function ListeDeroulante({ libelle, valeur, options, onChange }) 
   const [actif, setActif] = useState(choisi);
   const fermer = useCallback(() => setOuvert(false), []);
   useFermeture(cadre, ouvert, fermer);
+  useEffect(() => {
+    if (ouvert) liste.current?.focus();
+  }, [ouvert]);
 
   const ouvrir = () => {
     setActif(choisi);
@@ -25,20 +33,29 @@ export default function ListeDeroulante({ libelle, valeur, options, onChange }) 
     setOuvert(false);
     bouton.current?.focus();
   };
-  const clavier = (e) => {
-    if (!ouvert) {
-      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
-        e.preventDefault();
-        ouvrir();
-      }
-      return;
+  const clavierBouton = (e) => {
+    if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
+      e.preventDefault();
+      ouvrir();
     }
+  };
+  const clavierListe = (e) => {
     if (e.key === 'ArrowDown') setActif((i) => Math.min(i + 1, options.length - 1));
     else if (e.key === 'ArrowUp') setActif((i) => Math.max(i - 1, 0));
     else if (e.key === 'Enter' || e.key === ' ') choisir(actif);
-    else if (e.key === 'Tab') setOuvert(false);
-    else return;
-    if (e.key !== 'Tab') e.preventDefault();
+    else if (e.key === 'Tab') {
+      setOuvert(false);
+      return;
+    } else return;
+    e.preventDefault();
+  };
+  const clic = (e) => {
+    const i = rang(e);
+    if (i >= 0) choisir(i);
+  };
+  const survol = (e) => {
+    const i = rang(e);
+    if (i >= 0) setActif(i);
   };
 
   return (
@@ -53,9 +70,8 @@ export default function ListeDeroulante({ libelle, valeur, options, onChange }) 
         aria-haspopup="listbox"
         aria-expanded={ouvert}
         aria-labelledby={`${id}-libelle ${id}-bouton`}
-        aria-activedescendant={ouvert ? `${id}-option-${actif}` : undefined}
         onClick={() => (ouvert ? setOuvert(false) : ouvrir())}
-        onKeyDown={clavier}
+        onKeyDown={clavierBouton}
       >
         <span className="liste-deroulante__valeur">{options[choisi]?.libelle}</span>
         <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">
@@ -63,16 +79,25 @@ export default function ListeDeroulante({ libelle, valeur, options, onChange }) 
         </svg>
       </button>
       {ouvert && (
-        <ul className="liste-deroulante__options" role="listbox" aria-labelledby={`${id}-libelle`}>
+        <ul
+          ref={liste}
+          className="liste-deroulante__options"
+          role="listbox"
+          tabIndex={-1}
+          aria-labelledby={`${id}-libelle`}
+          aria-activedescendant={`${id}-option-${actif}`}
+          onKeyDown={clavierListe}
+          onClick={clic}
+          onMouseMove={survol}
+        >
           {options.map((o, i) => (
             <li
               key={o.valeur}
               id={`${id}-option-${i}`}
+              data-rang={i}
               role="option"
               aria-selected={i === choisi}
               className={i === actif ? 'liste-deroulante__option--active' : undefined}
-              onMouseEnter={() => setActif(i)}
-              onClick={() => choisir(i)}
             >
               {o.libelle}
             </li>
