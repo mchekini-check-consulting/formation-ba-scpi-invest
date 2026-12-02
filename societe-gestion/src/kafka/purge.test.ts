@@ -36,10 +36,16 @@ describe('effacement des messages Kafka (remise à zéro des données de test)',
       'scpi.souscription.accuse-reception.v1',
       DECISIONS,
       'scpi.souscription.paiement.v1',
+      'scpi.versement-programme.prelevement.v1',
+      'scpi.revenus.distribution.v1',
       'banque.virement.v1',
+      'scpi.versement-programme.mandat.v1',
+      'banque.mouvement.v1',
       'scpi.souscription.accuse-reception.v1.dlq',
       'scpi.souscription.decision.v1.dlq',
       'scpi.souscription.paiement.v1.dlq',
+      'scpi.versement-programme.prelevement.v1.dlq',
+      'scpi.revenus.distribution.v1.dlq',
     ]);
   });
 

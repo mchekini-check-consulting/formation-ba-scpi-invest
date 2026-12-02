@@ -1,5 +1,5 @@
 {
-  "id": "30cbf2ec-3b5c-4921-9b92-7a20e921e217",
+  "id": "c5ffff15-e454-46b2-9cf8-5634e7ed9b5a",
   "prevId": "b992004e-0141-40fa-9ede-466e22b043b9",
   "version": "7",
   "dialect": "postgresql",
@@ -1220,6 +1220,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "duree_demembrement": {
+          "name": "duree_demembrement",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "mode": {
           "name": "mode",
           "type": "mode_investissement",
@@ -2031,108 +2037,6 @@
           ]
         }
       },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.simulation_enregistree": {
-      "name": "simulation_enregistree",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "byDefault",
-            "name": "simulation_enregistree_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "utilisateur_id": {
-          "name": "utilisateur_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "nom": {
-          "name": "nom",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lignes": {
-          "name": "lignes",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "montant": {
-          "name": "montant",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revenus_nets_an": {
-          "name": "revenus_nets_an",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "duree": {
-          "name": "duree",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cree_le": {
-          "name": "cree_le",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "modifie_le": {
-          "name": "modifie_le",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "simulation_enregistree_utilisateur_id_idx": {
-          "name": "simulation_enregistree_utilisateur_id_idx",
-          "columns": [
-            {
-              "expression": "utilisateur_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

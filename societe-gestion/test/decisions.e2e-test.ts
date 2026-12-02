@@ -102,8 +102,18 @@ describe('décisions envoyées (e2e)', () => {
       codeScpi: 'COME',
       montant: 3000,
       delaiJouissance: 5,
+      jouissanceImposee: null,
     });
     expect(await depot.attendu('SIP-COME-20261113-ZZZZZZ')).toBeNull();
     expect((await depot.parDossier())['BS-2026-001015'][0].referenceVirement).toBe(reference);
+  });
+
+  it('US-18 : jouissance imposée à l’acceptation, gardée et retrouvée', async () => {
+    const reference = 'SIP-COME-20261113-5JK9RB';
+    await depot.enregistrer(
+      { ...acceptee, idMessage: 'm-9', referenceVirement: reference },
+      { codeScpi: 'COME', montant: 3000, delaiJouissance: 5, jouissanceImposee: '2026-02-01' },
+    );
+    expect(await depot.attendu(reference)).toMatchObject({ jouissanceImposee: '2026-02-01' });
   });
 });

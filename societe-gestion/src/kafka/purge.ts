@@ -31,9 +31,24 @@ export type AdminKafka = {
 const PREMIER = -2n;
 const APRES_LE_DERNIER = -1n;
 
+// US-18 : aussi les versements programmés (mandats, prélèvements), les revenus versés et
+// les mouvements envoyés à la banque
 export function topicsDeLaSouscription(config: KafkaConfig): string[] {
-  const lus = [config.topicAccuse, config.topicDecision, config.topicPaiement];
-  return [config.topic, ...lus, config.topicVirement, ...lus.map((t) => `${t}.dlq`)];
+  const lus = [
+    config.topicAccuse,
+    config.topicDecision,
+    config.topicPaiement,
+    config.topicPrelevement,
+    config.topicDistribution,
+  ];
+  return [
+    config.topic,
+    ...lus,
+    config.topicVirement,
+    config.topicMandat,
+    config.topicMouvement,
+    ...lus.map((t) => `${t}.dlq`),
+  ];
 }
 
 function adminPlatformatic(config: KafkaConfig): AdminKafka {

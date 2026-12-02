@@ -22,6 +22,8 @@ import { routesFiscalite } from './fiscalite/routes.js';
 import { creerFiscaliteService } from './fiscalite/service.js';
 import { routesPortefeuille } from './portefeuille/routes.js';
 import { routesVersementsPortefeuille } from './portefeuille/routes-versements.js';
+import { routesRevenusRecus } from './portefeuille/routes-revenus.js';
+import { creerRevenusRecusService } from './portefeuille/revenus-recus.js';
 import { creerPortefeuilleService } from './portefeuille/service.js';
 import { creerVersementsPortefeuilleService } from './portefeuille/versements.js';
 import { routesSimulation } from './simulation/routes.js';
@@ -39,6 +41,9 @@ import {
   depotAccuseReception,
   depotDecision,
   depotPaiement,
+  depotPrelevement,
+  depotDistribution,
+  depotRevenusRecus,
   depotDonneesTest,
   depotAcceptationsCgu,
   depotTentativesConnexion,
@@ -79,6 +84,8 @@ import { creerCanalKafka } from './kafka/producteur.js';
 import { creerAccuseReceptionService } from './reception/accuse-service.js';
 import { creerDecisionService } from './reception/decision-service.js';
 import { creerPaiementService } from './reception/paiement-service.js';
+import { creerPrelevementService } from './reception/prelevement-service.js';
+import { creerDistributionService } from './reception/distribution-service.js';
 import { routesDonneesTest } from './outils/donnees-test-routes.js';
 import { creerDonneesTestService } from './outils/donnees-test-service.js';
 import { routesOutilsKafka } from './outils/kafka-routes.js';
@@ -134,6 +141,8 @@ const demandes = creerDemandesService(depotDemandes(db));
 const portefeuille = creerPortefeuilleService(depotPortefeuille(db));
 // US-21 (SCPI-268) : versements programmés affichés dans le portefeuille
 const versementsPortefeuille = creerVersementsPortefeuilleService(depotVersementsPortefeuille(db));
+// US-18 : revenus réellement versés par les SCPI (bloc « Revenus reçus » du portefeuille)
+const revenusRecus = creerRevenusRecusService(depotRevenusRecus(db));
 // US-07 (SCPI-256) : estimation fiscale du portefeuille (écran « Mes informations fiscales »)
 const estimationPortefeuille = creerEstimationPortefeuilleService(
   depotEstimation(db),
@@ -194,15 +203,20 @@ demarrerTransmission(kafka, async () => {
 
 // Messages de la SCPI partenaire (contrat C3), lus en continu (désactivé sans Kafka) :
 // US-13 (SCPI-261) accusé de réception ; US-14 (SCPI-262) décision ; US-15 (SCPI-263)
-// paiement reçu
+// paiement reçu ; US-18 (SCPI-266) résultat des prélèvements des versements programmés et
+// revenus versés
 const accuses = creerAccuseReceptionService(depotAccuseReception(db), kafka);
 const decisions = creerDecisionService(depotDecision(db), kafka);
 const paiements = creerPaiementService(depotPaiement(db), kafka);
+const prelevements = creerPrelevementService(depotPrelevement(db), kafka);
+const distributions = creerDistributionService(depotDistribution(db), kafka);
 const lecture = lireKafka(
   {
     [topics().accuseReception]: (message) => accuses.traiter(message),
     [topics().decision]: (message) => decisions.traiter(message),
     [topics().paiement]: (message) => paiements.traiter(message),
+    [topics().prelevement]: (message) => prelevements.traiter(message),
+    [topics().distribution]: (message) => distributions.traiter(message),
   },
   kafkaConfig(),
 );
@@ -233,6 +247,7 @@ createApp(() => db.execute(sql`select 1`), logger, {
     routesVersements(versements, fournisseur),
     routesPortefeuille(portefeuille, fournisseur),
     routesVersementsPortefeuille(versementsPortefeuille, fournisseur),
+    routesRevenusRecus(revenusRecus, fournisseur),
     // Avant le Catalogue : /scpis/comparables et /scpis/simulables ne doivent pas être pris pour une adresse /scpis/<id>
     routesComparaison(comparaison, fournisseur),
     routesSimulation(simulation, fournisseur),

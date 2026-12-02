@@ -11,6 +11,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
 } from 'drizzle-orm/pg-core';
 
 // US-14 (SCPI-262) : décisions envoyées par la SCPI simulée à SCPI Invest (acceptée,
@@ -35,6 +36,8 @@ export const decisionEnvoyee = pgTable(
     codeScpi: text('code_scpi'),
     montantAttendu: numeric('montant_attendu', { precision: 14, scale: 2, mode: 'number' }),
     delaiJouissance: integer('delai_jouissance'),
+    // US-18, outil de test : date de jouissance imposée à l'acceptation (vide : calculée)
+    jouissanceImposee: date('jouissance_imposee', { mode: 'string' }),
   },
   (t) => [index('decision_envoyee_id_dossier_idx').on(t.idDossier)],
 );
@@ -61,3 +64,49 @@ export const virementRecu = pgTable('virement_recu', {
   dateJouissance: date('date_jouissance', { mode: 'string' }),
   recuLe: timestamp('recu_le', { withTimezone: true }).notNull().defaultNow(),
 });
+
+// US-18 (SCPI-266) : prélèvements de versement programmé envoyés par la SCPI simulée à
+// SCPI Invest (effectué, rejeté), une ligne par envoi. Sert à l'écran de test (historique,
+// prochaine échéance = échéance n° <nombre d'envois>), à la variante « doublon » et, pour
+// les effectués, au registre des parts détenues (revenus). Doublons et messages invalides
+// envoyés ne sont pas enregistrés. Aucune donnée de l'investisseur (ni IBAN ni KYC).
+export const prelevementEnvoye = pgTable(
+  'prelevement_envoye',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    idVersement: text('id_versement').notNull(),
+    idMessage: text('id_message').notNull().unique(),
+    resultat: text('resultat').notNull(), // EFFECTUE | REJETE
+    datePrelevement: date('date_prelevement', { mode: 'string' }).notNull(),
+    montant: numeric('montant', { precision: 14, scale: 2, mode: 'number' }).notNull(),
+    codeScpi: text('code_scpi').notNull(),
+    // EFFECTUE seulement
+    referencePrelevement: text('reference_prelevement').unique(),
+    nombreParts: integer('nombre_parts'),
+    dateJouissance: date('date_jouissance', { mode: 'string' }),
+    // REJETE seulement (vide : motif non communiqué)
+    libelleMotif: text('libelle_motif'),
+    message: jsonb('message').notNull(),
+    envoyeLe: timestamp('envoye_le', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('prelevement_envoye_id_versement_idx').on(t.idVersement)],
+);
+
+// US-18 (SCPI-266) : revenus versés par la SCPI simulée, une ligne par placement et par
+// période (message publié sur scpi.revenus.distribution.v1). Une période n'est versée
+// qu'une fois par placement (unique). Aucune donnée de l'investisseur.
+export const revenuEnvoye = pgTable(
+  'revenu_envoye',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    referencePaiement: text('reference_paiement').notNull(),
+    codeScpi: text('code_scpi').notNull(),
+    periodeDebut: text('periode_debut').notNull(), // AAAA-MM
+    periodeFin: text('periode_fin').notNull(),
+    montant: numeric('montant', { precision: 14, scale: 2, mode: 'number' }).notNull(),
+    idMessage: text('id_message').notNull().unique(),
+    message: jsonb('message').notNull(),
+    envoyeLe: timestamp('envoye_le', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique('revenu_envoye_reference_periode').on(t.referencePaiement, t.periodeDebut)],
+);

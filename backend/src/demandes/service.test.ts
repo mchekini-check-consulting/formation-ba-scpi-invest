@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { HttpError } from '../logging/http-error.js';
 import {
   DEMANDE_INTROUVABLE,
+  DEMEMBREMENT_NON_PROPOSE,
+  DUREE_INVALIDE,
   ERREUR_SAISIE,
   KYC_NON_VALIDE,
   PARTS_INVALIDES,
@@ -21,7 +23,25 @@ import {
 } from './service.js';
 
 // SCPI du critère d'acceptation : part à 200 €, minimum 1 000 €
-const SCPI: ConditionsScpi = { id: 7, nom: 'SCPI Exemple', prixPart: 200, minimum: 1000 };
+const SCPI: ConditionsScpi = {
+  id: 7,
+  nom: 'SCPI Exemple',
+  prixPart: 200,
+  minimum: 1000,
+  demembrement: false,
+  decotes: [],
+};
+// Correction US-11 : même SCPI, démembrement proposé sur 3, 5 et 10 ans (part de la
+// nue-propriété : 87 %, 80 %, 65 %)
+const SCPI_DEMEMBREE: ConditionsScpi = {
+  ...SCPI,
+  demembrement: true,
+  decotes: [
+    { duree: 10, partNuePropriete: 65 },
+    { duree: 3, partNuePropriete: 87 },
+    { duree: 5, partNuePropriete: 80 },
+  ],
+};
 const DATE = new Date('2026-11-24T10:00:00Z');
 
 function ligne(partiel: Partial<LigneDossier> = {}): LigneDossier {
@@ -34,6 +54,7 @@ function ligne(partiel: Partial<LigneDossier> = {}): LigneDossier {
     prixPart: 200,
     montant: 1000,
     type: 'pleine_propriete',
+    dureeDemembrement: null,
     statut: 'demande_envoyee',
     demandeLe: DATE,
     accuseReceptionLe: null,
@@ -57,6 +78,7 @@ const DOSSIER_ENVOYE = {
   prixPart: 200,
   montant: 1000,
   type: 'pleine_propriete',
+  dureeDemembrement: null,
   statut: 'demande_envoyee',
   demandeLe: '2026-11-24T10:00:00.000Z',
   accuseReceptionLe: null,
@@ -100,7 +122,7 @@ async function erreurDe(promesse: Promise<unknown>): Promise<HttpError> {
 describe('règles de saisie (US-11, SCPI-259)', () => {
   it('saisie valide : valeurs nettoyées (nombres reçus en texte acceptés)', () => {
     expect(verifier({ scpiId: '7', nombreParts: ' 5 ', type: 'usufruit' })).toEqual({
-      saisie: { scpiId: 7, nombreParts: 5, type: 'usufruit' },
+      saisie: { scpiId: 7, nombreParts: 5, type: 'usufruit', dureeDemembrement: null },
     });
   });
 
@@ -165,6 +187,7 @@ describe('créer une demande', () => {
       prixPart: 200,
       montant: 1000,
       type: 'pleine_propriete',
+      dureeDemembrement: null,
     });
     expect(d.lire).toHaveBeenCalledWith('u1', 42);
     expect(dossier).toEqual(DOSSIER_ENVOYE);
@@ -175,13 +198,131 @@ describe('créer une demande', () => {
     await creerDemandesService(d).creer('u1', {
       scpiId: 7,
       nombreParts: 7,
-      type: 'nue_propriete',
+      type: 'pleine_propriete',
       montant: 1,
       prixPart: 1,
     });
     expect(d.creer).toHaveBeenCalledWith(
       expect.objectContaining({ prixPart: 210.15, montant: 1471.05 }),
     );
+  });
+
+  // Correction US-11 : durée et décote
+  it('nue-propriété sur 10 ans : part à 130 € (65 % de 200 €), durée enregistrée', async () => {
+    const d = depot(SCPI_DEMEMBREE);
+    await creerDemandesService(d).creer('u1', {
+      scpiId: 7,
+      nombreParts: 10,
+      type: 'nue_propriete',
+      dureeDemembrement: '10',
+    });
+    expect(d.creer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'nue_propriete',
+        dureeDemembrement: 10,
+        prixPart: 130,
+        montant: 1300,
+      }),
+    );
+  });
+
+  it('nue-propriété : plus la durée est longue, moins la part coûte', async () => {
+    const prix = [];
+    for (const duree of [3, 5, 10]) {
+      const d = depot({ ...SCPI_DEMEMBREE, minimum: null });
+      await creerDemandesService(d).creer('u1', {
+        scpiId: 7,
+        nombreParts: 1,
+        type: 'nue_propriete',
+        dureeDemembrement: duree,
+      });
+      prix.push(d.creer.mock.calls[0][0].prixPart);
+    }
+    expect(prix).toEqual([174, 160, 130]);
+  });
+
+  it('usufruit : plus la durée est longue, plus la part coûte, toujours sous le prix plein', async () => {
+    const prix = [];
+    for (const duree of [3, 5, 10]) {
+      const d = depot({ ...SCPI_DEMEMBREE, minimum: null });
+      await creerDemandesService(d).creer('u1', {
+        scpiId: 7,
+        nombreParts: 1,
+        type: 'usufruit',
+        dureeDemembrement: duree,
+      });
+      prix.push(d.creer.mock.calls[0][0].prixPart);
+    }
+    expect(prix).toEqual([26, 40, 70]);
+  });
+
+  it('minimum comparé au montant payé : 7 parts en nue-propriété sur 10 ans (910 €) refusées', async () => {
+    const d = depot(SCPI_DEMEMBREE);
+    const err = await erreurDe(
+      creerDemandesService(d).creer('u1', {
+        scpiId: 7,
+        nombreParts: 7,
+        type: 'nue_propriete',
+        dureeDemembrement: 10,
+      }),
+    );
+    // 1 000 € ÷ 130 € = 7,7 -> 8 parts
+    const message = messageMinimum(1000, 130);
+    expect(message).toContain('soit 8 parts');
+    expect(err.status).toBe(400);
+    expect(err.message).toBe(message);
+    expect(d.creer).not.toHaveBeenCalled();
+  });
+
+  it('pleine propriété : la durée reçue est ignorée', async () => {
+    const d = depot(SCPI_DEMEMBREE);
+    await creerDemandesService(d).creer('u1', {
+      scpiId: 7,
+      nombreParts: 5,
+      type: 'pleine_propriete',
+      dureeDemembrement: 10,
+    });
+    expect(d.creer).toHaveBeenCalledWith(
+      expect.objectContaining({ dureeDemembrement: null, prixPart: 200, montant: 1000 }),
+    );
+  });
+
+  it.each([undefined, 4, 'abc'])(
+    'durée absente ou non proposée par la SCPI (%s) : 400, rien créé',
+    async (dureeDemembrement) => {
+      const d = depot(SCPI_DEMEMBREE);
+      const err = await erreurDe(
+        creerDemandesService(d).creer('u1', {
+          scpiId: 7,
+          nombreParts: 10,
+          type: 'usufruit',
+          dureeDemembrement,
+        }),
+      );
+      expect(err.status).toBe(400);
+      expect(err.message).toBe(DUREE_INVALIDE);
+      expect(err.details).toEqual({ erreurs: { dureeDemembrement: DUREE_INVALIDE } });
+      expect(d.creer).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['démembrement non autorisé', { ...SCPI_DEMEMBREE, demembrement: false }],
+    ['aucune durée au catalogue', { ...SCPI_DEMEMBREE, decotes: [] }],
+  ])('SCPI sans démembrement (%s) : nue-propriété refusée, 400', async (_cas, scpi) => {
+    const d = depot(scpi);
+    const err = await erreurDe(
+      creerDemandesService(d).creer('u1', {
+        scpiId: 7,
+        nombreParts: 10,
+        type: 'nue_propriete',
+        dureeDemembrement: 5,
+      }),
+    );
+    expect(err.status).toBe(400);
+    expect(err.message).toBe(DEMEMBREMENT_NON_PROPOSE);
+    expect(err.details).toEqual({ erreurs: { type: DEMEMBREMENT_NON_PROPOSE } });
+    expect(d.creer).not.toHaveBeenCalled();
   });
 
   it('minimum non atteint : 4 parts -> 400 avec le message de la story, rien créé', async () => {
@@ -198,7 +339,11 @@ describe('créer une demande', () => {
 
   it('SCPI sans minimum renseigné : pas de contrôle de minimum', async () => {
     const d = depot({ ...SCPI, minimum: null });
-    await creerDemandesService(d).creer('u1', { scpiId: 7, nombreParts: 1, type: 'usufruit' });
+    await creerDemandesService(d).creer('u1', {
+      scpiId: 7,
+      nombreParts: 1,
+      type: 'pleine_propriete',
+    });
     expect(d.creer).toHaveBeenCalledWith(expect.objectContaining({ montant: 200 }));
   });
 
@@ -240,7 +385,7 @@ describe('créer une demande', () => {
       creerDemandesService(depot(SCPI, null)).creer('u1', {
         scpiId: 7,
         nombreParts: 5,
-        type: 'usufruit',
+        type: 'pleine_propriete',
       }),
     ).rejects.toThrow('Dossier créé introuvable');
   });

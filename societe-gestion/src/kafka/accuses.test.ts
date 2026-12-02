@@ -70,3 +70,19 @@ describe('envoi des accusés de réception par la SCPI simulée (US-13)', () => 
     expect(producteurKafka(null)).toBeNull();
   });
 });
+
+describe('date de réception choisie (US-18, outil de test)', () => {
+  it('date choisie : à midi UTC ; vide : maintenant ; invalide : 400', async () => {
+    const { envoi } = preparer();
+    expect((await envoi.envoyer('BS-2026-001041', 'normal', '2026-01-20')).dateReception).toBe(
+      '2026-01-20T12:00:00.000Z',
+    );
+    expect((await envoi.envoyer('BS-2026-001041', 'normal', '')).dateReception).toBe(
+      '2026-11-18T09:15:00.000Z',
+    );
+    await expect(envoi.envoyer('BS-2026-001041', 'normal', '20/01/2026')).rejects.toMatchObject({
+      status: 400,
+      message: 'dateReception : date AAAA-MM-JJ attendue (années 2000 à 2099).',
+    });
+  });
+});

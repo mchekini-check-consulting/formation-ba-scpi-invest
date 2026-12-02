@@ -40,6 +40,8 @@ export type DepotVirements = {
   enregistrer(virement: Omit<VirementRecu, 'recuLe'>): Promise<void>;
   // Les plus récents d'abord
   liste(): Promise<VirementRecu[]>;
+  // US-18 : virements rapprochés (dossiers ponctuels payés), pour le registre des placements
+  rapproches(): Promise<{ idDossier: string; referenceVirement: string; dateJouissance: string }[]>;
   // Remise à zéro des données de test : tous les virements, renvoie leur nombre
   vider(): Promise<number>;
 };
@@ -59,6 +61,8 @@ export const ANOMALIES = {
   referenceAbsente: 'Référence de virement absente du libellé',
   referenceInconnue: 'Référence de virement inconnue de la SCPI',
   dejaPaye: 'Dossier déjà payé : virement en double',
+  jouissanceAvantVirement:
+    'Date de jouissance imposée à l’acceptation antérieure à la date du virement',
 } as const;
 
 export const montantDifferent = (recu: number, attendu: number) =>
@@ -103,7 +107,7 @@ function lireVirement(json: Record<string, unknown> | null): Lu | null {
   const { idMessage, ibanBeneficiaire, bicBeneficiaire, montant, libelle, dateExecution } = json;
   const textes = [idMessage, ibanBeneficiaire, bicBeneficiaire, libelle];
   if (!textes.every((t) => typeof t === 'string' && t.trim() !== '')) return null;
-  if (typeof montant !== 'number' || !(montant > 0)) return null;
+  if (typeof montant !== 'number' || Number.isNaN(montant) || montant <= 0) return null;
   if (typeof dateExecution !== 'string' || !DATE.test(dateExecution)) return null;
   return {
     idMessage: idMessage as string,
@@ -156,6 +160,11 @@ export function creerReceptionVirements(
       return anomalie(montantDifferent(v.montant, attendu.montant), reference);
     }
     if (await virements.referencePayee(reference)) return anomalie(ANOMALIES.dejaPaye, reference);
+    // US-18, outil de test : jouissance imposée à l'acceptation, au plus tôt le jour du virement
+    const imposee = attendu.jouissanceImposee ?? null;
+    if (imposee && imposee < v.dateVirement) {
+      return anomalie(ANOMALIES.jouissanceAvantVirement, reference);
+    }
 
     const paiement: MessagePaiement = {
       idMessage: nouvelId(),
@@ -163,7 +172,7 @@ export function creerReceptionVirements(
       referenceVirement: reference,
       montant: v.montant,
       datePaiement: v.dateVirement,
-      dateJouissance: dateJouissance(v.dateVirement, attendu.delaiJouissance),
+      dateJouissance: imposee ?? dateJouissance(v.dateVirement, attendu.delaiJouissance),
     };
     // Kafka indisponible : l'erreur remonte, le virement n'est pas enregistré et sera relu
     if (publier) await publier(topicPaiement, attendu.idDossier, paiement);

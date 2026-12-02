@@ -17,3 +17,21 @@ export const virementEmis = pgTable('virement_emis', {
   dateExecution: date('date_execution', { mode: 'string' }).notNull(),
   emisLe: timestamp('emis_le', { withTimezone: true }).notNull().defaultNow(),
 });
+
+// US-18 (SCPI-266) : mouvements sur le compte de l'investisseur, publiés par la SCPI simulée
+// sur banque.mouvement.v1 : prélèvements de versement programmé (débit, effectué ou rejeté)
+// et revenus versés (crédit). Une ligne par message ; id_message unique : le topic est relu
+// depuis le début à chaque démarrage, un mouvement n'est gardé qu'une fois.
+export const mouvementRecu = pgTable('mouvement_recu', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  idMessage: text('id_message').notNull().unique(),
+  sens: text('sens').notNull(),
+  nature: text('nature').notNull(),
+  statut: text('statut').notNull(),
+  emetteur: text('emetteur').notNull(),
+  montant: numeric('montant', { precision: 14, scale: 2, mode: 'number' }).notNull(),
+  date: date('date', { mode: 'string' }).notNull(),
+  libelle: text('libelle').notNull(),
+  motif: text('motif'),
+  recuLe: timestamp('recu_le', { withTimezone: true }).notNull().defaultNow(),
+});

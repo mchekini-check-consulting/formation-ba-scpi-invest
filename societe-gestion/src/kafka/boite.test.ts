@@ -112,4 +112,86 @@ describe('dossier reçu, repris à l’acceptation (US-15)', () => {
     expect(boite.dossier('BS-2026-001015')?.montant).toBe(3000);
     expect(boite.dossier('BS-2026-000404')).toBeNull();
   });
+
+  it('mandats (US-18) : le plus récent par versement, doublons et incomplets ignorés', () => {
+    const boite = creerBoite();
+    const mandat = (idMessage: string, champs: Record<string, unknown> = {}) =>
+      JSON.stringify({
+        idMessage,
+        idVersement: 'V-2002',
+        codeSCPI: 'TREU',
+        nomSCPI: 'Transitions Europe',
+        nombreParts: 1,
+        prixPart: 200,
+        montant: 200,
+        intervalleMois: 3,
+        datePremierPrelevement: '2026-12-05',
+        delaiJouissance: 5,
+        iban: 'FR7630006000011234567890189',
+        ...champs,
+      });
+    let offset = 0n;
+    const ajouter = (valeur: string) =>
+      boite.ajouter({ partition: 0, offset: offset++, cle: 'V-2002', valeur });
+    ajouter(mandat('a', { nombreParts: 2, montant: 400 }));
+    ajouter(mandat('b'));
+    ajouter(mandat('b', { nombreParts: 9 })); // doublon (même idMessage)
+    ajouter(mandat('c', { idVersement: 'V-2003', delaiJouissance: undefined }));
+    ajouter(mandat('d', { idVersement: 'V-2004', intervalleMois: 0 })); // incomplet
+    ajouter('pas du json');
+
+    expect(boite.mandat('V-2002')).toEqual({
+      idVersement: 'V-2002',
+      codeScpi: 'TREU',
+      nomScpi: 'Transitions Europe',
+      nombreParts: 1,
+      prixPart: 200,
+      montant: 200,
+      intervalleMois: 3,
+      datePremierPrelevement: '2026-12-05',
+      delaiJouissance: 5,
+    });
+    expect(boite.mandat('V-2003')).toMatchObject({ delaiJouissance: null });
+    expect(boite.mandat('V-2004')).toBeNull();
+    expect(boite.mandat('V-9999')).toBeNull();
+    expect(boite.mandats().map((m) => m.idVersement)).toEqual(['V-2003', 'V-2002']);
+  });
+
+  it('détail d’un dossier (US-18, revenus) : parts, type, durée de démembrement', () => {
+    const boite = creerBoite();
+    let offset = 0n;
+    const ajouter = (champs: Record<string, unknown>) =>
+      boite.ajouter({
+        partition: 0,
+        offset: offset++,
+        valeur: JSON.stringify({ idMessage: `m${offset}`, codeSCPI: 'COME', ...champs }),
+      });
+    ajouter({
+      idDossier: 'BS-2026-000001',
+      nomSCPI: 'Comète',
+      nombreParts: 12,
+      typeInvestissement: 'PLEINE_PROPRIETE',
+    });
+    ajouter({
+      idDossier: 'BS-2026-000002',
+      nombreParts: 4,
+      typeInvestissement: 'USUFRUIT',
+      dureeDemembrement: 5,
+    });
+    ajouter({ idDossier: 'BS-2026-000003', nombreParts: 4, typeInvestissement: 'AUTRE' });
+    expect(boite.detail('BS-2026-000001')).toEqual({
+      codeScpi: 'COME',
+      nomScpi: 'Comète',
+      nombreParts: 12,
+      type: 'PLEINE_PROPRIETE',
+      dureeDemembrement: null,
+    });
+    expect(boite.detail('BS-2026-000002')).toMatchObject({
+      nomScpi: null, // message d'avant le 02/12/2026, sans nomSCPI
+      type: 'USUFRUIT',
+      dureeDemembrement: 5,
+    });
+    expect(boite.detail('BS-2026-000003')).toBeNull();
+    expect(boite.detail('BS-2026-000009')).toBeNull();
+  });
 });

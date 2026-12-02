@@ -35,7 +35,7 @@ export function logMetier<T extends object>(
   for (const [nom, activation] of Object.entries(activations) as [string, Activation][]) {
     const fonction = (cible as Record<string, unknown>)[nom];
     if (typeof fonction !== 'function') {
-      throw new Error(`Logs métier de ${classe} : ${nom} n'est pas une fonction`);
+      throw new TypeError(`Logs métier de ${classe} : ${nom} n'est pas une fonction`);
     }
     const parametres = activation.parametres ?? [];
     const champs = activation.champs ?? [];
@@ -70,8 +70,8 @@ export function logMetier<T extends object>(
       try {
         const resultat = (fonction as Fonction).apply(cible, args as never[]);
         return resultat instanceof Promise ? resultat.then(succes, echec) : succes(resultat);
-      } catch (erreur) {
-        return echec(erreur);
+      } catch (error_) {
+        return echec(error_);
       }
     };
   }

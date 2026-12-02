@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { type SQL, and, asc, desc, eq, gte, isNull, max, or, sql } from 'drizzle-orm';
+import { type SQL, and, asc, desc, eq, gte, isNull, lte, max, or, sql } from 'drizzle-orm';
 import type { Db } from './index.js';
 import {
   type FiltresCatalogue,
@@ -36,10 +36,14 @@ import type { DossierATransmettre } from '../transmission/message.js';
 import type { DepotAccuseReception } from '../reception/accuse-service.js';
 import type { Decision, DepotDecision } from '../reception/decision-service.js';
 import type { DepotPaiement } from '../reception/paiement-service.js';
+import type { DepotPrelevement } from '../reception/prelevement-service.js';
+import type { DepotDistribution } from '../reception/distribution-service.js';
+import type { DepotRevenusRecus, LigneRevenu } from '../portefeuille/revenus-recus.js';
 import type { DepotDonneesTest } from '../outils/donnees-test-service.js';
 import type { DepotTransmission } from '../transmission/service.js';
 import type { VersementATransmettre } from '../versements/message.js';
 import type { DepotVersements, ScpiVersement } from '../versements/service.js';
+import { echeanceSuivante } from '../versements/regles.js';
 import type { DepotTransmissionVersements } from '../versements/transmission.js';
 import {
   acceptationCgu,
@@ -59,6 +63,7 @@ import {
   TABLE_IMPORT_RAPPORT,
   TABLE_SCPI_CATALOG,
   TABLE_SCPI_SUPPRIMEE,
+  revenuRecu,
   versementProgramme,
 } from './schema.js';
 
@@ -734,6 +739,11 @@ export function depotFiche(db: Db): DepotFiche {
                c.frequence::text as frequence,
                c.cashback,
                c.versement_programme as "versementProgramme",
+               c.demembrement,
+               coalesce((select json_agg(json_build_object('duree', x.duree,
+                                                           'partNuePropriete', x.decote))
+                         from scpi_decote_demembrement x where x.scpi_id = c.id), '[]')
+                 as decotes,
                c.publicite,
                coalesce((select json_agg(json_build_object('annee', p.annee,
                                                            'valeur', p.prix::float8))
@@ -889,7 +899,12 @@ export function depotDemandes(db: Db): DepotDemandes {
                c.nom,
                c.minimum_souscription::float8 as minimum,
                (select p.prix::float8 from scpi_prix_part p
-                 where p.scpi_id = c.id order by p.annee desc limit 1) as "prixPart"
+                 where p.scpi_id = c.id order by p.annee desc limit 1) as "prixPart",
+               c.demembrement,
+               coalesce((select json_agg(json_build_object('duree', x.duree,
+                                                           'partNuePropriete', x.decote))
+                         from scpi_decote_demembrement x where x.scpi_id = c.id), '[]')
+                 as decotes
         from scpi_catalog c
         where c.id = ${scpiId}`);
       return resultat.rows[0] ?? null;
@@ -912,6 +927,7 @@ export function depotDemandes(db: Db): DepotDemandes {
           prixPart: dossierInvestissement.prixPart,
           montant: dossierInvestissement.montant,
           type: dossierInvestissement.type,
+          dureeDemembrement: dossierInvestissement.dureeDemembrement,
           statut: dossierInvestissement.statut,
           demandeLe: dossierInvestissement.demandeLe,
           // US-16 : informations de suivi
@@ -1023,11 +1039,13 @@ export function depotTransmission(db: Db): DepotTransmission {
           select d.id::float8 as id,
                  d.id_message as "idMessage",
                  c.code as "codeScpi",
+                 d.scpi_nom as "scpiNom",
                  c.delai_jouissance as "delaiJouissance",
                  d.nombre_parts as "nombreParts",
                  d.prix_part::float8 as "prixPart",
                  d.montant::float8 as montant,
                  d.type,
+                 d.duree_demembrement as "dureeDemembrement",
                  d.demande_le as "demandeLe",
                  d.utilisateur_id as "utilisateurId"
           from dossier_investissement d
@@ -1248,13 +1266,236 @@ export function depotPaiement(db: Db): DepotPaiement {
   };
 }
 
+// US-18 (SCPI-266) : résultat d'un prélèvement de versement programmé, en une transaction
+// (versement verrouillé : deux prélèvements du même versement ne se croisent pas)
+export function depotPrelevement(db: Db): DepotPrelevement {
+  return {
+    async enregistrer(prelevement, topic) {
+      return db.transaction(async (tx) => {
+        const [versement] = await tx
+          .select({
+            id: versementProgramme.id,
+            utilisateurId: versementProgramme.utilisateurId,
+            scpiId: versementProgramme.scpiId,
+            scpiNom: versementProgramme.scpiNom,
+            intervalleMois: versementProgramme.intervalleMois,
+            premierPrelevementLe: versementProgramme.premierPrelevementLe,
+            prochaineEcheanceLe: versementProgramme.prochaineEcheanceLe,
+          })
+          .from(versementProgramme)
+          .where(eq(versementProgramme.id, prelevement.idVersement))
+          .for('update');
+        if (!versement) return 'versement_inconnu';
+
+        // Règle C3 : un idMessage déjà traité n'a aucun effet (avant le contrôle de la
+        // référence : le doublon d'un prélèvement effectué la trouve déjà attribuée)
+        const [dejaTraite] = await tx
+          .select({ idMessage: messageRecu.idMessage })
+          .from(messageRecu)
+          .where(eq(messageRecu.idMessage, prelevement.idMessage));
+        if (dejaTraite) return 'doublon';
+        if (prelevement.resultat === 'EFFECTUE') {
+          const [dejaPrise] = await tx
+            .select({ id: dossierInvestissement.id })
+            .from(dossierInvestissement)
+            .where(eq(dossierInvestissement.referencePrelevement, prelevement.reference));
+          if (dejaPrise) return 'reference_deja_utilisee';
+        }
+
+        const nouveau = await tx
+          .insert(messageRecu)
+          .values({ idMessage: prelevement.idMessage, topic })
+          .onConflictDoNothing()
+          .returning({ idMessage: messageRecu.idMessage });
+        if (nouveau.length === 0) return 'doublon';
+
+        const commun = {
+          prochaineEcheanceLe: echeanceSuivante(
+            versement.premierPrelevementLe,
+            versement.intervalleMois,
+            versement.prochaineEcheanceLe,
+          ),
+          dernierPrelevementLe: prelevement.datePrelevement,
+          modifieLe: sql`now()`,
+        };
+
+        if (prelevement.resultat === 'REJETE') {
+          await tx
+            .update(versementProgramme)
+            .set({
+              ...commun,
+              dernierPrelevementResultat: 'rejete',
+              dernierPrelevementMotif: prelevement.motif,
+            })
+            .where(eq(versementProgramme.id, versement.id));
+          return 'rejete';
+        }
+
+        await tx.insert(dossierInvestissement).values({
+          utilisateurId: versement.utilisateurId,
+          scpiId: versement.scpiId,
+          scpiNom: versement.scpiNom,
+          nombreParts: prelevement.nombreParts,
+          prixPart: prelevement.prixPart,
+          montant: prelevement.montant,
+          type: 'pleine_propriete',
+          mode: 'programme',
+          statut: 'investissement_actif',
+          paiementLe: sql`(${prelevement.datePrelevement}::date)::timestamp at time zone 'Europe/Paris'`,
+          jouissanceLe: prelevement.dateJouissance,
+          referencePrelevement: prelevement.reference,
+        });
+        await tx
+          .update(versementProgramme)
+          .set({
+            ...commun,
+            cumulVerse: sql`${versementProgramme.cumulVerse} + ${prelevement.montant}`,
+            dernierPrelevementResultat: 'effectue',
+            dernierPrelevementMotif: null,
+          })
+          .where(eq(versementProgramme.id, versement.id));
+        return 'effectue';
+      });
+    },
+  };
+}
+
+// US-18 (SCPI-266) : revenus versés par la SCPI pour un placement, en une transaction
+// (dossier verrouillé : deux versements du même placement ne se croisent pas)
+export function depotDistribution(db: Db): DepotDistribution {
+  return {
+    async enregistrer(distribution, topic) {
+      return db.transaction(async (tx) => {
+        const [dossier] = await tx
+          .select({
+            id: dossierInvestissement.id,
+            utilisateurId: dossierInvestissement.utilisateurId,
+            scpiId: dossierInvestissement.scpiId,
+            scpiNom: dossierInvestissement.scpiNom,
+            statut: dossierInvestissement.statut,
+            type: dossierInvestissement.type,
+            nombreParts: dossierInvestissement.nombreParts,
+          })
+          .from(dossierInvestissement)
+          .where(
+            or(
+              eq(dossierInvestissement.referenceVirement, distribution.reference),
+              eq(dossierInvestissement.referencePrelevement, distribution.reference),
+            ),
+          )
+          .for('update');
+        if (!dossier) return 'placement_inconnu';
+
+        // Règle C3 : un idMessage déjà traité n'a aucun effet (avant les autres contrôles :
+        // le doublon d'un versement appliqué trouve la période déjà payée)
+        const [dejaTraite] = await tx
+          .select({ idMessage: messageRecu.idMessage })
+          .from(messageRecu)
+          .where(eq(messageRecu.idMessage, distribution.idMessage));
+        if (dejaTraite) return 'doublon';
+        if (dossier.statut !== 'investissement_actif') return 'statut_incompatible';
+        if (dossier.type === 'nue_propriete') return 'nue_propriete';
+        if (dossier.nombreParts !== distribution.nombreParts) return 'parts_differentes';
+        const [dejaVerse] = await tx
+          .select({ id: revenuRecu.id })
+          .from(revenuRecu)
+          .where(
+            // Périodes qui se recoupent (mois AAAA-MM comparés comme du texte) : un mois
+            // n'est payé qu'une fois
+            and(
+              eq(revenuRecu.dossierId, dossier.id),
+              lte(revenuRecu.periodeDebut, distribution.periodeFin),
+              gte(revenuRecu.periodeFin, distribution.periodeDebut),
+            ),
+          );
+        if (dejaVerse) return 'periode_deja_versee';
+
+        const nouveau = await tx
+          .insert(messageRecu)
+          .values({ idMessage: distribution.idMessage, topic })
+          .onConflictDoNothing()
+          .returning({ idMessage: messageRecu.idMessage });
+        if (nouveau.length === 0) return 'doublon';
+
+        await tx.insert(revenuRecu).values({
+          dossierId: dossier.id,
+          utilisateurId: dossier.utilisateurId,
+          scpiId: dossier.scpiId,
+          scpiNom: dossier.scpiNom,
+          referencePaiement: distribution.reference,
+          periodeDebut: distribution.periodeDebut,
+          periodeFin: distribution.periodeFin,
+          montantParPart: distribution.montantParPart,
+          nombreParts: distribution.nombreParts,
+          moisEnJouissance: distribution.moisEnJouissance,
+          montant: distribution.montant,
+          verseLe: distribution.dateVersement,
+          idMessage: distribution.idMessage,
+        });
+        return 'verse';
+      });
+    },
+  };
+}
+
+// US-18 : revenus reçus de l'investisseur connecté (bloc « Revenus reçus » du portefeuille)
+export function depotRevenusRecus(db: Db): DepotRevenusRecus {
+  return {
+    async revenus(utilisateurId) {
+      const { rows } = await db.execute<LigneRevenu>(sql`
+        select r.id::float8 as id,
+               r.scpi_nom as "scpiNom",
+               r.dossier_id::float8 as "dossierId",
+               d.demande_le as "dossierDemandeLe",
+               r.periode_debut as "periodeDebut",
+               r.periode_fin as "periodeFin",
+               r.nombre_parts as "nombreParts",
+               r.montant::float8 as montant,
+               r.verse_le::text as "verseLe"
+        from revenu_recu r
+        join dossier_investissement d on d.id = r.dossier_id
+        where r.utilisateur_id = ${utilisateurId}`);
+      // db.execute renvoie les horodatages en texte
+      return rows.map((r) => ({ ...r, dossierDemandeLe: new Date(r.dossierDemandeLe) }));
+    },
+  };
+}
+
 // Outil de test (dev) : remise à zéro des demandes d'investissement. Comptes, KYC,
 // catalogue et paramètres ne sont pas touchés. US-17 : les versements programmés partent
 // aussi, en premier (ils peuvent pointer vers le dossier de l'investissement initial).
 export function depotDonneesTest(db: Db): DepotDonneesTest {
   return {
+    // US-18 : dates du dossier, en jour de Paris, pour antidater sa date de dépôt
+    async datesDossier(id) {
+      const { rows } = await db.execute<{
+        demandeLe: Date;
+        accuseReceptionLe: string | null;
+        paiementLe: string | null;
+      }>(sql`
+        select demande_le as "demandeLe",
+               to_char(accuse_reception_le at time zone 'Europe/Paris', 'YYYY-MM-DD')
+                 as "accuseReceptionLe",
+               to_char(paiement_le at time zone 'Europe/Paris', 'YYYY-MM-DD') as "paiementLe"
+        from dossier_investissement where id = ${id}`);
+      const ligne = rows[0];
+      return ligne ? { ...ligne, demandeLe: new Date(ligne.demandeLe) } : null;
+    },
+    async changerDateDepot(id, jour) {
+      const [ligne] = await db
+        .update(dossierInvestissement)
+        .set({
+          demandeLe: sql`(${jour}::date + time '10:00') at time zone 'Europe/Paris'`,
+          modifieLe: sql`now()`,
+        })
+        .where(eq(dossierInvestissement.id, id))
+        .returning({ demandeLe: dossierInvestissement.demandeLe });
+      return ligne.demandeLe;
+    },
     async viderDemandes() {
       return db.transaction(async (tx) => {
+        // US-18 : les revenus reçus d'abord (ils pointent vers les dossiers)
+        const revenus = await tx.delete(revenuRecu).returning({ id: revenuRecu.id });
         await tx.delete(versementProgramme);
         const dossiers = await tx
           .delete(dossierInvestissement)
@@ -1262,7 +1503,11 @@ export function depotDonneesTest(db: Db): DepotDonneesTest {
         const messages = await tx
           .delete(messageRecu)
           .returning({ idMessage: messageRecu.idMessage });
-        return { dossiers: dossiers.length, messagesTraites: messages.length };
+        return {
+          dossiers: dossiers.length,
+          messagesTraites: messages.length,
+          revenus: revenus.length,
+        };
       });
     },
   };
@@ -1353,6 +1598,8 @@ export function depotTransmissionVersements(db: Db): DepotTransmissionVersements
           select v.id::float8 as id,
                  v.id_message as "idMessage",
                  c.code as "codeScpi",
+                 v.scpi_nom as "scpiNom",
+                 c.delai_jouissance as "delaiJouissance",
                  v.parcours,
                  v.dossier_initial_id::float8 as "dossierInitialId",
                  d.demande_le as "dossierInitialLe",

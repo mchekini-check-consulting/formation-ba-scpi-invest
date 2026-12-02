@@ -1,3 +1,8 @@
+import {
+  dureesDemembrement,
+  type DecoteCatalogue,
+  type DureeDemembrement,
+} from '../demandes/demembrement.js';
 import { detaillerAction } from '../logging/logger.js';
 import { HttpError } from '../logging/http-error.js';
 import { loggable } from '../logging/service.js';
@@ -24,6 +29,10 @@ export type LigneFiche = {
   frequence: string | null;
   cashback: number | null;
   versementProgramme: boolean | null;
+  // Correction US-11 : démembrement autorisé et durées du catalogue (part de la
+  // nue-propriété en %), pour l'écran « Investir »
+  demembrement: boolean | null;
+  decotes: DecoteCatalogue[];
   publicite: string | null;
   prix: ValeurAnnuelle[];
   taux: ValeurAnnuelle[];
@@ -34,8 +43,11 @@ export type LigneFiche = {
 
 export type FicheScpi = Omit<
   LigneFiche,
-  'prix' | 'taux' | 'valeursReconstitution' | 'pays' | 'secteurs'
+  'prix' | 'taux' | 'valeursReconstitution' | 'pays' | 'secteurs' | 'decotes'
 > & {
+  // Correction US-11 : durées de démembrement proposées, avec le prix d'une part en
+  // nue-propriété et en usufruit (vide : pleine propriété seulement)
+  durees: DureeDemembrement[];
   // valeurs de l'année la plus récente, avec leur année
   prixPart: ValeurAnnuelle | null;
   tauxDistribution: ValeurAnnuelle | null;
@@ -84,12 +96,13 @@ export function identifiant(brut: unknown): number | null {
 }
 
 export function versFiche(ligne: LigneFiche): FicheScpi {
-  const { prix, taux, valeursReconstitution, pays, secteurs, ...reste } = ligne;
+  const { prix, taux, valeursReconstitution, pays, secteurs, decotes, ...reste } = ligne;
   const historiquePrix = parAnnee(prix);
   const historiqueTaux = parAnnee(taux);
   const prixPart = historiquePrix.at(-1) ?? null;
   return {
     ...reste,
+    durees: dureesDemembrement(ligne.demembrement, decotes, prixPart?.valeur ?? null),
     gerant: texte(ligne.gerant),
     publicite: texte(ligne.publicite),
     prixPart,

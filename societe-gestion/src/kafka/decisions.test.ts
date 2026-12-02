@@ -242,3 +242,21 @@ describe('envoi des décisions par la SCPI simulée (US-14)', () => {
     expect(erreur).toMatchObject({ status: 503, message: KAFKA_DESACTIVE });
   });
 });
+
+describe('jouissance imposée à l’acceptation (US-18, outil de test)', () => {
+  it('date gardée avec le dossier accepté ; ignorée pour un refus ; invalide : 400', async () => {
+    const { envoi, depot } = preparer();
+    await envoi.envoyer(DOSSIER, 'acceptee', '', '2026-02-01');
+    expect(await depot.attendu(REFERENCE)).toEqual({
+      idDossier: DOSSIER,
+      ...COMETE,
+      jouissanceImposee: '2026-02-01',
+    });
+    await expect(envoi.envoyer(DOSSIER, 'refusee', '', 'pas une date')).resolves.toMatchObject({
+      decision: 'REFUSEE',
+    });
+    await expect(envoi.envoyer(DOSSIER, 'acceptee', '', '2026-13-01')).rejects.toMatchObject({
+      status: 400,
+    });
+  });
+});

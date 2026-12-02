@@ -1,0 +1,1 @@
+ALTER TABLE "dossier_investissement" ADD COLUMN "duree_demembrement" integer;

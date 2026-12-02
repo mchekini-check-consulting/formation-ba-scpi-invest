@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { ErreurEnvoi, FORMAT_DOSSIER, KAFKA_DESACTIVE, type Publier } from './accuses.js';
 import type { DossierRecu } from './boite.js';
+import { dateSaisie } from './dates.js';
 
 // Outil de test (EN-04 RG2, US-14) : la SCPI simulée envoie à SCPI Invest sa décision sur
 // un dossier, sur scpi.souscription.decision.v1 (contrat C3 : idMessage, idDossier,
@@ -71,14 +72,19 @@ export type DecisionEnvoyee = {
   envoyeeLe: string; // ISO 8601
 };
 
-// US-15 : ce que la SCPI attend d'un dossier accepté, retrouvé par la référence du virement
-export type Attendu = DossierRecu & { idDossier: string };
+// US-15 : ce que la SCPI attend d'un dossier accepté, retrouvé par la référence du virement.
+// US-18, outil de test : date de jouissance imposée à l'acceptation (AAAA-MM-JJ), à la place
+// de la date calculée au paiement ; null : calculée.
+export type Attendu = DossierRecu & { idDossier: string; jouissanceImposee?: string | null };
 
 // Décisions envoyées, gardées en base (src/db/depots.ts) : elles survivent à un
 // redémarrage du simulateur (déploiement en dev)
 export type DepotDecisions = {
   // dossier : repris du dossier reçu pour une acceptation (US-15), absent pour un refus
-  enregistrer(message: MessageDecision, dossier?: DossierRecu): Promise<void>;
+  enregistrer(
+    message: MessageDecision,
+    dossier?: DossierRecu & { jouissanceImposee?: string },
+  ): Promise<void>;
   // Dernière décision envoyée pour ce dossier (variante doublon), ou null
   derniere(idDossier: string): Promise<MessageDecision | null>;
   // Décisions envoyées par dossier, de la plus récente à la plus ancienne
@@ -90,6 +96,31 @@ export type DepotDecisions = {
   // Remise à zéro des données de test : toutes les décisions, renvoie leur nombre
   vider(): Promise<number>;
 };
+
+// Demande de l'outil de test : numéro de dossier, variante, longueur du motif ; ErreurEnvoi 400
+// si l'un est invalide
+function lireDemande(
+  idDossier: unknown,
+  variante: unknown,
+  libelleMotif: unknown,
+): asserts idDossier is string {
+  if (typeof idDossier !== 'string' || !FORMAT_DOSSIER.test(idDossier)) {
+    throw new ErreurEnvoi(400, 'idDossier attendu au format BS-<année>-<numéro>.');
+  }
+  if (!VARIANTES_DECISION.includes(variante as VarianteDecision)) {
+    throw new ErreurEnvoi(400, `variante attendue : ${VARIANTES_DECISION.join(', ')}.`);
+  }
+  if (motifDe(libelleMotif).length > LONGUEUR_MAX_MOTIF) {
+    throw new ErreurEnvoi(400, `libelleMotif : ${LONGUEUR_MAX_MOTIF} caractères au plus.`);
+  }
+}
+
+const motifDe = (libelleMotif: unknown) =>
+  typeof libelleMotif === 'string' ? libelleMotif.trim() : '';
+
+// US-18, outil de test : dossier repris pour l'acceptation, avec la jouissance imposée
+const avecJouissance = (dossier: DossierRecu | null, jouissanceImposee?: string) =>
+  dossier ? { ...dossier, ...(jouissanceImposee ? { jouissanceImposee } : {}) } : undefined;
 
 export function creerEnvoiDecisions(
   publier: Publier | null,
@@ -132,22 +163,26 @@ export function creerEnvoiDecisions(
     return message;
   }
 
+  // Doublon : la dernière décision envoyée pour ce dossier, renvoyée telle quelle
+  async function derniereDecision(idDossier: string): Promise<MessageDecision> {
+    const derniere = await depot.derniere(idDossier);
+    if (!derniere) {
+      throw new ErreurEnvoi(409, 'Aucune décision déjà envoyée pour ce dossier : rien à renvoyer.');
+    }
+    return derniere;
+  }
+
   return {
     async envoyer(
       idDossier: unknown,
       variante: unknown,
       libelleMotif: unknown = '',
+      dateJouissance?: unknown,
     ): Promise<MessageDecision> {
-      if (typeof idDossier !== 'string' || !FORMAT_DOSSIER.test(idDossier)) {
-        throw new ErreurEnvoi(400, 'idDossier attendu au format BS-<année>-<numéro>.');
-      }
-      if (!VARIANTES_DECISION.includes(variante as VarianteDecision)) {
-        throw new ErreurEnvoi(400, `variante attendue : ${VARIANTES_DECISION.join(', ')}.`);
-      }
-      const motif = typeof libelleMotif === 'string' ? libelleMotif.trim() : '';
-      if (motif.length > LONGUEUR_MAX_MOTIF) {
-        throw new ErreurEnvoi(400, `libelleMotif : ${LONGUEUR_MAX_MOTIF} caractères au plus.`);
-      }
+      lireDemande(idDossier, variante, libelleMotif);
+      const motif = motifDe(libelleMotif);
+      const jouissanceImposee =
+        variante === 'acceptee' ? dateSaisie(dateJouissance, 'dateJouissance') : undefined;
       if (!publier) throw new ErreurEnvoi(503, KAFKA_DESACTIVE);
 
       // US-15 : la SCPI n'accepte qu'un dossier qu'elle a reçu (montant et code à reprendre)
@@ -159,28 +194,19 @@ export function creerEnvoiDecisions(
         );
       }
 
-      let message: MessageDecision;
-      if (variante === 'doublon') {
-        const derniere = await depot.derniere(idDossier);
-        if (!derniere) {
-          throw new ErreurEnvoi(
-            409,
-            'Aucune décision déjà envoyée pour ce dossier : rien à renvoyer.',
-          );
-        }
-        message = derniere;
-      } else {
-        message = await nouvelleDecision(
-          idDossier,
-          variante as Exclude<VarianteDecision, 'doublon'>,
-          motif,
-          dossier,
-        );
-      }
+      const message =
+        variante === 'doublon'
+          ? await derniereDecision(idDossier)
+          : await nouvelleDecision(
+              idDossier,
+              variante as Exclude<VarianteDecision, 'doublon'>,
+              motif,
+              dossier,
+            );
       // Enregistrée seulement une fois publiée : une décision non envoyée n'apparaît pas
       await publier(topic, idDossier, message);
       if (variante === 'acceptee' || variante === 'refusee') {
-        await depot.enregistrer(message, dossier ?? undefined);
+        await depot.enregistrer(message, avecJouissance(dossier, jouissanceImposee));
       }
       return message;
     },

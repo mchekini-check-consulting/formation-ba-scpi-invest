@@ -4,6 +4,7 @@ import {
   ajouterMois,
   aujourdhuiParis,
   datePremierPrelevementMin,
+  echeanceSuivante,
   echeancier,
   IBAN_INVALIDE,
   INTERVALLE_INVALIDE,
@@ -146,5 +147,17 @@ describe('contrôle de la saisie', () => {
     expect(messageDate('2026-11-24')).toBe(
       'Choisissez une date de premier prélèvement à partir du 24/11/2026.',
     );
+  });
+});
+
+describe('échéance suivante après un prélèvement (US-18, règles 3 et 5)', () => {
+  it('avance d’un intervalle : 05/12/2026 tous les 3 mois -> 05/03/2027', () => {
+    expect(echeanceSuivante('2026-12-05', 3, '2026-12-05')).toBe('2027-03-05');
+    expect(echeanceSuivante('2026-12-05', 3, '2027-03-05')).toBe('2027-06-05');
+  });
+
+  it('fin de mois : recalculée depuis le premier prélèvement (31/03, pas 28/03)', () => {
+    expect(echeanceSuivante('2027-01-31', 1, '2027-01-31')).toBe('2027-02-28');
+    expect(echeanceSuivante('2027-01-31', 1, '2027-02-28')).toBe('2027-03-31');
   });
 });

@@ -1,12 +1,15 @@
 import { sql } from 'drizzle-orm';
 import { createApp } from './app.js';
-import { depotDecisions, depotVirements } from './db/depots.js';
+import { depotDecisions, depotPrelevements, depotRevenus, depotVirements } from './db/depots.js';
 import { createDb, createPool } from './db/index.js';
 import { creerEnvoiAccuses, producteurKafka } from './kafka/accuses.js';
 import { creerBoite } from './kafka/boite.js';
 import { kafkaConfig } from './kafka/config.js';
 import { creerEnvoiDecisions } from './kafka/decisions.js';
 import { ecouterKafka } from './kafka/ecoute.js';
+import { creerEnvoiPrelevements } from './kafka/prelevements.js';
+import { creerRegistre } from './kafka/registre.js';
+import { creerVersementRevenus } from './kafka/revenus.js';
 import { routesBoite } from './kafka/routes.js';
 import { creerReceptionVirements } from './kafka/virements.js';
 import { purgerKafka } from './kafka/purge.js';
@@ -44,18 +47,51 @@ const virements = creerReceptionVirements(
   depotDesVirements,
   depotDesDecisions,
 );
+// US-18 : mandats de versement programmé reçus (US-17), en mémoire comme les dossiers ;
+// prélèvements envoyés à SCPI Invest, et débit signalé à la banque de l'investisseur
+const mandats = creerBoite();
+const depotDesPrelevements = depotPrelevements(db);
+const prelevements = creerEnvoiPrelevements(
+  producteur?.publier ?? null,
+  { prelevement: config?.topicPrelevement ?? '', mouvement: config?.topicMouvement ?? '' },
+  depotDesPrelevements,
+  (idVersement) => mandats.mandat(idVersement),
+);
+// US-18 : revenus versés aux placements de la SCPI (dossiers payés, prélèvements effectués)
+const depotDesRevenus = depotRevenus(db);
+const revenus = creerVersementRevenus(
+  producteur?.publier ?? null,
+  { distribution: config?.topicDistribution ?? '', mouvement: config?.topicMouvement ?? '' },
+  depotDesRevenus,
+  creerRegistre(
+    depotDesVirements,
+    depotDesPrelevements,
+    (idDossier) => boite.detail(idDossier),
+    (idVersement) => mandats.mandat(idVersement),
+  ),
+);
 // Outil de test : remise à zéro des données de test (base, boîte, messages Kafka)
 const remise = creerRemiseAZero({
   decisions: depotDesDecisions,
   virements: depotDesVirements,
+  prelevements: depotDesPrelevements,
+  revenus: depotDesRevenus,
   boite,
+  mandats,
   purger: config ? () => purgerKafka(config) : null,
 });
 
 // SCPI partenaire simulée : lecture du topic des dossiers (US-12) depuis le début, en
-// mémoire, pour l'écran de test « Boîte de réception de la SCPI », et des virements (US-15)
-const ecoute = ecouterKafka(boite, config, undefined, undefined, undefined, (valeur, position) =>
-  virements.recevoir(valeur, position),
+// mémoire, pour l'écran de test « Boîte de réception de la SCPI », des virements (US-15) et
+// des mandats (US-18)
+const ecoute = ecouterKafka(
+  boite,
+  config,
+  undefined,
+  undefined,
+  undefined,
+  (valeur, position) => virements.recevoir(valeur, position),
+  mandats,
 );
 
 // Arrêt (redéploiement, redémarrage en dev) : le lecteur quitte proprement son groupe
@@ -71,5 +107,9 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 
 const port = Number(process.env.PORT ?? 8081);
 createApp(() => db.execute(sql`select 1`), logger, [
-  routesBoite(boite, ecoute, accuses, decisions, virements, remise),
+  routesBoite(boite, ecoute, accuses, decisions, virements, remise, {
+    mandats,
+    prelevements,
+    revenus,
+  }),
 ]).listen(port, () => logger.info({ port }, 'backend démarré'));

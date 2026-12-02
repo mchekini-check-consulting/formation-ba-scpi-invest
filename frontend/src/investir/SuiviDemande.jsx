@@ -21,6 +21,7 @@ import {
   etapesFrise,
   formaterDate,
   libelleStatut,
+  libelleDuree,
   libelleType,
   texteProchaineEtape,
 } from './demande.js';
@@ -334,6 +335,10 @@ function Dossier({ dossier }) {
     ['Nombre de parts', dossier.nombreParts],
     ['Montant', formaterEuros(dossier.montant)],
   ];
+  // Correction US-11 : durée du démembrement, juste après le type
+  if (dossier.dureeDemembrement) {
+    lignes.splice(5, 0, ['Durée du démembrement', libelleDuree(dossier.dureeDemembrement)]);
+  }
   if (dossier.accuseReceptionLe) {
     lignes.push(['Accusé de réception', formaterDate(dossier.accuseReceptionLe)]);
   }

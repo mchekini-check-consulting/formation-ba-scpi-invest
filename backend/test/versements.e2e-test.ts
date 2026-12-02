@@ -287,6 +287,7 @@ describe('versements programmés (e2e)', () => {
     expect(publies[0].message).toMatchObject({
       idVersement: publies[0].cle,
       codeSCPI: 'IRZE',
+      delaiJouissance: null, // US-18 : délai absent du catalogue de test
       parcours: 'DEJA_PORTEUR',
       iban: IBAN,
       investisseur: { email: 'jean@exemple.fr', identite: { nom: 'Martin' } },

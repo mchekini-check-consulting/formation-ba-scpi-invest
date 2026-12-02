@@ -130,6 +130,16 @@ function afficher(
   return lire;
 }
 
+// Maquette A : éléments de la liste des dossiers (hors boutons de filtre)
+const elements = (liste) => liste.querySelectorAll('.boite-scpi__element');
+// Maquette A : volet « Investisseur, KYC et justificatifs », replié par défaut
+const ouvrirDetails = async () =>
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Investisseur, KYC et justificatifs/ }),
+  );
+const allerA = async (section) =>
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${section}`) }));
+
 describe('boîte de réception de la SCPI (dev)', () => {
   it('hors dev : fermée, aucun appel', () => {
     const lire = afficher(vi.fn(), false);
@@ -140,7 +150,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
   it('liste les messages, état Kafka et compteurs ; le plus récent est ouvert', async () => {
     afficher();
     const liste = await screen.findByRole('navigation', { name: 'Messages reçus' });
-    expect(within(liste).getAllByRole('button')).toHaveLength(3);
+    expect(elements(liste)).toHaveLength(3);
     expect(within(liste).getByText('message illisible')).toBeTruthy();
     expect(within(liste).getByText('doublon')).toBeTruthy();
     expect(screen.getByText('Kafka connecté')).toBeTruthy();
@@ -215,7 +225,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
       'textContent',
       'Décision envoyée : acceptée (avec IBAN, BIC et référence de virement) — idMessage dec-1',
     );
-    expect(decider).toHaveBeenCalledWith('BS-2026-001041', 'acceptee', undefined);
+    expect(decider).toHaveBeenCalledWith('BS-2026-001041', 'acceptee', undefined, '');
   });
 
   it('Refuser : motif saisi, puis refus envoyé avec ce motif', async () => {
@@ -230,7 +240,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Envoyer le refus' }));
     expect((await screen.findByRole('status')).textContent).toContain('Décision envoyée : refusée');
-    expect(decider).toHaveBeenCalledWith('BS-2026-001041', 'refusee', 'Dossier KYC incomplet');
+    expect(decider).toHaveBeenCalledWith('BS-2026-001041', 'refusee', 'Dossier KYC incomplet', '');
     expect(screen.queryByLabelText('Motif du refus (facultatif)')).toBeNull();
   });
 
@@ -244,7 +254,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refuser' }));
     fireEvent.click(screen.getByRole('button', { name: 'Envoyer le refus' }));
     await screen.findByRole('status');
-    expect(decider).toHaveBeenCalledWith('BS-2026-001041', 'refusee', '');
+    expect(decider).toHaveBeenCalledWith('BS-2026-001041', 'refusee', '', '');
   });
 
   it.each([
@@ -255,10 +265,57 @@ describe('boîte de réception de la SCPI (dev)', () => {
     afficher(undefined, true, vi.fn(), decider);
     fireEvent.click(await screen.findByRole('button', { name: nom }));
     expect((await screen.findByRole('status')).textContent).toContain(texte);
-    expect(decider).toHaveBeenCalledWith('BS-2026-001041', variante, undefined);
+    expect(decider).toHaveBeenCalledWith('BS-2026-001041', variante, undefined, '');
   });
 
   // US-13
+  it('dates de test : réception (accusé) et jouissance imposée (acceptation) transmises', async () => {
+    const envoyer = vi.fn().mockResolvedValue({ idMessage: 'a' });
+    const decider = vi.fn().mockResolvedValue({ idMessage: 'd' });
+    afficher(undefined, true, envoyer, decider);
+    fireEvent.change(await screen.findByLabelText('Date de réception (accusé)'), {
+      target: { value: '2026-01-20' },
+    });
+    fireEvent.change(screen.getByLabelText('Jouissance imposée (acceptation)'), {
+      target: { value: '2026-02-01' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Accusé de réception — 20/01/2026' }));
+    await waitFor(() =>
+      expect(envoyer).toHaveBeenCalledWith('BS-2026-001041', 'normal', '2026-01-20'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Accepter — jouissance 01/02/2026' }));
+    await waitFor(() =>
+      expect(decider).toHaveBeenCalledWith('BS-2026-001041', 'acceptee', undefined, '2026-02-01'),
+    );
+  });
+
+  it('antidater : date de dépôt envoyée à SCPI Invest, résultat ou erreur affichés', async () => {
+    const antidater = vi
+      .fn()
+      .mockResolvedValueOnce({ numero: 'BS-2026-001041', demandeLe: '2026-01-15T09:00:00.000Z' })
+      .mockRejectedValueOnce(new Error('La date de dépôt doit rester dans la même année.'));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <BoiteScpi lire={vi.fn().mockResolvedValue(DONNEES)} antidater={antidater} visible />
+      </QueryClientProvider>,
+    );
+    const bouton = await screen.findByRole('button', { name: 'Antidater' });
+    expect(bouton.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Date de dépôt chez SCPI Invest'), {
+      target: { value: '2026-01-15' },
+    });
+    fireEvent.click(bouton);
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Dossier BS-2026-001041 déposé le 15/01/2026',
+    );
+    expect(antidater).toHaveBeenCalledWith('BS-2026-001041', '2026-01-15');
+    fireEvent.click(bouton);
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'La date de dépôt doit rester dans la même année.',
+    );
+  });
+
   it('Accusé de réception : envoyé pour le dossier ouvert, avec son idMessage', async () => {
     const envoyer = vi.fn().mockResolvedValue({ idMessage: 'acc-1', idDossier: 'BS-2026-001041' });
     afficher(undefined, true, envoyer);
@@ -267,7 +324,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
       'textContent',
       'Accusé de réception envoyé — idMessage acc-1',
     );
-    expect(envoyer).toHaveBeenCalledWith('BS-2026-001041', 'normal');
+    expect(envoyer).toHaveBeenCalledWith('BS-2026-001041', 'normal', '');
   });
 
   it.each([
@@ -278,7 +335,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
     afficher(undefined, true, envoyer);
     fireEvent.click(await screen.findByRole('button', { name: nom }));
     expect((await screen.findByRole('status')).textContent).toContain(texte);
-    expect(envoyer).toHaveBeenCalledWith('BS-2026-001041', variante);
+    expect(envoyer).toHaveBeenCalledWith('BS-2026-001041', variante, '');
   });
 
   it('envoi refusé : message de la société de gestion affiché', async () => {
@@ -300,6 +357,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
 
   it('détails : données personnelles masquées par défaut, puis affichées sur demande', async () => {
     afficher();
+    await ouvrirDetails();
     await screen.findByText('Identité');
     expect(screen.queryByText('Martin')).toBeNull();
     expect(screen.queryByText('claire@exemple.test')).toBeNull();
@@ -314,6 +372,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
 
   it('JSON brut : masqué aussi par défaut', async () => {
     afficher();
+    await ouvrirDetails();
     fireEvent.click(await screen.findByRole('tab', { name: 'JSON brut' }));
     const json = document.querySelector('.boite-scpi__json').textContent;
     expect(json).toContain('"idDossier": "BS-2026-001041"');
@@ -327,6 +386,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
     expect(
       screen.getByRole('heading', { name: 'Demande BS-2026-001042 — SCPI IRZE' }),
     ).toBeTruthy();
+    await ouvrirDetails();
     expect(screen.getByText('aucun profil validé')).toBeTruthy();
 
     fireEvent.click(within(liste).getByText('sans clé'));
@@ -339,17 +399,124 @@ describe('boîte de réception de la SCPI (dev)', () => {
     const champ = await screen.findByRole('searchbox', { name: /Rechercher/ });
     fireEvent.change(champ, { target: { value: 'irze' } });
     const liste = screen.getByRole('navigation', { name: 'Messages reçus' });
-    expect(within(liste).getAllByRole('button')).toHaveLength(1);
+    expect(elements(liste)).toHaveLength(1);
     fireEvent.change(champ, { target: { value: 'BS-2026-009999' } });
     expect(screen.getByText('Aucun résultat.')).toBeTruthy();
   });
 
-  it('masquer / afficher les détails', async () => {
+  it('détails de l’investisseur repliés par défaut ; ouverts puis refermés', async () => {
     afficher();
-    fireEvent.click(await screen.findByRole('button', { name: 'Masquer les détails' }));
-    expect(screen.getByText(/Cliquez sur « Détails »/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Détails' }));
+    const volet = await screen.findByRole('button', { name: /Investisseur, KYC et justificatifs/ });
+    expect(volet.getAttribute('aria-expanded')).toBe('false');
+    expect(volet.textContent).toContain('données personnelles masquées · 1 pièce');
+    expect(screen.queryByText('Identité')).toBeNull();
+    fireEvent.click(volet);
+    expect(volet.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('Identité')).toBeTruthy();
+    fireEvent.click(volet);
+    expect(screen.queryByText('Identité')).toBeNull();
+  });
+
+  it('menu : une section à la fois, avec ses compteurs', async () => {
+    afficher();
+    const menu = await screen.findByRole('navigation', { name: 'Sections de la boîte' });
+    await waitFor(() =>
+      expect(within(menu).getByRole('button', { name: 'Dossiers reçus 3' })).toBeTruthy(),
+    );
+    expect(within(menu).getByRole('button', { name: 'Virements reçus 0' })).toBeTruthy();
+    expect(within(menu).getByRole('button', { name: 'Mandats 0' })).toBeTruthy();
+    expect(within(menu).getByRole('button', { name: 'Revenus 0' })).toBeTruthy();
+    fireEvent.click(within(menu).getByRole('button', { name: 'Mandats 0' }));
+    expect(screen.getByText('Aucun mandat reçu pour l’instant.')).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Messages reçus' })).toBeNull();
+    fireEvent.click(within(menu).getByRole('button', { name: 'Revenus 0' }));
+    expect(screen.getByRole('heading', { name: 'Verser les revenus' })).toBeTruthy();
+  });
+
+  it('filtres : à traiter, acceptés, refusés (décision appliquée = la première)', async () => {
+    afficher(vi.fn().mockResolvedValue(AVEC_DECISIONS));
+    const liste = await screen.findByRole('navigation', { name: 'Messages reçus' });
+    const filtrer = (nom) => fireEvent.click(within(liste).getByRole('button', { name: nom }));
+    const numeros = () => [...elements(liste)].map((e) => e.textContent.slice(0, 14));
+    filtrer('Acceptés'); // 001041 : acceptée puis refusée -> l'acceptation s'applique
+    expect(numeros()).toEqual(['BS-2026-001041']);
+    filtrer('Refusés');
+    expect(numeros()).toEqual(['BS-2026-001042']);
+    filtrer('À traiter');
+    expect(elements(liste)).toHaveLength(1); // message illisible
+    expect(document.querySelector('.boite-scpi__chiffres-entete').textContent).toBe(
+      'à traiter0acceptés1doublons1',
+    );
+    filtrer('Tous');
+    expect(elements(liste)).toHaveLength(3);
+  });
+
+  it('étapes du dossier : reçu, décision appliquée (la première), virement rapproché', async () => {
+    afficher(
+      vi.fn().mockResolvedValue({
+        ...DONNEES,
+        decisions: {
+          'BS-2026-001041': [
+            { idMessage: 'd-2', decision: 'REFUSEE', envoyeeLe: '2026-11-30T15:00:00.000Z' },
+            {
+              idMessage: 'd-1',
+              decision: 'ACCEPTEE',
+              referenceVirement: 'SIP-TREU-20261130-4HX8QA',
+              envoyeeLe: '2026-11-30T14:00:00.000Z',
+            },
+          ],
+        },
+        virements: [
+          {
+            idMessage: 'v-1',
+            montant: 1000,
+            libelle: 'SIP-TREU-20261130-4HX8QA',
+            statut: 'rapproche',
+            idDossier: 'BS-2026-001041',
+            dateJouissance: '2027-05-01',
+            recuLe: '2026-12-01T10:00:00.000Z',
+          },
+        ],
+      }),
+    );
+    const etapes = await screen.findByRole('list', { name: 'Étapes du dossier' });
+    const [recu, decision, virement] = within(etapes).getAllByRole('listitem');
+    expect(recu.className).toContain('faite');
+    expect(decision.textContent).toBe('✓AcceptéSIP-TREU-20261130-4HX8QA');
+    expect(virement.textContent).toContain('jouissance au 01/05/2027');
+    expect(virement.className).toContain('faite');
+  });
+
+  it('dossier refusé : étape en refus, pas de virement', async () => {
+    afficher(vi.fn().mockResolvedValue(AVEC_DECISIONS));
+    const liste = await screen.findByRole('navigation', { name: 'Messages reçus' });
+    fireEvent.click(within(liste).getByText('BS-2026-001042'));
+    const etapes = await screen.findByRole('list', { name: 'Étapes du dossier' });
+    const [, decision, virement] = within(etapes).getAllByRole('listitem');
+    expect(decision.textContent).toBe('✕Refusé');
+    expect(virement.className).not.toContain('faite');
+  });
+
+  it('nom de la SCPI (message récent) : dans la liste et le titre', async () => {
+    afficher(
+      vi.fn().mockResolvedValue({
+        ...DONNEES,
+        messages: [
+          {
+            ...DONNEES.messages[0],
+            doublon: false,
+            message: dossier('BS-2026-001041', 'a', { nomSCPI: 'Transitions Europe' }),
+          },
+        ],
+      }),
+    );
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Demande BS-2026-001041 — Transitions Europe (TREU)',
+      }),
+    ).toBeTruthy();
+    const liste = screen.getByRole('navigation', { name: 'Messages reçus' });
+    expect(within(liste).getByText('Transitions Europe')).toBeTruthy();
   });
 
   it('actualiser : nouvelle lecture', async () => {
@@ -384,7 +551,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
   // US-15 : référence fixée à l'acceptation, virements reçus et leur rapprochement
   it('acceptation : la référence de virement fixée par la SCPI est affichée', async () => {
     afficher(vi.fn().mockResolvedValue(AVEC_DECISIONS));
-    expect(await screen.findByText('SIP-COME-20261130-4HX8QA')).toBeTruthy();
+    expect((await screen.findAllByText('SIP-COME-20261130-4HX8QA')).length).toBeGreaterThan(0);
   });
 
   it('virements reçus : rapproché (dossier, jouissance) ou anomalie (motif)', async () => {
@@ -412,6 +579,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
         ],
       }),
     );
+    await allerA('Virements reçus');
     const tableau = await screen.findByRole('table');
     const lignes = within(tableau).getAllByRole('row');
     expect(lignes[1].textContent).toContain('anomalie Référence de virement absente du libellé');
@@ -422,6 +590,7 @@ describe('boîte de réception de la SCPI (dev)', () => {
 
   it('aucun virement reçu : message', async () => {
     afficher();
+    await allerA('Virements reçus');
     expect(await screen.findByText('Aucun virement reçu pour l’instant.')).toBeTruthy();
   });
 });
@@ -500,6 +669,36 @@ describe('remise à zéro des données de test', () => {
       />,
     );
     expect(document.body.textContent).toContain(texte);
+  });
+
+  it('US-18 : mouvements de la banque, prélèvements et mandats de la SCPI', () => {
+    render(
+      <BilanRemise
+        bilan={{
+          erreur: null,
+          resultats: {
+            plateforme: { dossiers: 2, messagesTraites: 3, revenus: 2 },
+            banque: { virements: 1, mouvements: 3 },
+            scpi: {
+              decisions: 1,
+              virements: 0,
+              prelevements: 2,
+              revenus: 4,
+              messagesBoite: 1,
+              mandats: 1,
+              kafka: { active: false },
+            },
+          },
+        }}
+      />,
+    );
+    expect(document.body.textContent).toContain(
+      'SCPI Invest : 2 dossiers, 3 message traités, 2 revenus reçus',
+    );
+    expect(document.body.textContent).toContain('Banque : 1 virement émis, 3 mouvements');
+    expect(document.body.textContent).toContain(
+      'SCPI : 1 décision, 0 virement reçu, 2 prélèvements, 4 revenus versés, 1 message de la boîte, 1 mandat ;',
+    );
   });
 
   it('appel en erreur inattendue : message affiché', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { environnementDe, outilsDisponibles } from './environnement.js';
-import { kafkaConfig, producteurKafka, TOPIC_VIREMENT } from './kafka.js';
+import { kafkaConfig, producteurKafka, TOPIC_MOUVEMENT, TOPIC_VIREMENT } from './kafka.js';
 
 describe('configuration Kafka de la banque', () => {
   it('sans KAFKA_BOOTSTRAP_SERVERS : désactivée, pas de producteur', () => {
@@ -13,11 +13,18 @@ describe('configuration Kafka de la banque', () => {
     expect(kafkaConfig({ KAFKA_BOOTSTRAP_SERVERS: 'a:9092, b:9092' })).toEqual({
       brokers: ['a:9092', 'b:9092'],
       topicVirement: TOPIC_VIREMENT,
+      topicMouvement: TOPIC_MOUVEMENT,
+      groupe: 'banque-investisseur',
     });
     expect(TOPIC_VIREMENT).toBe('banque.virement.v1');
+    expect(TOPIC_MOUVEMENT).toBe('banque.mouvement.v1');
     expect(
-      kafkaConfig({ KAFKA_BOOTSTRAP_SERVERS: 'a:9092', KAFKA_TOPIC_VIREMENT: 'v' }),
-    ).toMatchObject({ topicVirement: 'v' });
+      kafkaConfig({
+        KAFKA_BOOTSTRAP_SERVERS: 'a:9092',
+        KAFKA_TOPIC_VIREMENT: 'v',
+        KAFKA_TOPIC_MOUVEMENT: 'm',
+      }),
+    ).toMatchObject({ topicVirement: 'v', topicMouvement: 'm' });
   });
 });
 

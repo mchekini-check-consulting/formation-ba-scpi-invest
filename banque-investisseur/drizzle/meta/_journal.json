@@ -15,6 +15,13 @@
       "when": 1796055733419,
       "tag": "0001_virement_emis",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796231441437,
+      "tag": "0002_mouvements",
+      "breakpoints": true
     }
   ]
 }

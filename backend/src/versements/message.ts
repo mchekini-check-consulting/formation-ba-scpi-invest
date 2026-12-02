@@ -7,13 +7,17 @@ import { numeroVersement } from './service.js';
 // US-17 (SCPI-265), règle 13 : mandat de prélèvement publié sur
 // scpi.versement-programme.mandat.v1, pour que la SCPI partenaire effectue les prélèvements.
 // Format proposé par l'équipe (absent de C3, validé par le BA le 01/12/2026), sur le modèle
-// du message du dossier (US-12). Contient l'IBAN et des données personnelles : jamais dans
+// du message du dossier (US-12). US-18 (validé le 02/12/2026) : + delaiJouissance (mois,
+// catalogue ; null si non communiqué), pour que la SCPI calcule la date d'entrée en
+// jouissance de chaque prélèvement ; + nomSCPI (nom de la SCPI, pour les écrans de test). Contient l'IBAN et des données personnelles : jamais dans
 // les logs.
 
 export type VersementATransmettre = {
   id: number;
   idMessage: string; // fixé à la création : identique à chaque tentative (doublon C3)
   codeScpi: string;
+  scpiNom: string; // US-18 : nom de la SCPI, pour les écrans de test
+  delaiJouissance: number | null;
   parcours: Parcours;
   dossierInitial: { id: number; demandeLe: Date } | null;
   nombreParts: number;
@@ -38,6 +42,8 @@ export function construireMessageMandat(versement: VersementATransmettre) {
     idMessage: versement.idMessage,
     idVersement: numeroVersement(versement.id),
     codeSCPI: versement.codeScpi,
+    nomSCPI: versement.scpiNom,
+    delaiJouissance: versement.delaiJouissance,
     parcours: PARCOURS_C3[versement.parcours],
     // Première souscription : dossier de l'investissement initial (scpi.souscription.dossier.v1)
     idDossierInitial: versement.dossierInitial
