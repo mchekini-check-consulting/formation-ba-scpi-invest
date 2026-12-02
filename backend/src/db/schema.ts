@@ -402,6 +402,35 @@ export const versementProgramme = pgTable(
   ],
 );
 
+// Simulations enregistrées par l'investisseur (écran « Mes simulations ») : la saisie, et
+// le résultat du moment pour la liste ; le résultat est recalculé à la réouverture
+export type LigneSimulationEnregistree = {
+  scpiId: number;
+  parts: number;
+  type: 'pleine-propriete' | 'nue-propriete' | 'usufruit';
+  dureeDemembrement: number | null;
+  duree: number;
+};
+
+export const simulationEnregistree = pgTable(
+  'simulation_enregistree',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    utilisateurId: text('utilisateur_id').notNull(),
+    nom: text('nom').notNull(),
+    note: text('note'),
+    lignes: jsonb('lignes').$type<LigneSimulationEnregistree[]>().notNull(),
+    // Résultat au moment de l'enregistrement (tableau de « Mes simulations ») ; revenus nets
+    // absents si l'impôt n'était pas encore estimé. Recalculé à l'ouverture.
+    montant: numeric('montant', { precision: 14, scale: 2, mode: 'number' }).notNull(),
+    revenusNetsAn: numeric('revenus_nets_an', { precision: 14, scale: 2, mode: 'number' }),
+    duree: integer('duree').notNull(),
+    creeLe: horodatage('cree_le').notNull().defaultNow(),
+    modifieLe: horodatage('modifie_le').notNull().defaultNow(),
+  },
+  (t) => [index('simulation_enregistree_utilisateur_id_idx').on(t.utilisateurId)],
+);
+
 // US-13 (SCPI-261), règle commune C3 : idMessage des messages reçus de la SCPI partenaire
 // déjà traités. Écrit dans la même transaction que leur effet sur le dossier : un message
 // dont l'idMessage est déjà là est un doublon, ignoré. Les messages invalides n'y sont pas

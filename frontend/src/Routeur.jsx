@@ -38,6 +38,7 @@ import ImportCatalogue from './outils/ImportCatalogue.jsx';
 import Portefeuille from './portefeuille/Portefeuille.jsx';
 import Profil from './profil/Profil.jsx';
 import Simulation from './simulation/Simulation.jsx';
+import MesSimulations from './mes-simulations/MesSimulations.jsx';
 import ProgrammerVersement from './versements/ProgrammerVersement.jsx';
 
 // Adresses définitives des écrans du sprint 2 (convention C1), en attente de leur US ;
@@ -166,6 +167,15 @@ export default function Routeur({ passer = formulairesPassables() }) {
             element={
               <ExigerKycComplete>
                 <Simulation />
+              </ExigerKycComplete>
+            }
+          />
+          {/* Mes simulations : simulations enregistrées depuis l'écran Simuler */}
+          <Route
+            path="/simulations"
+            element={
+              <ExigerKycComplete>
+                <MesSimulations />
               </ExigerKycComplete>
             }
           />

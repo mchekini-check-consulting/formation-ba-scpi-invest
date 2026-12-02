@@ -121,9 +121,11 @@ describe('Simulation (US-08) : calculs', () => {
 
   it('lignes non prises en compte : vide, parts invalides, donnée non communiquée', () => {
     expect(calculerLigne(ligne(1), null, 10)).toEqual({ etat: 'vide' });
-    for (const parts of ['0', '', '2.5', '-3']) {
+    for (const parts of ['0', '2.5', '-3']) {
       expect(calculerLigne(ligne(parts), TRANSITIONS, 10)).toEqual({ etat: 'partsInvalides' });
     }
+    // Parts pas encore saisies (vide par défaut) : ligne non prise en compte, sans message
+    expect(calculerLigne(ligne(''), TRANSITIONS, 10)).toEqual({ etat: 'partsAbsentes' });
     expect(calculerLigne(ligne(10), { ...TRANSITIONS, tauxDistribution: null }, 10)).toEqual({
       etat: 'nonCommunique',
     });
@@ -139,14 +141,14 @@ describe('Simulation (US-08) : calculs', () => {
     });
   });
 
-  it('ouverture pré-remplie : ?scpi=3:10, SCPI inconnues ignorées, parts invalides -> 1', () => {
+  it('ouverture pré-remplie : ?scpi=3:10, SCPI inconnues ignorées, parts invalides -> vide', () => {
     const scpis = [TRANSITIONS, IROKO, CHERE];
     expect(lireLignes('3:10', scpis).map(({ scpi, parts, type }) => [scpi, parts, type])).toEqual([
       [3, '10', PLEINE_PROPRIETE],
     ]);
     expect(lireLignes('1:x,99:4,2', scpis).map((l) => [l.scpi, l.parts])).toEqual([
-      [1, '1'],
-      [2, '1'],
+      [1, ''],
+      [2, ''],
     ]);
     expect(lireLignes(null, scpis).map((l) => l.scpi)).toEqual([null]);
   });

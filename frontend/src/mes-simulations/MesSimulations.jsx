@@ -1,0 +1,381 @@
+// Écran « Mes simulations » (/simulations, maquette A3), entrée du menu : simulations
+// enregistrées depuis l'écran Simuler, recherche (nom de la simulation ou d'une SCPI), tri
+// (plus récentes par défaut), tableau (montant, revenus nets par an et durée au moment de
+// l'enregistrement, date). Pour chacune : « Ouvrir » (écran Simuler rempli,
+// /simulation?simulation=<id>, recalculé) et le menu ⋯ : Dupliquer, Renommer, Investir dans
+// <SCPI> (/investir/<id>, C1), Supprimer (après confirmation). Sans simulation : état vide
+// en trois étapes, sans recherche, tri ni tableau.
+import { useEffect, useState } from 'react';
+import { deconnecter } from '../auth.js';
+import { LienInterne } from '../MiseEnPage.jsx';
+import Confirmation from '../navigation/Confirmation.jsx';
+import PageApplication from '../navigation/PageApplication.jsx';
+import { lireSimulables } from '../simulation/api.js';
+import { formaterEuros, formaterMontantCalcule } from '../utils/format.js';
+import { API_SIMULATIONS } from './api.js';
+import EtatVide from './EtatVide.jsx';
+import Fenetre from './Fenetre.jsx';
+import {
+  filtrer,
+  formaterJour,
+  libelleAns,
+  LISTE_INDISPONIBLE,
+  NOM_MAX,
+  scpisDe,
+  TRIS,
+  trier,
+} from './regles.js';
+import '../catalogue/recherche.css';
+import '../fiche/fiche.css';
+import './mes-simulations.css';
+
+export const MENTION =
+  'Les revenus nets affichés sont ceux calculés au moment de l’enregistrement. À l’ouverture, la simulation est recalculée avec le dernier taux de distribution connu et vos informations fiscales actuelles.';
+
+const ouvrir = (simulation) => `/simulation?simulation=${simulation.id}`;
+const libelleNombre = (n) =>
+  `${n} simulation${n > 1 ? 's' : ''} enregistrée${n > 1 ? 's' : ''}. Ouvrez-en une pour la modifier ou la recalculer.`;
+
+function naviguer(url) {
+  window.location.assign(url);
+}
+
+function Outils({ recherche, chercher, tri, trierPar }) {
+  return (
+    <div className="mes-simulations__outils">
+      <div className="recherche-scpi" role="search">
+        <svg className="recherche-scpi__icone" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5" />
+        </svg>
+        <input
+          type="search"
+          className="recherche-scpi__champ"
+          placeholder="Rechercher une simulation ou une SCPI"
+          aria-label="Rechercher une simulation ou une SCPI"
+          value={recherche}
+          onChange={(e) => chercher(e.target.value)}
+        />
+      </div>
+      <div className="champ mes-simulations__tri">
+        <label htmlFor="tri-simulations" className="sr-only">
+          Trier
+        </label>
+        <select id="tri-simulations" value={tri} onChange={(e) => trierPar(e.target.value)}>
+          {TRIS.map((t) => (
+            <option key={t.code} value={t.code}>
+              {`Trier : ${t.libelle.toLocaleLowerCase('fr')}`}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
+function MenuActions({ simulation, scpis, choisir }) {
+  const [ouvert, setOuvert] = useState(false);
+  const fermerPuis = (action) => () => {
+    setOuvert(false);
+    choisir(action, simulation);
+  };
+  return (
+    <div className="menu-simulation">
+      <button
+        type="button"
+        className="menu-simulation__bouton"
+        aria-label={`Plus d’actions pour « ${simulation.nom} » : dupliquer, renommer, investir, supprimer`}
+        aria-expanded={ouvert}
+        onClick={() => setOuvert(!ouvert)}
+        onKeyDown={(e) => e.key === 'Escape' && setOuvert(false)}
+      >
+        ⋯
+      </button>
+      {ouvert && (
+        <ul className="menu-simulation__liste">
+          <li>
+            <button type="button" onClick={fermerPuis('dupliquer')}>
+              Dupliquer
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={fermerPuis('renommer')}>
+              Renommer
+            </button>
+          </li>
+          {scpis.map((s) => (
+            <li key={s.id}>
+              <LienInterne to={`/investir/${s.id}`}>{`Investir dans ${s.nom}`}</LienInterne>
+            </li>
+          ))}
+          <li>
+            <button
+              type="button"
+              className="menu-simulation__supprimer"
+              onClick={fermerPuis('supprimer')}
+            >
+              Supprimer
+            </button>
+          </li>
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Ligne({ simulation, noms, choisir }) {
+  const scpis = scpisDe(simulation, noms);
+  return (
+    <tr>
+      <td>
+        <LienInterne to={ouvrir(simulation)} className="mes-simulations__nom">
+          {simulation.nom}
+        </LienInterne>
+        <div className="mes-simulations__detail">
+          <span>{scpis.map((s) => s.nom).join(', ')}</span>
+          {simulation.note && (
+            <em className="mes-simulations__note">{`${scpis.length ? ' · ' : ''}${simulation.note}`}</em>
+          )}
+        </div>
+      </td>
+      <td className="mes-simulations__nombre">{formaterEuros(simulation.montant)}</td>
+      <td className="mes-simulations__nombre mes-simulations__revenus">
+        {formaterMontantCalcule(simulation.revenusNetsAn)}
+      </td>
+      <td>{libelleAns(simulation.duree)}</td>
+      <td className="mes-simulations__date">{formaterJour(simulation.creeLe)}</td>
+      <td className="mes-simulations__actions">
+        <LienInterne to={ouvrir(simulation)} className="compte__bouton compte__bouton--secondaire">
+          Ouvrir
+        </LienInterne>
+        <MenuActions simulation={simulation} scpis={scpis} choisir={choisir} />
+      </td>
+    </tr>
+  );
+}
+
+function Tableau({ simulations, noms, choisir }) {
+  return (
+    <section className="fiche__carte-blanche mes-simulations__carte">
+      <table className="mes-simulations__tableau">
+        <thead>
+          <tr>
+            <th scope="col">Simulation</th>
+            <th scope="col" className="mes-simulations__nombre">
+              Montant
+            </th>
+            <th scope="col" className="mes-simulations__nombre">
+              Revenus nets / an
+            </th>
+            <th scope="col">Durée</th>
+            <th scope="col">Enregistrée le</th>
+            <th scope="col">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {simulations.map((s) => (
+            <Ligne key={s.id} simulation={s} noms={noms} choisir={choisir} />
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function Renommer({ simulation, renommer, fermer }) {
+  const [nom, setNom] = useState(simulation.nom);
+  const [erreur, setErreur] = useState('');
+  async function valider(evenement) {
+    evenement.preventDefault();
+    try {
+      await renommer(simulation.id, nom.trim());
+      fermer();
+    } catch (err) {
+      setErreur(err.message);
+    }
+  }
+  return (
+    <Fenetre titre="Renommer la simulation" fermer={fermer}>
+      <form className="fenetre-simulation__formulaire" onSubmit={valider}>
+        <div className="champ">
+          <label htmlFor="nouveau-nom">Nom de la simulation</label>
+          <input
+            id="nouveau-nom"
+            type="text"
+            value={nom}
+            maxLength={NOM_MAX}
+            onChange={(e) => setNom(e.target.value)}
+          />
+        </div>
+        {erreur && (
+          <p className="compte__alerte" role="alert">
+            {erreur}
+          </p>
+        )}
+        <div className="confirmation__actions">
+          <button type="button" className="confirmation__bouton" onClick={fermer}>
+            Annuler
+          </button>
+          <button
+            type="submit"
+            className="confirmation__bouton confirmation__bouton--principal"
+            disabled={nom.trim() === ''}
+          >
+            Renommer
+          </button>
+        </div>
+      </form>
+    </Fenetre>
+  );
+}
+
+// Liste chargée avec les noms des SCPI (pour la recherche et le tableau)
+function useListe(api, lireScpis, allerA) {
+  const [liste, setListe] = useState(null);
+  const [noms, setNoms] = useState(new Map());
+  const [alerte, setAlerte] = useState('');
+  useEffect(() => {
+    let actif = true;
+    api
+      .lister()
+      .then((simulations) => actif && setListe(simulations))
+      .catch((err) => {
+        if (!actif) return;
+        if (err.status === 401) allerA('/connexion');
+        else setAlerte(LISTE_INDISPONIBLE);
+      });
+    lireScpis()
+      .then((scpis) => actif && setNoms(new Map(scpis.map((s) => [s.id, s.nom]))))
+      .catch(() => {});
+    return () => {
+      actif = false;
+    };
+  }, [api, lireScpis, allerA]);
+  return { liste, setListe, noms, alerte, setAlerte };
+}
+
+function Liste({ liste, noms, choisir }) {
+  const [recherche, setRecherche] = useState('');
+  const [tri, setTri] = useState(TRIS[0].code);
+  const affichees = trier(filtrer(liste, recherche, noms), tri);
+  return (
+    <>
+      <Outils recherche={recherche} chercher={setRecherche} tri={tri} trierPar={setTri} />
+      {affichees.length ? (
+        <Tableau simulations={affichees} noms={noms} choisir={choisir} />
+      ) : (
+        <p className="compte__texte">Aucune simulation ne correspond à votre recherche.</p>
+      )}
+    </>
+  );
+}
+
+export default function MesSimulations({
+  api = API_SIMULATIONS,
+  lireScpis = lireSimulables,
+  seDeconnecter = deconnecter,
+  allerA = naviguer,
+  chargerIdentite,
+}) {
+  const { liste, setListe, noms, alerte, setAlerte } = useListe(api, lireScpis, allerA);
+  const [action, setAction] = useState(null); // { code: 'renommer' | 'supprimer', simulation }
+  const [message, setMessage] = useState('');
+
+  async function quitter() {
+    await seDeconnecter();
+    allerA('/');
+  }
+
+  async function executer(travail, texte) {
+    setAlerte('');
+    try {
+      await travail();
+      setMessage(texte);
+    } catch (err) {
+      setAlerte(err.message);
+    }
+  }
+
+  function choisir(code, simulation) {
+    setMessage('');
+    if (code !== 'dupliquer') {
+      setAction({ code, simulation });
+      return;
+    }
+    executer(async () => {
+      const copie = await api.dupliquer(simulation.id);
+      setListe((l) => [copie, ...l]);
+    }, `Simulation « ${simulation.nom} » dupliquée`);
+  }
+
+  async function renommer(id, nom) {
+    const renommee = await api.renommer(id, nom);
+    setListe((l) => l.map((s) => (s.id === id ? renommee : s)));
+    setMessage(`Simulation renommée « ${renommee.nom} »`);
+  }
+
+  function supprimer(simulation) {
+    setAction(null);
+    executer(async () => {
+      await api.supprimer(simulation.id);
+      setListe((l) => l.filter((s) => s.id !== simulation.id));
+    }, `Simulation « ${simulation.nom} » supprimée`);
+  }
+
+  const vide = liste?.length === 0;
+  const entete = liste && (
+    <div className="mes-simulations__entete">
+      <p className="mes-simulations__sous-titre">
+        {vide ? 'Aucune simulation enregistrée pour l’instant.' : libelleNombre(liste.length)}
+      </p>
+      {!vide && (
+        <LienInterne to="/simulation?nouvelle" className="compte__bouton">
+          + Nouvelle simulation
+        </LienInterne>
+      )}
+    </div>
+  );
+
+  return (
+    <PageApplication
+      titre="Mes simulations"
+      actif="mes-simulations"
+      seDeconnecter={quitter}
+      chargerIdentite={chargerIdentite}
+    >
+      {entete}
+      {alerte && (
+        <p className="compte__alerte" role="alert">
+          {alerte}
+        </p>
+      )}
+      {message && (
+        <p className="mes-simulations__message" role="status">
+          {message}
+        </p>
+      )}
+      {!liste && !alerte && <p className="compte__texte">Chargement…</p>}
+      {vide && <EtatVide />}
+      {liste?.length > 0 && <Liste liste={liste} noms={noms} choisir={choisir} />}
+      {liste?.length > 0 && <p className="mes-simulations__mention">{MENTION}</p>}
+      {action?.code === 'renommer' && (
+        <Renommer
+          simulation={action.simulation}
+          renommer={renommer}
+          fermer={() => setAction(null)}
+        />
+      )}
+      {action?.code === 'supprimer' && (
+        <Confirmation
+          titre="Supprimer la simulation"
+          message={`La simulation « ${action.simulation.nom} » sera définitivement supprimée.`}
+          libelleOui="Supprimer"
+          libelleNon="Annuler"
+          onOui={() => supprimer(action.simulation)}
+          onNon={() => setAction(null)}
+        />
+      )}
+    </PageApplication>
+  );
+}

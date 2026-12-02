@@ -132,7 +132,68 @@
 
 .simulation__champ--parts {
   min-width: 0;
-  width: 120px;
+  width: 140px;
+}
+
+/* Nombre de parts : champ et flèches haut / bas, dans le même cadre, de la même hauteur
+   que les listes voisines (44 px, cadre compris) */
+.simulation__compteur {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 44px;
+  align-items: stretch;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 14px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.simulation__champ .simulation__compteur input {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 42px;
+  border: 0;
+  border-radius: 0;
+}
+
+.simulation__compteur:has(input:disabled) {
+  background: var(--papier);
+}
+
+.simulation__fleches {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--bordure-champ);
+}
+
+.simulation__fleches button {
+  display: grid;
+  flex: 1 1 50%;
+  place-items: center;
+  width: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--encre);
+  cursor: pointer;
+}
+
+.simulation__fleches button:hover:not(:disabled) {
+  background: var(--papier);
+}
+
+.simulation__fleches button:disabled {
+  color: var(--discret);
+  cursor: not-allowed;
+}
+
+.simulation__fleches svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.2;
 }
 
 .simulation__champ--duree {
@@ -147,18 +208,31 @@
 
 .simulation__champ input,
 .simulation__champ select {
+  box-sizing: border-box;
   min-height: 44px;
   padding: 0 12px;
   border: 1px solid var(--bordure-champ);
   border-radius: 14px;
-  background: #fff;
+  background-color: #fff;
   font: inherit;
   color: var(--encre);
 }
 
+/* Listes : apparence du navigateur retirée (Safari l'imposait, plus petite et sans coins
+   arrondis), flèche dessinée à droite comme celle de la liste des SCPI (couleur
+   --encre-douce) */
+.simulation__champ select {
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2345506a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px;
+}
+
 .simulation__champ select:disabled,
 .simulation__champ input:disabled {
-  background: var(--papier);
+  background-color: var(--papier);
   color: var(--discret);
 }
 

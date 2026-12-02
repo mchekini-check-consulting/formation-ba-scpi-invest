@@ -28,6 +28,7 @@ import type { DepotKyc, EtatKyc } from '../kyc/service.js';
 import type { DepotInformations, Justificatif, LigneHistorique } from '../informations/service.js';
 import type { DepotProfils, DepotQuestionnaires } from '../investisseur/service.js';
 import type { DepotSimulation, LigneSimulable } from '../simulation/service.js';
+import type { DepotMesSimulations, SimulationEnregistree } from '../mes-simulations/service.js';
 import type { DepotOutilsImport } from '../outils/service.js';
 import type { DepotPortefeuille, LigneInvestissement } from '../portefeuille/service.js';
 import type { DepotVersementsPortefeuille, LigneVersement } from '../portefeuille/versements.js';
@@ -57,6 +58,7 @@ import {
   parametre,
   profilInvestisseur,
   questionnaireInvestisseur,
+  simulationEnregistree,
   tentativeConnexion,
   TABLE_IMPORT_RAPPORT,
   TABLE_SCPI_CATALOG,
@@ -1653,6 +1655,84 @@ export function depotTransmissionVersements(db: Db): DepotTransmissionVersements
         left join scpi_catalog c on c.id = v.scpi_id
         where ${MANDAT_A_TRANSMETTRE} and c.code is null`);
       return rows[0]?.n ?? 0;
+    },
+  };
+}
+
+// Simulations enregistrées de l'investisseur (écran « Mes simulations ») : chaque requête
+// est limitée aux simulations de l'investisseur connecté
+const COLONNES_SIMULATION = {
+  id: simulationEnregistree.id,
+  nom: simulationEnregistree.nom,
+  note: simulationEnregistree.note,
+  lignes: simulationEnregistree.lignes,
+  montant: simulationEnregistree.montant,
+  revenusNetsAn: simulationEnregistree.revenusNetsAn,
+  duree: simulationEnregistree.duree,
+  creeLe: simulationEnregistree.creeLe,
+  modifieLe: simulationEnregistree.modifieLe,
+};
+
+type LigneSimulationLue = Omit<SimulationEnregistree, 'creeLe' | 'modifieLe'> & {
+  creeLe: Date;
+  modifieLe: Date;
+};
+
+const enSimulation = (ligne: LigneSimulationLue): SimulationEnregistree => ({
+  ...ligne,
+  creeLe: ligne.creeLe.toISOString(),
+  modifieLe: ligne.modifieLe.toISOString(),
+});
+
+const enSimulationOuNull = (ligne: LigneSimulationLue | undefined) =>
+  ligne ? enSimulation(ligne) : null;
+
+export function depotMesSimulations(db: Db): DepotMesSimulations {
+  const sienne = (utilisateurId: string, id: number) =>
+    and(eq(simulationEnregistree.id, id), eq(simulationEnregistree.utilisateurId, utilisateurId));
+  const modifier = async (
+    utilisateurId: string,
+    id: number,
+    valeurs: Partial<typeof simulationEnregistree.$inferInsert>,
+  ) => {
+    const [ligne] = await db
+      .update(simulationEnregistree)
+      .set({ ...valeurs, modifieLe: sql`now()` })
+      .where(sienne(utilisateurId, id))
+      .returning(COLONNES_SIMULATION);
+    return enSimulationOuNull(ligne);
+  };
+  return {
+    async lister(utilisateurId) {
+      const lignes = await db
+        .select(COLONNES_SIMULATION)
+        .from(simulationEnregistree)
+        .where(eq(simulationEnregistree.utilisateurId, utilisateurId))
+        .orderBy(desc(simulationEnregistree.creeLe), desc(simulationEnregistree.id));
+      return lignes.map(enSimulation);
+    },
+    async lire(utilisateurId, id) {
+      const [ligne] = await db
+        .select(COLONNES_SIMULATION)
+        .from(simulationEnregistree)
+        .where(sienne(utilisateurId, id));
+      return enSimulationOuNull(ligne);
+    },
+    async creer(utilisateurId, saisie) {
+      const [ligne] = await db
+        .insert(simulationEnregistree)
+        .values({ utilisateurId, ...saisie })
+        .returning(COLONNES_SIMULATION);
+      return enSimulation(ligne);
+    },
+    remplacer: (utilisateurId, id, saisie) => modifier(utilisateurId, id, saisie),
+    renommer: (utilisateurId, id, nom) => modifier(utilisateurId, id, { nom }),
+    async supprimer(utilisateurId, id) {
+      const supprimees = await db
+        .delete(simulationEnregistree)
+        .where(sienne(utilisateurId, id))
+        .returning({ id: simulationEnregistree.id });
+      return supprimees.length > 0;
     },
   };
 }

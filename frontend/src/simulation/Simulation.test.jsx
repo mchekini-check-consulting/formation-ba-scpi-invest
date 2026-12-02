@@ -86,6 +86,26 @@ const DEMEMBREE = {
   ],
 };
 
+// Simulations enregistrées (écran « Mes simulations ») : deux déjà enregistrées
+const ENREGISTREE = {
+  id: 9,
+  nom: 'Retraite',
+  note: 'À comparer',
+  lignes: [
+    { scpiId: 2, parts: 3, type: 'pleine-propriete', dureeDemembrement: null, duree: 12 },
+    { scpiId: 99, parts: 1, type: 'pleine-propriete', dureeDemembrement: null, duree: 10 },
+  ],
+};
+function simulationsEnregistrees(options = {}) {
+  return {
+    lister: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]),
+    lire: vi.fn().mockResolvedValue(ENREGISTREE),
+    enregistrer: vi.fn(async (saisie) => ({ id: 10, ...saisie })),
+    mettreAJour: vi.fn(async (id, saisie) => ({ id, ...saisie })),
+    ...options,
+  };
+}
+
 async function afficher(adresse = '/simulation', options = {}) {
   const props = {
     lire: vi.fn().mockResolvedValue([CHERE, DEMEMBREE, IROKO, TRANSITIONS]),
@@ -94,6 +114,7 @@ async function afficher(adresse = '/simulation', options = {}) {
     allerA: vi.fn(),
     seDeconnecter: vi.fn().mockResolvedValue(undefined),
     chargerIdentite: () => Promise.resolve({ nomComplet: '', email: '', profil: null }),
+    simulations: simulationsEnregistrees(),
     ...options,
   };
   await act(async () => {
@@ -158,12 +179,17 @@ describe('Simulation (US-08)', () => {
       [...document.querySelectorAll('.simulation__etape strong')].map((e) => e.textContent),
     ).toEqual(['Choisissez une SCPI', 'Indiquez le nombre de parts', 'Lisez vos revenus']);
     expect(screen.getByText(MENTION)).toBeDefined();
-    // La SCPI choisie : parts débloquées (1 par défaut), croix et « Ajouter » visibles
+    // La SCPI choisie : parts débloquées (vides par défaut, décision BA), sans message ;
+    // croix et « Ajouter » visibles
     choisirScpi(1, 'Transitions Europe');
     expect(champ(1, 'Nombre de parts').disabled).toBe(false);
-    expect(champ(1, 'Nombre de parts').value).toBe('1');
+    expect(champ(1, 'Nombre de parts').value).toBe('');
+    expect(within(lignes()[0]).queryByRole('status')).toBeNull();
     expect(screen.getByRole('button', { name: 'Retirer la ligne 1' })).toBeDefined();
     expect(screen.getByRole('button', { name: '+ Ajouter une SCPI' })).toBeDefined();
+    // Pas encore de parts : le résultat attend ; il s'affiche dès la première part
+    expect(screen.getByText('Vos revenus s’afficheront ici')).toBeDefined();
+    saisirParts(1, '1');
     expect(screen.queryByText('Vos revenus s’afficheront ici')).toBeNull();
   });
 
@@ -355,7 +381,7 @@ describe('Simulation (US-08)', () => {
     fireEvent.change(champ(2, 'Type d’investissement'), { target: { value: 'usufruit' } });
     choisirScpi(2, 'Iroko Zen');
     expect(champ(2, 'Type d’investissement').value).toBe('pleine-propriete');
-    saisirParts(2, '');
+    saisirParts(2, '0');
     expect(within(lignes()[1]).getByRole('status').textContent).toBe(
       'Saisissez un nombre entier de parts, au moins 1',
     );
@@ -393,6 +419,11 @@ describe('Simulation (US-08)', () => {
     cleanup();
     await afficher('/simulation?scpi=1:4');
     expect(champ(1, 'Nombre de parts').value).toBe('7');
+    cleanup();
+    // « + Nouvelle simulation » (écran Mes simulations) : saisie vide, rien de repris
+    await afficher('/simulation?nouvelle');
+    expect(lignes()).toHaveLength(1);
+    expect(champ(1, 'SCPI de la ligne').value).toBe('');
     cleanup();
     // « Simuler » depuis une autre fiche : la nouvelle sélection remplace l'ancienne
     await afficher('/simulation?scpi=4:2');
@@ -525,5 +556,173 @@ describe('Simulation : revenus après fiscalité et graphiques (US-09)', () => {
   it('aucune ligne prise en compte : pas de graphique', async () => {
     await afficher();
     expect(screen.queryByText('Répartition géographique')).toBeNull();
+  });
+
+  describe('simulations enregistrées (maquettes A1 et A2)', () => {
+    const ariane = () => screen.getByRole('navigation', { name: 'Fil d’Ariane' }).textContent;
+    const boutonEnregistrer = () =>
+      screen.getByRole('button', { name: 'Enregistrer la simulation' });
+    const fenetre = () => screen.getByRole('dialog', { name: 'Enregistrer la simulation' });
+
+    it('en-tête : fil d’Ariane, « Mes simulations (N) », enregistrement impossible sans SCPI', async () => {
+      await afficher();
+      expect(ariane()).toBe('Mes simulations › Nouvelle simulation');
+      expect(screen.getByRole('link', { name: 'Mes simulations (2)' }).getAttribute('href')).toBe(
+        '/simulations',
+      );
+      expect(boutonEnregistrer().disabled).toBe(true);
+    });
+
+    it('nombre inconnu si la liste ne vient pas', async () => {
+      await afficher('/simulation', {
+        simulations: simulationsEnregistrees({ lister: vi.fn().mockRejectedValue(new Error()) }),
+      });
+      const bouton = document.querySelector('.entete-simulation__actions a');
+      expect(bouton.textContent).toBe('Mes simulations');
+    });
+
+    it('enregistrer : nom proposé, note, rappel, puis message et « Voir mes simulations »', async () => {
+      const { simulations, estimer } = await afficher('/simulation?scpi=1:10');
+      await waitFor(() => expect(estimer).toHaveBeenCalled());
+      await act(async () => {});
+      fireEvent.click(boutonEnregistrer());
+      const nom = within(fenetre()).getByLabelText('Nom de la simulation');
+      expect(espaces(nom.value)).toBe('Transitions Europe 10 parts — 10 ans');
+      expect(espaces(fenetre().textContent)).toContain('2 000 € · ');
+      expect(espaces(fenetre().textContent)).toContain(' nets / an · 10 ans');
+      fireEvent.change(within(fenetre()).getByLabelText('Note (facultatif)'), {
+        target: { value: ' Mon idée ' },
+      });
+      fireEvent.change(nom, { target: { value: 'Mon projet' } });
+      await act(async () =>
+        fireEvent.click(within(fenetre()).getByRole('button', { name: 'Enregistrer' })),
+      );
+      expect(simulations.enregistrer).toHaveBeenCalledWith({
+        nom: 'Mon projet',
+        note: 'Mon idée',
+        lignes: [
+          { scpiId: 1, parts: 10, type: 'pleine-propriete', dureeDemembrement: null, duree: 10 },
+        ],
+        montant: 2000,
+        revenusNetsAn: expect.any(Number),
+        duree: 10,
+      });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      const message = screen.getAllByRole('status').find((s) => s.textContent.includes('Mon'));
+      expect(message.textContent).toContain('Simulation « Mon projet » enregistrée');
+      expect(within(message).getByRole('link', { name: 'Voir mes simulations' })).toBeTruthy();
+      expect(ariane()).toBe('Mes simulations › Mon projet');
+      expect(screen.getByRole('link', { name: 'Mes simulations (3)' })).toBeTruthy();
+    });
+
+    it('fenêtre : Annuler, croix, Échap, clic à côté', async () => {
+      await afficher('/simulation?scpi=1:10', { estimer: vi.fn(() => new Promise(() => {})) });
+      fireEvent.click(boutonEnregistrer());
+      fireEvent.click(within(fenetre()).getByRole('button', { name: 'Annuler' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      fireEvent.click(boutonEnregistrer());
+      fireEvent.click(within(fenetre()).getByRole('button', { name: 'Fermer' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      fireEvent.click(boutonEnregistrer());
+      fireEvent.keyDown(fenetre(), { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      fireEvent.click(boutonEnregistrer());
+      fireEvent.mouseDown(fenetre().parentElement);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('fenêtre : revenus nets encore inconnus ; refus du backend affiché', async () => {
+      await afficher('/simulation?scpi=1:10', {
+        estimer: vi.fn(() => new Promise(() => {})),
+        simulations: simulationsEnregistrees({
+          enregistrer: vi.fn().mockRejectedValue(new ErreurApi(400, 'Nom invalide')),
+        }),
+      });
+      fireEvent.click(boutonEnregistrer());
+      expect(espaces(fenetre().textContent)).toContain('revenus nets en cours de calcul');
+      await act(async () =>
+        fireEvent.click(within(fenetre()).getByRole('button', { name: 'Enregistrer' })),
+      );
+      expect(within(fenetre()).getByRole('alert').textContent).toBe('Nom invalide');
+    });
+
+    it('simulation rouverte (?simulation=<id>) : lignes reprises, SCPI retirée signalée', async () => {
+      const { simulations } = await afficher('/simulation?simulation=9');
+      expect(simulations.lire).toHaveBeenCalledWith('9');
+      expect(lignes()).toHaveLength(1);
+      expect(ariane()).toBe('Mes simulations › Retraite');
+      expect(
+        screen.getAllByRole('status').some((s) => s.textContent.includes('1 SCPI de cette')),
+      ).toBe(true);
+    });
+
+    it('simulation rouverte : mettre à jour (par défaut) ou enregistrer comme nouvelle', async () => {
+      const { simulations } = await afficher('/simulation?simulation=9');
+      fireEvent.click(boutonEnregistrer());
+      expect(within(fenetre()).getByLabelText('Nom de la simulation').value).toBe('Retraite');
+      expect(within(fenetre()).getByLabelText('Note (facultatif)').value).toBe('À comparer');
+      expect(within(fenetre()).getByLabelText('Mettre à jour « Retraite »').checked).toBe(true);
+      await act(async () =>
+        fireEvent.click(within(fenetre()).getByRole('button', { name: 'Enregistrer' })),
+      );
+      expect(simulations.mettreAJour).toHaveBeenCalledWith(
+        9,
+        expect.objectContaining({ nom: 'Retraite', note: 'À comparer' }),
+      );
+      expect(screen.getAllByRole('status').some((s) => s.textContent.includes('mise à jour'))).toBe(
+        true,
+      );
+      expect(screen.getByRole('link', { name: 'Mes simulations (2)' })).toBeTruthy();
+
+      fireEvent.click(boutonEnregistrer());
+      fireEvent.click(within(fenetre()).getByLabelText('Enregistrer comme nouvelle simulation'));
+      fireEvent.change(within(fenetre()).getByLabelText('Note (facultatif)'), {
+        target: { value: '' },
+      });
+      await act(async () =>
+        fireEvent.click(within(fenetre()).getByRole('button', { name: 'Enregistrer' })),
+      );
+      expect(simulations.enregistrer).toHaveBeenCalledWith(
+        expect.objectContaining({ nom: 'Retraite', note: null }),
+      );
+    });
+
+    it('simulation introuvable : message, saisie vide', async () => {
+      await afficher('/simulation?simulation=404', {
+        simulations: simulationsEnregistrees({
+          lire: vi.fn().mockRejectedValue(new ErreurApi(404, 'x')),
+        }),
+      });
+      expect(screen.getByRole('alert').textContent).toBe(
+        'Cette simulation enregistrée est introuvable.',
+      );
+      expect(ariane()).toBe('Mes simulations › Nouvelle simulation');
+    });
+  });
+
+  it('nombre de parts : flèches haut et bas (boutons et clavier), saisie toujours possible', async () => {
+    await afficher('/simulation?scpi=1');
+    const parts = () => champ(1, 'Nombre de parts');
+    const fleche = (nom) => within(lignes()[0]).getByRole('button', { name: nom });
+    expect(parts().value).toBe('');
+    expect(fleche('Retirer une part').disabled).toBe(true);
+    fireEvent.click(fleche('Ajouter une part'));
+    expect(parts().value).toBe('1');
+    expect(fleche('Retirer une part').disabled).toBe(true);
+    fireEvent.click(fleche('Ajouter une part'));
+    expect(parts().value).toBe('2');
+    fireEvent.click(fleche('Retirer une part'));
+    expect(parts().value).toBe('1');
+    saisirParts(1, '25');
+    fireEvent.keyDown(parts(), { key: 'ArrowUp' });
+    expect(parts().value).toBe('26');
+    fireEvent.keyDown(parts(), { key: 'ArrowDown' });
+    fireEvent.keyDown(parts(), { key: 'ArrowDown' });
+    expect(parts().value).toBe('24');
+    fireEvent.keyDown(parts(), { key: 'Enter' });
+    expect(parts().value).toBe('24');
+    saisirParts(1, '1');
+    fireEvent.keyDown(parts(), { key: 'ArrowDown' });
+    expect(parts().value).toBe('1');
   });
 });

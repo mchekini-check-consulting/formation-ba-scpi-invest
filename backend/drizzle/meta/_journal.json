@@ -162,6 +162,13 @@
       "when": 1796231834693,
       "tag": "0022_prelevements_revenus",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796250851007,
+      "tag": "0023_sour_silverclaw",
+      "breakpoints": true
     }
   ]
 }
