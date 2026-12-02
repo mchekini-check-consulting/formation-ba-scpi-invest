@@ -21,6 +21,11 @@ const LIGNE: LigneFiche = {
   frequence: 'Trimestrielle',
   cashback: 3,
   versementProgramme: false,
+  demembrement: true,
+  decotes: [
+    { duree: 10, partNuePropriete: 65 },
+    { duree: 5, partNuePropriete: 80 },
+  ],
   publicite: 'SCPI diversifiée.',
   prix: [
     { annee: 2025, valeur: 204 },
@@ -51,6 +56,20 @@ function depot(ligne: LigneFiche | null, supprimee = false): DepotFiche {
 }
 
 describe('Fiche SCPI (US-02) : service', () => {
+  it('correction US-11 : durées de démembrement avec le prix d’une part, sur le dernier prix', () => {
+    const fiche = versFiche(LIGNE);
+    expect(fiche.demembrement).toBe(true);
+    expect(fiche.durees).toEqual([
+      { duree: 5, prixNuePropriete: 163.2, prixUsufruit: 40.8 },
+      { duree: 10, prixNuePropriete: 132.6, prixUsufruit: 71.4 },
+    ]);
+    expect(fiche).not.toHaveProperty('decotes');
+  });
+
+  it('correction US-11 : sans démembrement autorisé, aucune durée', () => {
+    expect(versFiche({ ...LIGNE, demembrement: false }).durees).toEqual([]);
+  });
+
   it('valeurs les plus récentes avec leur année, historiques du plus ancien au plus récent', () => {
     const fiche = versFiche(LIGNE);
     expect(fiche.prixPart).toEqual({ annee: 2025, valeur: 204 });

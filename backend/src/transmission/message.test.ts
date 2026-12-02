@@ -15,8 +15,27 @@ describe('message du dossier (C3, scpi.souscription.dossier.v1)', () => {
       prixPart: 200,
       montant: 1000,
       typeInvestissement: 'PLEINE_PROPRIETE',
+      dureeDemembrement: null,
       modeInvestissement: 'PONCTUELLE',
       dateDemande: '2026-11-26T10:00:00.000Z',
+    });
+  });
+
+  it('correction US-11 : nue-propriété sur 10 ans -> durée et prix après décote transmis', () => {
+    expect(
+      construireMessage(
+        dossierExemple({
+          type: 'nue_propriete',
+          dureeDemembrement: 10,
+          prixPart: 130,
+          montant: 650,
+        }),
+      ),
+    ).toMatchObject({
+      typeInvestissement: 'NUE_PROPRIETE',
+      dureeDemembrement: 10,
+      prixPart: 130,
+      montant: 650,
     });
   });
 

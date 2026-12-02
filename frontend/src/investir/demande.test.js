@@ -13,6 +13,11 @@ import {
   PARTS_INVALIDES,
   partsInitiales,
   PRIX_INCONNU,
+  DUREE_A_CHOISIR,
+  dureesProposees,
+  libelleDuree,
+  prixPartChoisi,
+  typePropose,
 } from './demande.js';
 
 // SCPI du critère d'acceptation : part à 200 €, minimum 1 000 € (5 parts)
@@ -32,6 +37,7 @@ describe('règles de saisie de l’écran Investir (US-11)', () => {
   it('scénario « demande valide » : 5 parts -> 1 000 €, minimum atteint', () => {
     expect(evaluer('5', FICHE)).toEqual({
       nombre: 5,
+      prix: 200,
       montant: 1000,
       erreur: '',
       minimumAtteint: true,
@@ -135,5 +141,53 @@ describe('textes du suivi (correction de l’US-16)', () => {
       'Indiquez la référence du virement dans son libellé.',
     );
     expect(consignesProchaineEtape('autre')).toEqual([]);
+  });
+});
+
+// Correction US-11 : durée du démembrement et prix après décote
+describe('démembrement (correction US-11)', () => {
+  const DEMEMBREE = {
+    ...FICHE,
+    durees: [
+      { duree: 5, prixNuePropriete: 160, prixUsufruit: 40 },
+      { duree: 10, prixNuePropriete: 130, prixUsufruit: 70 },
+    ],
+  };
+
+  it('types proposés : pleine propriété toujours, démembrement seulement avec des durées', () => {
+    expect(typePropose(FICHE, 'pleine_propriete')).toBe(true);
+    expect(typePropose(FICHE, 'nue_propriete')).toBe(false);
+    expect(typePropose(DEMEMBREE, 'usufruit')).toBe(true);
+    expect(dureesProposees(FICHE)).toEqual([]);
+  });
+
+  it('prix d’une part selon le type et la durée', () => {
+    expect(prixPartChoisi(DEMEMBREE, 'pleine_propriete', 10)).toBe(200);
+    expect(prixPartChoisi(DEMEMBREE, 'nue_propriete', 10)).toBe(130);
+    expect(prixPartChoisi(DEMEMBREE, 'usufruit', 5)).toBe(40);
+    expect(prixPartChoisi(DEMEMBREE, 'usufruit', 7)).toBeNull();
+    expect(prixPartChoisi({ ...FICHE, prixPart: null })).toBeNull();
+  });
+
+  it('montant après décote, minimum comparé au montant payé', () => {
+    expect(evaluer('8', DEMEMBREE, 'nue_propriete', 10)).toMatchObject({
+      prix: 130,
+      montant: 1040,
+      erreur: '',
+    });
+    const refus = evaluer('7', DEMEMBREE, 'nue_propriete', 10);
+    expect(refus.montant).toBe(910);
+    expect(espaces(refus.erreur)).toBe(
+      'Le minimum à investir pour cette SCPI est de 1 000 €, soit 8 parts.',
+    );
+  });
+
+  it('durée non choisie : message', () => {
+    expect(evaluer('8', DEMEMBREE, 'usufruit', null).erreur).toBe(DUREE_A_CHOISIR);
+  });
+
+  it('libellé de durée', () => {
+    expect(libelleDuree(1)).toBe('1 an');
+    expect(libelleDuree(10)).toBe('10 ans');
   });
 });

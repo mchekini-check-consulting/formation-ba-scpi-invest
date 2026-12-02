@@ -17,6 +17,8 @@ export type DossierATransmettre = {
   prixPart: number;
   montant: number;
   type: TypeInvestissement;
+  // Correction US-11 : durée du démembrement en années ; null en pleine propriété
+  dureeDemembrement: number | null;
   demandeLe: Date;
   email: string;
   reponsesKyc: ReponsesKyc;
@@ -67,6 +69,9 @@ export function construireMessage(dossier: DossierATransmettre) {
     prixPart: dossier.prixPart,
     montant: dossier.montant,
     typeInvestissement: TYPES_C3[dossier.type],
+    // Correction US-11 (choix de la BA) : durée du démembrement en années, null en pleine
+    // propriété ; prixPart et montant sont déjà ceux après décote
+    dureeDemembrement: dossier.dureeDemembrement,
     modeInvestissement: 'PONCTUELLE',
     dateDemande: dossier.demandeLe.toISOString(),
     investisseur: {

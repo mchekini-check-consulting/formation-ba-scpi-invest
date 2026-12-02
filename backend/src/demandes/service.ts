@@ -1,4 +1,5 @@
 import { HttpError } from '../logging/http-error.js';
+import { dureesDemembrement, type DecoteCatalogue } from './demembrement.js';
 import { loggable } from '../logging/service.js';
 
 // US-11 « Saisir ma demande d'investissement » (SCPI-259) : l'investisseur connecté choisit
@@ -8,7 +9,9 @@ import { loggable } from '../logging/service.js';
 //   - nombre de parts : entier > 0 ;
 //   - type : pleine propriété, nue-propriété ou usufruit ;
 //   - montant = nombre de parts × prix de part ACTUEL de la SCPI (lu en base, jamais reçu) ;
-//   - montant ≥ minimum à investir de la SCPI, sinon refus avec le message de l'écran ;
+//     correction US-11 : en nue-propriété ou usufruit, durée choisie parmi celles de la SCPI
+//     et prix de part après décote (demembrement.ts) ;
+//   - montant (payé) ≥ minimum à investir de la SCPI, sinon refus avec le message de l'écran ;
 //   - KYC validé (statut « complété ») : sinon refus 403, même si l'écran a été contourné.
 // Un investisseur ne lit que ses propres dossiers (sinon « Cette demande est introuvable. »).
 // Données personnelles : jamais dans les logs (loggable ne journalise ni les arguments ni
@@ -33,6 +36,9 @@ export type ConditionsScpi = {
   nom: string;
   prixPart: number | null;
   minimum: number | null;
+  // Correction US-11 : démembrement autorisé et durées du catalogue
+  demembrement: boolean | null;
+  decotes: DecoteCatalogue[];
 };
 
 export type NouveauDossier = {
@@ -43,6 +49,8 @@ export type NouveauDossier = {
   prixPart: number;
   montant: number;
   type: TypeInvestissement;
+  // Correction US-11 : durée du démembrement en années ; null en pleine propriété
+  dureeDemembrement: number | null;
 };
 
 // Informations de suivi (US-16), remplies au fil du parcours (US-12 à 15)
@@ -103,6 +111,10 @@ export const PRIX_INCONNU =
   'Le prix de part de cette SCPI n’est pas connu : la demande ne peut pas être enregistrée.';
 export const DEMANDE_INTROUVABLE = 'Cette demande est introuvable.';
 export const KYC_NON_VALIDE = 'Votre KYC doit être validé avant de pouvoir investir.';
+// Correction US-11
+export const DEMEMBREMENT_NON_PROPOSE =
+  'Cette SCPI ne propose que la pleine propriété : la nue-propriété et l’usufruit ne sont pas disponibles.';
+export const DUREE_INVALIDE = 'Choisissez une durée de démembrement proposée par cette SCPI.';
 
 // Plus grand nombre de parts accepté (colonne integer de PostgreSQL)
 const PARTS_MAX = 2_147_483_647;
@@ -129,8 +141,17 @@ export function entierStrictementPositif(valeur: unknown, max = PARTS_MAX): numb
     : null;
 }
 
-type Saisie = { scpiId: number; nombreParts: number; type: TypeInvestissement };
-export type Erreurs = Partial<Record<'scpiId' | 'nombreParts' | 'type', string>>;
+type Saisie = {
+  scpiId: number;
+  nombreParts: number;
+  type: TypeInvestissement;
+  // durée reçue (contrôlée ensuite contre le catalogue de la SCPI) ; null si absente ou
+  // invalide, toujours null en pleine propriété
+  dureeDemembrement: number | null;
+};
+export type Erreurs = Partial<
+  Record<'scpiId' | 'nombreParts' | 'type' | 'dureeDemembrement', string>
+>;
 
 // Contrôle de la saisie : valeurs nettoyées, ou message par champ en erreur
 export function verifier(
@@ -146,7 +167,9 @@ export function verifier(
   if (scpiId === null || nombreParts === null || Object.keys(erreurs).length > 0) {
     return { erreurs };
   }
-  return { saisie: { scpiId, nombreParts, type } };
+  const dureeDemembrement =
+    type === 'pleine_propriete' ? null : entierStrictementPositif(saisie.dureeDemembrement);
+  return { saisie: { scpiId, nombreParts, type, dureeDemembrement } };
 }
 
 // Numéro du dossier vu par l'investisseur et envoyé à la SCPI partenaire (US-12 : idDossier),
@@ -194,6 +217,29 @@ export function versDossier(ligne: LigneDossier): Dossier {
   };
 }
 
+// Correction US-11 : prix d'une part payé par l'investisseur. Pleine propriété : prix de
+// la SCPI. Nue-propriété ou usufruit : 400 si la SCPI ne propose pas le démembrement ou si
+// la durée n'est pas une des siennes ; sinon prix après décote (demembrement.ts).
+export function prixAPayer(
+  scpi: Pick<ConditionsScpi, 'demembrement' | 'decotes'>,
+  prixPart: number,
+  type: TypeInvestissement,
+  dureeDemembrement: number | null,
+): number {
+  if (type === 'pleine_propriete') return prixPart;
+  const durees = dureesDemembrement(scpi.demembrement, scpi.decotes, prixPart);
+  if (durees.length === 0) {
+    throw new HttpError(400, DEMEMBREMENT_NON_PROPOSE, {
+      erreurs: { type: DEMEMBREMENT_NON_PROPOSE },
+    });
+  }
+  const choisie = durees.find((d) => d.duree === dureeDemembrement);
+  if (!choisie) {
+    throw new HttpError(400, DUREE_INVALIDE, { erreurs: { dureeDemembrement: DUREE_INVALIDE } });
+  }
+  return type === 'nue_propriete' ? choisie.prixNuePropriete : choisie.prixUsufruit;
+}
+
 // Couche service des demandes d'investissement (US-11)
 export function creerDemandesService(depot: DepotDemandes) {
   // 400 { message, erreurs: { <champ>: message } } si la saisie est invalide ou le minimum
@@ -205,14 +251,17 @@ export function creerDemandesService(depot: DepotDemandes) {
     if ('erreurs' in resultat) {
       throw new HttpError(400, ERREUR_SAISIE, { erreurs: resultat.erreurs });
     }
-    const { scpiId, nombreParts, type } = resultat.saisie;
+    const { scpiId, nombreParts, type, dureeDemembrement } = resultat.saisie;
     const scpi = await depot.conditions(scpiId);
     if (!scpi) throw new HttpError(404, SCPI_INTROUVABLE);
     if (scpi.prixPart === null || scpi.prixPart <= 0) throw new HttpError(422, PRIX_INCONNU);
 
-    const montant = Math.round(nombreParts * scpi.prixPart * 100) / 100;
+    // Correction US-11 : prix d'une part selon le type et la durée choisis
+    const prixPart = prixAPayer(scpi, scpi.prixPart, type, dureeDemembrement);
+    const montant = Math.round(nombreParts * prixPart * 100) / 100;
+    // Minimum comparé au montant payé (décision BA)
     if (scpi.minimum !== null && montant < scpi.minimum) {
-      const message = messageMinimum(scpi.minimum, scpi.prixPart);
+      const message = messageMinimum(scpi.minimum, prixPart);
       throw new HttpError(400, message, { erreurs: { nombreParts: message } });
     }
 
@@ -221,9 +270,10 @@ export function creerDemandesService(depot: DepotDemandes) {
       scpiId: scpi.id,
       scpiNom: scpi.nom,
       nombreParts,
-      prixPart: scpi.prixPart,
+      prixPart,
       montant,
       type,
+      dureeDemembrement,
     };
     const id = await depot.creer(nouveau);
     const ligne = await depot.lire(utilisateurId, id);

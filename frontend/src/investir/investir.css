@@ -218,6 +218,68 @@
   color: var(--encre-douce);
 }
 
+/* Correction US-11 : type non proposé par la SCPI (sans démembrement) */
+.investir__tuile--indisponible {
+  border-style: dashed;
+  background: #f6f4ef;
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Correction US-11 : durée du démembrement, une pastille par durée avec son prix */
+.investir__durees {
+  margin: 18px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.investir__durees legend {
+  margin-bottom: 10px;
+  padding: 0;
+}
+
+.investir__durees-choix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.investir__duree {
+  display: flex;
+  flex-direction: column;
+  min-width: 110px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--ligne);
+  border-radius: 14px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.investir__duree input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.investir__duree:has(input:focus-visible) {
+  outline: 2px solid var(--bleu-vif);
+  outline-offset: 2px;
+}
+
+.investir__duree--choisie {
+  border-color: var(--bleu);
+  background: linear-gradient(160deg, #e6fbf6, #f6f3ff);
+}
+
+.investir__duree strong {
+  font-size: 15px;
+}
+
+.investir__duree span {
+  font-size: 12.5px;
+  color: var(--encre-douce);
+}
+
 /* --- Récapitulatif ------------------------------------------------------- */
 
 .investir__recap {

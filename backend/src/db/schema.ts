@@ -311,6 +311,9 @@ export const dossierInvestissement = pgTable(
     prixPart: numeric('prix_part', { precision: 10, scale: 2, mode: 'number' }).notNull(),
     montant: numeric('montant', { precision: 14, scale: 2, mode: 'number' }).notNull(),
     type: typeInvestissement('type').notNull(),
+    // Correction US-11 : durée du démembrement choisie, en années (nue-propriété ou
+    // usufruit, une des durées du catalogue de la SCPI) ; vide en pleine propriété
+    dureeDemembrement: integer('duree_demembrement'),
     mode: modeInvestissement('mode').notNull().default('ponctuel'),
     statut: statutDossier('statut').notNull().default('demande_envoyee'),
     demandeLe: horodatage('demande_le').notNull().defaultNow(),
