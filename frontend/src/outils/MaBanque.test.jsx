@@ -16,20 +16,61 @@ const VIREMENT = {
   emisLe: '2026-11-24T10:00:00.000Z',
 };
 
+// US-18 : prélèvement rejeté de V-2002, prélèvement effectué, revenus du 4e trimestre
+const MOUVEMENTS = [
+  {
+    idMessage: 'mv-3',
+    sens: 'CREDIT',
+    nature: 'REVENUS',
+    statut: 'EFFECTUE',
+    emetteur: 'Transitions Europe',
+    montant: 37.5,
+    date: '2027-01-15',
+    libelle: 'Revenus T4 2026 — Transitions Europe',
+    motif: null,
+    recuLe: '2027-01-15T09:00:00.000Z',
+  },
+  {
+    idMessage: 'mv-2',
+    sens: 'DEBIT',
+    nature: 'PRELEVEMENT',
+    statut: 'REJETE',
+    emetteur: 'Transitions Europe',
+    montant: 200,
+    date: '2027-03-05',
+    libelle: 'Versement programmé V-2002',
+    motif: 'Provision insuffisante',
+    recuLe: '2027-03-05T09:00:00.000Z',
+  },
+  {
+    idMessage: 'mv-1',
+    sens: 'DEBIT',
+    nature: 'PRELEVEMENT',
+    statut: 'EFFECTUE',
+    emetteur: 'Transitions Europe',
+    montant: 200,
+    date: '2026-12-05',
+    libelle: 'Versement programmé V-2002',
+    motif: null,
+    recuLe: '2026-12-05T09:00:00.000Z',
+  },
+];
+
 function afficher({
   lire = vi.fn().mockResolvedValue([]),
   emettre = vi.fn(),
+  lireRecus = vi.fn().mockResolvedValue([]),
   visible = true,
 } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <MaBanque lire={lire} emettre={emettre} visible={visible} />
+        <MaBanque lire={lire} emettre={emettre} lireRecus={lireRecus} visible={visible} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  return { lire, emettre };
+  return { lire, emettre, lireRecus };
 }
 
 const saisir = (libelle, valeur) =>
@@ -43,6 +84,7 @@ describe('Ma banque : banque simulée de l’investisseur (US-15, dev)', () => {
     saisir('BIC du bénéficiaire', 'AGRIFRPPXXX');
     saisir('Montant (€)', '3000');
     saisir('Libellé du virement (référence)', 'SIP-COME-20261113-4HX8QA');
+    saisir('Date du virement (vide : aujourd’hui)', '2026-01-15');
     fireEvent.click(screen.getByRole('button', { name: 'Envoyer le virement' }));
 
     expect((await screen.findByRole('status')).textContent).toMatch(
@@ -55,6 +97,7 @@ describe('Ma banque : banque simulée de l’investisseur (US-15, dev)', () => {
         bicBeneficiaire: 'AGRIFRPPXXX',
         montant: '3000',
         libelle: 'SIP-COME-20261113-4HX8QA',
+        dateExecution: '2026-01-15',
       },
     ]);
     expect(screen.getByLabelText('Montant (€)').value).toBe('');
@@ -75,7 +118,8 @@ describe('Ma banque : banque simulée de l’investisseur (US-15, dev)', () => {
 
   it('historique : virements émis, du plus récent au plus ancien', async () => {
     afficher({ lire: vi.fn().mockResolvedValue([VIREMENT]) });
-    const tableau = await screen.findByRole('table');
+    const virements = await screen.findByRole('region', { name: 'Virements émis' });
+    const tableau = await within(virements).findByRole('table');
     const ligne = within(tableau).getAllByRole('row')[1];
     expect(ligne.textContent).toContain('FR7630006000011234567890189 · AGRIFRPPXXX');
     expect(ligne.textContent).toContain('SIP-COME-20261113-4HX8QA');
@@ -89,8 +133,46 @@ describe('Ma banque : banque simulée de l’investisseur (US-15, dev)', () => {
   });
 
   it('ailleurs qu’en dev : outil indisponible, rien n’est lu', () => {
-    const { lire } = afficher({ visible: false });
+    const { lire, lireRecus } = afficher({ visible: false });
     expect(screen.getByText('Outil indisponible dans cet environnement')).toBeTruthy();
     expect(lire).not.toHaveBeenCalled();
+    expect(lireRecus).not.toHaveBeenCalled();
+  });
+});
+
+describe('Ma banque : prélèvements et revenus reçus (US-18)', () => {
+  it('aucun mouvement : message clair', async () => {
+    afficher();
+    expect(await screen.findByText(/Aucun prélèvement ni revenu reçu pour l’instant/)).toBeTruthy();
+  });
+
+  it('débit, crédit et rejet : montant signé, statut, motif du rejet', async () => {
+    afficher({ lireRecus: vi.fn().mockResolvedValue(MOUVEMENTS) });
+    const panneau = await screen.findByRole('region', { name: 'Prélèvements et revenus reçus' });
+    const [, revenus, rejet, preleve] = await within(panneau).findAllByRole('row');
+    expect(revenus.textContent).toMatch(/15\/01\/2027.*Transitions Europe.*Revenus T4 2026/);
+    expect(revenus.textContent).toMatch(/\+37,50\s?€/);
+    expect(revenus.textContent).toContain('Reçu');
+    expect(rejet.textContent).toMatch(/−200,00\s?€/);
+    expect(rejet.textContent).toContain('Rejeté');
+    expect(rejet.textContent).toContain('Provision insuffisante');
+    expect(within(rejet).getByLabelText(/non prélevé/)).toBeTruthy();
+    expect(preleve.textContent).toMatch(/05\/12\/2026.*Versement programmé V-2002/);
+    expect(preleve.textContent).toContain('Prélevé');
+  });
+
+  it('rejet sans motif : « Motif non communiqué »', async () => {
+    afficher({
+      lireRecus: vi.fn().mockResolvedValue([{ ...MOUVEMENTS[1], motif: null }]),
+    });
+    expect(await screen.findByText('Motif non communiqué')).toBeTruthy();
+  });
+
+  it('backend injoignable : message d’erreur', async () => {
+    afficher({ lireRecus: vi.fn().mockRejectedValue(new Error('La banque ne répond pas (502).')) });
+    const panneau = await screen.findByRole('region', { name: 'Prélèvements et revenus reçus' });
+    expect((await within(panneau).findByRole('alert')).textContent).toContain(
+      'banque-investisseur est lancé',
+    );
   });
 });

@@ -1,0 +1,31 @@
+/* US-18 : panneau « Prélèvements et revenus reçus » de l'écran « Ma banque » */
+.ma-banque__mouvements {
+  margin-top: 28px;
+}
+
+.ma-banque__montant {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.ma-banque__montant--debit {
+  color: #a33a2c;
+}
+
+.ma-banque__montant--credit {
+  color: #1d6b47;
+}
+
+/* Prélèvement rejeté : sans effet sur le compte */
+.ma-banque__montant--rejete {
+  color: var(--gris, #6b7280);
+  text-decoration: line-through;
+  font-weight: 400;
+}
+
+.ma-banque__motif {
+  display: block;
+  font-size: 12px;
+  margin-top: 2px;
+}

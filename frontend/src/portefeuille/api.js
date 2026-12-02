@@ -14,6 +14,13 @@ export function listerVersementsProgrammes(base = apiBase()) {
   return appelAuthentifie(`${base}/portefeuille/versements`);
 }
 
+// US-18 (SCPI-266) : revenus réellement versés par les SCPI à l'investisseur connecté
+//   lireRevenusRecus() -> { revenus: [{ id, scpiNom, numeroDossier, periodeDebut, periodeFin,
+//     nombreParts, montant, verseLe }], total }, du plus récent au plus ancien
+export function lireRevenusRecus(base = apiBase()) {
+  return appelAuthentifie(`${base}/portefeuille/revenus`);
+}
+
 // US-23 (SCPI-270) : part nette des revenus (après impôt sur le revenu et prélèvements
 // sociaux), calculée par l'estimation fiscale (US-07, comme la simulation US-09) sur le
 // revenu annuel de chaque SCPI : informations fiscales de l'investisseur, sinon taux par

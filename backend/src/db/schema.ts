@@ -330,6 +330,10 @@ export const dossierInvestissement = pgTable(
     referenceVirement: text('reference_virement'),
     paiementLe: horodatage('paiement_le'),
     jouissanceLe: date('jouissance_le', { mode: 'string' }),
+    // US-18 (SCPI-266) : dossier créé par un prélèvement effectué de versement programmé :
+    // référence du prélèvement fixée par la SCPI (PRL-<code SCPI>-<AAAAMMJJ>-<6 caractères>),
+    // qui désigne aussi ce placement quand la SCPI verse ses revenus
+    referencePrelevement: text('reference_prelevement').unique(),
     modifieLe: horodatage('modifie_le').notNull().defaultNow(),
   },
   (t) => [
@@ -408,6 +412,40 @@ export const messageRecu = pgTable('message_recu', {
   topic: text('topic').notNull(),
   traiteLe: horodatage('traite_le').notNull().defaultNow(),
 });
+
+// US-18 (SCPI-266) : revenus versés par la SCPI partenaire pour un placement (dossier actif,
+// pas en nue-propriété), lus sur scpi.revenus.distribution.v1. Une seule ligne par dossier et
+// par période : un second versement de la même période est refusé (topic d'erreur).
+export const revenuRecu = pgTable(
+  'revenu_recu',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    dossierId: bigint('dossier_id', { mode: 'number' })
+      .notNull()
+      .references(() => dossierInvestissement.id),
+    utilisateurId: text('utilisateur_id').notNull(),
+    scpiId: integer('scpi_id').notNull(),
+    scpiNom: text('scpi_nom').notNull(),
+    referencePaiement: text('reference_paiement').notNull(),
+    periodeDebut: text('periode_debut').notNull(), // AAAA-MM
+    periodeFin: text('periode_fin').notNull(), // AAAA-MM
+    montantParPart: numeric('montant_par_part', {
+      precision: 12,
+      scale: 4,
+      mode: 'number',
+    }).notNull(),
+    nombreParts: integer('nombre_parts').notNull(),
+    moisEnJouissance: integer('mois_en_jouissance').notNull(),
+    montant: numeric('montant', { precision: 14, scale: 2, mode: 'number' }).notNull(),
+    verseLe: date('verse_le', { mode: 'string' }).notNull(),
+    idMessage: text('id_message').notNull().unique(),
+    recuLe: horodatage('recu_le').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('revenu_recu_dossier_periode_unique').on(t.dossierId, t.periodeDebut),
+    index('revenu_recu_utilisateur_id_idx').on(t.utilisateurId),
+  ],
+);
 
 // ---- Catalogue SCPI (import CSV, src/csv/)
 

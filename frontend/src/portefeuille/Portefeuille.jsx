@@ -18,11 +18,19 @@
 // du BA), chargé à part (GET /portefeuille/versements), caché sans versement ; les filtres
 // ne s'y appliquent pas (ils portent sur les dossiers). Lien « Programmer un versement »
 // (C1) dans le bandeau, toujours visible.
+// US-18 (SCPI-266) : bloc « Revenus reçus » sous « Mes versements programmés » : revenus
+// réellement versés par les SCPI, chargés à part (GET /portefeuille/revenus), cachés sans
+// revenu ; les filtres ne s'y appliquent pas. US-19 et US-23 restent des estimations.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { deconnecter } from '../auth.js';
 import { LienInterne } from '../MiseEnPage.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
-import { listerInvestissements, listerVersementsProgrammes, partNette } from './api.js';
+import {
+  lireRevenusRecus,
+  listerInvestissements,
+  listerVersementsProgrammes,
+  partNette,
+} from './api.js';
 import { BoutonFiltres, FiltresActifs, PanneauFiltres } from './Filtres.jsx';
 import {
   FILTRES_VIDES,
@@ -38,8 +46,10 @@ import MaRepartition from './MaRepartition.jsx';
 import MesIndicateurs from './MesIndicateurs.jsx';
 import MesInvestissements from './MesInvestissements.jsx';
 import MesRevenus from './MesRevenus.jsx';
+import MesRevenusRecus from './MesRevenusRecus.jsx';
 import MesVersements from './MesVersements.jsx';
 import { lignesEstimation } from './revenus.js';
+import { ERREUR_REVENUS_RECUS } from './revenus-recus.js';
 import { ERREUR_VERSEMENTS } from './versements-programmes.js';
 import '../fiche/fiche.css';
 import './portefeuille.css';
@@ -122,9 +132,30 @@ function useVersements(listerVersements) {
   return etat;
 }
 
+// US-18 : revenus reçus ; { revenus: null, total: 0, erreur: '' } pendant le chargement.
+// Une session expirée est déjà traitée par le chargement des investissements.
+function useRevenusRecus(listerRevenus) {
+  const [etat, setEtat] = useState({ revenus: null, total: 0, erreur: '' });
+  useEffect(() => {
+    let actif = true;
+    listerRevenus()
+      .then(({ revenus, total }) => actif && setEtat({ revenus, total, erreur: '' }))
+      .catch((err) => {
+        if (actif && err.status !== 401) {
+          setEtat({ revenus: null, total: 0, erreur: ERREUR_REVENUS_RECUS });
+        }
+      });
+    return () => {
+      actif = false;
+    };
+  }, [listerRevenus]);
+  return etat;
+}
+
 export default function Portefeuille({
   lister = listerInvestissements,
   listerVersements = listerVersementsProgrammes,
+  listerRevenus = lireRevenusRecus,
   seDeconnecter = deconnecter,
   allerA = naviguer,
   chargerIdentite,
@@ -140,6 +171,7 @@ export default function Portefeuille({
   // Jour de l'ouverture de l'écran (heure de Paris) : mois terminés des revenus (US-23)
   const [aujourdHui] = useState(() => jourFixe ?? jourParis(new Date()));
   const programmes = useVersements(listerVersements);
+  const recus = useRevenusRecus(listerRevenus);
 
   useEffect(() => {
     let actif = true;
@@ -234,6 +266,14 @@ export default function Portefeuille({
           )}
           {programmes.versements?.length > 0 && (
             <MesVersements versements={programmes.versements} />
+          )}
+          {recus.erreur && (
+            <p className="compte__alerte" role="alert">
+              {recus.erreur}
+            </p>
+          )}
+          {recus.revenus?.length > 0 && (
+            <MesRevenusRecus revenus={recus.revenus} total={recus.total} />
           )}
           {affichees.length > 0 && <MaRepartition scpis={affichees} chargerMonde={chargerMonde} />}
           {affichees.length > 0 && (

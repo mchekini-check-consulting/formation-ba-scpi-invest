@@ -5,6 +5,9 @@
 //                                    message, brut }] } (plus récent d'abord)
 //   POST /accuses  -> accusé de réception envoyé à SCPI Invest (US-13)
 //   POST /decisions -> décision (acceptée, refusée) envoyée à SCPI Invest (US-14)
+//   US-18 : GET /messages renvoie aussi mandats (mandats de versement programmé reçus) et
+//   prelevements ({ <idVersement>: { prochaineEcheance, envoyes } }) ; POST /prelevements
+//   -> prélèvement (effectué, rejeté) envoyé à SCPI Invest et à la banque
 // Ouvert sans connexion ; ailleurs qu'en dev, le backend répond 404.
 import { apiBase } from '../api.js';
 
@@ -19,16 +22,18 @@ export async function lireMessages(base = apiBase(location.hostname, BACKEND)) {
 }
 
 // US-13 : la SCPI envoie l'accusé de réception d'un dossier à SCPI Invest
-//   POST /accuses { idDossier, variante: normal | doublon | invalide } -> 201 { message }
+//   POST /accuses { idDossier, variante: normal | doublon | invalide, dateReception? }
+//   -> 201 { message } ; US-18 : date de réception choisie (vide : maintenant)
 export async function envoyerAccuse(
   idDossier,
   variante = 'normal',
+  dateReception = '',
   base = apiBase(location.hostname, BACKEND),
 ) {
   const reponse = await fetch(`${base}/accuses`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ idDossier, variante }),
+    body: JSON.stringify({ idDossier, variante, dateReception }),
   });
   const corps = await reponse.json().catch(() => ({}));
   if (!reponse.ok) {
@@ -39,17 +44,19 @@ export async function envoyerAccuse(
 
 // US-14 : la SCPI envoie sa décision sur un dossier à SCPI Invest
 //   POST /decisions { idDossier, variante: acceptee | refusee | doublon | invalide,
-//                     libelleMotif } -> 201 { message }
+//                     libelleMotif, dateJouissance? } -> 201 { message } ; US-18 : date de
+//                     jouissance imposée à l'acceptation (vide : calculée au paiement)
 export async function envoyerDecision(
   idDossier,
   variante,
   libelleMotif = '',
+  dateJouissance = '',
   base = apiBase(location.hostname, BACKEND),
 ) {
   const reponse = await fetch(`${base}/decisions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ idDossier, variante, libelleMotif }),
+    body: JSON.stringify({ idDossier, variante, libelleMotif, dateJouissance }),
   });
   const corps = await reponse.json().catch(() => ({}));
   if (!reponse.ok) {
@@ -58,11 +65,67 @@ export async function envoyerDecision(
   return corps.message;
 }
 
+// US-18 : la SCPI prélève l'échéance suivante d'un mandat et en envoie le résultat
+//   POST /prelevements { idVersement, variante: effectue | rejete | doublon | invalide,
+//                        libelleMotif, datePrelevement?, dateJouissance? } -> 201 { message }
+//   US-18 : dates imposées (vides : échéance et jouissance calculées)
+export async function envoyerPrelevement(
+  idVersement,
+  variante,
+  libelleMotif = '',
+  dates = {},
+  base = apiBase(location.hostname, BACKEND),
+) {
+  const reponse = await fetch(`${base}/prelevements`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ idVersement, variante, libelleMotif, ...dates }),
+  });
+  const corps = await reponse.json().catch(() => ({}));
+  if (!reponse.ok) {
+    throw new Error(corps.message ?? `La société de gestion ne répond pas (${reponse.status}).`);
+  }
+  return corps.message;
+}
+
+// US-18 : la SCPI calcule (aperçu) ou verse les revenus d'une période aux placements d'une
+// SCPI
+//   POST /revenus { codeScpi, periodeDebut, periodeFin, montantParPart, variante: apercu |
+//                   verser | doublon | invalide } -> 201 { message: { lignes, envoyes } }
+export async function envoyerRevenus(demande, base = apiBase(location.hostname, BACKEND)) {
+  const reponse = await fetch(`${base}/revenus`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(demande),
+  });
+  const corps = await reponse.json().catch(() => ({}));
+  if (!reponse.ok) {
+    throw new Error(corps.message ?? `La société de gestion ne répond pas (${reponse.status}).`);
+  }
+  return corps.message;
+}
+
+// US-18, outil de test : SCPI Invest antidate la date de dépôt d'un dossier (même année)
+//   backend POST /outils/donnees-test/date-depot { numero, date } -> { numero, demandeLe }
+export async function antidaterDossier(numero, date, hostname = location.hostname) {
+  const reponse = await fetch(`${apiBase(hostname, 'backend')}/outils/donnees-test/date-depot`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ numero, date }),
+  });
+  const corps = await reponse.json().catch(() => ({}));
+  if (!reponse.ok) {
+    throw new Error(corps.message ?? `SCPI Invest ne répond pas (${reponse.status}).`);
+  }
+  return corps;
+}
+
 // Remise à zéro des données de test (dev) : les trois backends du parcours de souscription
 // vident leurs demandes, l'un après l'autre :
 //   backend             POST /outils/donnees-test/remise-a-zero -> { dossiers, messagesTraites }
-//   banque-investisseur POST /remise-a-zero -> { virements }
-//   societe-gestion     POST /remise-a-zero -> { decisions, virements, messagesBoite, kafka }
+//   banque-investisseur POST /remise-a-zero -> { virements, mouvements }
+//   societe-gestion     POST /remise-a-zero -> { decisions, virements, prelevements,
+//                                                revenus, messagesBoite, mandats, kafka }
 // Arrêt à la première étape en échec : les étapes déjà faites restent faites.
 export const ETAPES_REMISE_A_ZERO = [
   {

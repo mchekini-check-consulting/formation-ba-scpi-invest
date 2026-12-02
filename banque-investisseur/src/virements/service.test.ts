@@ -84,6 +84,17 @@ describe('virement de l’investisseur (US-15)', () => {
     expect(await service.liste()).toEqual([{ ...virement, emisLe: MAINTENANT.toISOString() }]);
   });
 
+  // US-18, outil de test : date choisie, passée ou future ; vide : aujourd'hui
+  it.each([
+    ['2026-01-15', '2026-01-15'],
+    ['2027-06-30', '2027-06-30'],
+    ['', '2026-11-24'],
+    [null, '2026-11-24'],
+  ])('date du virement %j : %s', async (date, attendue) => {
+    const { service } = preparer();
+    expect((await service.emettre(saisie({ dateExecution: date }))).dateExecution).toBe(attendue);
+  });
+
   it.each([['2999,99'], ['2999.99'], [2999.99]])('montant saisi %j : 2999,99 €', async (m) => {
     const { service } = preparer();
     expect((await service.emettre(saisie({ montant: m }))).montant).toBe(2999.99);
@@ -100,6 +111,9 @@ describe('virement de l’investisseur (US-15)', () => {
     [{ libelle: '   ' }, ERREURS.libelle],
     [{ libelle: 'x'.repeat(141) }, ERREURS.libelle],
     [{ libelle: undefined }, ERREURS.libelle],
+    [{ dateExecution: '24/11/2026' }, ERREURS.dateExecution],
+    [{ dateExecution: '2026-02-30' }, ERREURS.dateExecution],
+    [{ dateExecution: '1999-12-31' }, ERREURS.dateExecution],
   ])('saisie %j : 400 (%s), rien publié', async (champs, message) => {
     const { publier, service } = preparer();
     await expect(service.emettre(saisie(champs))).rejects.toMatchObject({ status: 400, message });

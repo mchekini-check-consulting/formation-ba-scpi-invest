@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { depotDecisionsMemoire, depotVirementsMemoire } from './db/depot-memoire.js';
+import {
+  depotDecisionsMemoire,
+  depotPrelevementsMemoire,
+  depotRevenusMemoire,
+  depotVirementsMemoire,
+} from './db/depot-memoire.js';
 import { creerBoite } from './kafka/boite.js';
 import { creerRemiseAZero } from './remise-a-zero.js';
 
@@ -21,24 +26,58 @@ async function preparer(purger: (() => Promise<Record<string, number>>) | null) 
     referenceVirement: null,
     dateJouissance: null,
   });
+  const prelevements = depotPrelevementsMemoire();
+  await prelevements.enregistrer(
+    { idMessage: 'p-1', idVersement: 'V-2002', datePrelevement: '2026-12-05', montant: 200 },
+    'TREU',
+  );
+  const revenus = depotRevenusMemoire();
+  await revenus.enregistrer({
+    idMessage: 'r-1',
+    referencePaiement: 'PRL-TREU-20261205-4HX8QA',
+    codeSCPI: 'TREU',
+    periodeDebut: '2026-10',
+    periodeFin: '2026-12',
+    montantParPart: 2.5,
+    nombreParts: 1,
+    moisEnJouissance: 3,
+    montant: 2.5,
+    dateVersement: '2027-01-15',
+  });
   const boite = creerBoite();
   boite.ajouter({ partition: 0, offset: 0, valeur: '{"idMessage":"a"}' });
-  const remise = creerRemiseAZero({ decisions, virements, boite, purger });
-  return { remise, decisions, virements, boite };
+  const mandats = creerBoite();
+  mandats.ajouter({ partition: 0, offset: 0, valeur: '{"idMessage":"m"}' });
+  mandats.ajouter({ partition: 0, offset: 1, valeur: '{"idMessage":"n"}' });
+  const remise = creerRemiseAZero({
+    decisions,
+    virements,
+    prelevements,
+    revenus,
+    boite,
+    mandats,
+    purger,
+  });
+  return { remise, decisions, virements, prelevements, revenus, boite, mandats };
 }
 
 describe('remise à zéro des données de test de la SCPI', () => {
   it('base, boîte et messages Kafka effacés', async () => {
     const purger = vi.fn().mockResolvedValue({ 'scpi.souscription.dossier.v1': 1 });
-    const { remise, decisions, virements, boite } = await preparer(purger);
+    const { remise, decisions, virements, prelevements, boite, mandats } = await preparer(purger);
     expect(await remise.remettreAZero()).toEqual({
       decisions: 2,
       virements: 1,
+      prelevements: 1,
+      revenus: 1,
       messagesBoite: 1,
+      mandats: 2,
       kafka: { active: true, messagesEffaces: { 'scpi.souscription.dossier.v1': 1 } },
     });
     expect(await decisions.parDossier()).toEqual({});
     expect(await virements.liste()).toEqual([]);
+    expect(await prelevements.parVersement()).toEqual({});
+    expect(mandats.liste()).toEqual([]);
     expect(boite.liste()).toEqual([]);
     expect(boite.compteurs()).toEqual({ lus: 0, doublons: 0, invalides: 0 });
   });

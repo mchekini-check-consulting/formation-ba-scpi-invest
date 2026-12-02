@@ -6,6 +6,7 @@ import { photoScpi } from '../catalogue/photos.js';
 import { AUCUN_RESULTAT } from './filtres.js';
 import { AUCUN_INVESTISSEMENT } from './investissements.js';
 import { ERREUR_VERSEMENTS } from './versements-programmes.js';
+import { ERREUR_REVENUS_RECUS } from './revenus-recus.js';
 import Portefeuille, { ERREUR_CHARGEMENT } from './Portefeuille.jsx';
 
 afterEach(() => {
@@ -103,6 +104,7 @@ async function afficher(options = {}) {
   const props = {
     lister: vi.fn().mockResolvedValue(PORTEFEUILLE),
     listerVersements: vi.fn().mockResolvedValue({ versements: [] }),
+    listerRevenus: vi.fn().mockResolvedValue({ revenus: [], total: 0 }),
     allerA: vi.fn(),
     seDeconnecter: vi.fn().mockResolvedValue(undefined),
     chargerIdentite: () => Promise.resolve({ nomComplet: '', email: '', profil: null }),
@@ -700,6 +702,73 @@ describe('Mon portefeuille : mes versements programmés (US-21)', () => {
   it('session expirée : pas de message en plus (renvoi vers la connexion)', async () => {
     await afficher({
       listerVersements: vi.fn().mockRejectedValue(new ErreurApi(401, 'Session expirée')),
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+// US-18 (SCPI-266) : bloc « Revenus reçus »
+describe('Mon portefeuille : revenus reçus (US-18)', () => {
+  const REVENUS = {
+    revenus: [
+      {
+        id: 2,
+        scpiNom: 'Transitions Europe',
+        numeroDossier: 'BS-2026-001050',
+        periodeDebut: '2026-10',
+        periodeFin: '2026-12',
+        nombreParts: 5,
+        montant: 12.5,
+        verseLe: '2027-01-15',
+      },
+    ],
+    total: 12.5,
+  };
+  const bloc = () => screen.queryByRole('region', { name: 'Revenus reçus' });
+
+  it('revenus versés : bloc sous « Mes versements programmés », total en tête', async () => {
+    await afficher({
+      listerVersements: vi.fn().mockResolvedValue({
+        versements: [
+          {
+            id: 1,
+            scpiId: 8,
+            scpiNom: 'Iroko Zen',
+            nombreParts: 1,
+            montant: 202,
+            intervalleMois: 3,
+            prochaineEcheanceLe: '2026-12-05',
+            cumulVerse: 404,
+            statut: 'actif',
+            dernierRejet: null,
+          },
+        ],
+      }),
+      listerRevenus: vi.fn().mockResolvedValue(REVENUS),
+    });
+    expect(within(bloc()).getByText('Total reçu').nextSibling.textContent).toMatch(/12,50\s€/);
+    expect(within(bloc()).getByRole('cell', { name: 'BS-2026-001050' })).toBeTruthy();
+    const titres = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(titres.indexOf('Revenus reçus')).toBe(titres.indexOf('Mes versements programmés') + 1);
+  });
+
+  it('aucun revenu : bloc non affiché', async () => {
+    await afficher();
+    expect(bloc()).toBeNull();
+  });
+
+  it('erreur du backend : message compréhensible, le reste du portefeuille reste affiché', async () => {
+    await afficher({
+      listerRevenus: vi.fn().mockRejectedValue(new ErreurApi(503, 'indisponible')),
+    });
+    expect(screen.getByRole('alert').textContent).toBe(ERREUR_REVENUS_RECUS);
+    expect(screen.getByRole('heading', { name: 'Mes investissements' })).toBeTruthy();
+    expect(bloc()).toBeNull();
+  });
+
+  it('session expirée : pas de message en plus', async () => {
+    await afficher({
+      listerRevenus: vi.fn().mockRejectedValue(new ErreurApi(401, 'Session expirée')),
     });
     expect(screen.queryByRole('alert')).toBeNull();
   });

@@ -156,3 +156,42 @@ describe('virements reçus par la SCPI (US-15)', () => {
     expect((await reception.liste()).map((v) => v.idMessage)).toEqual(['v-2', 'v-1']);
   });
 });
+
+describe('jouissance imposée à l’acceptation (US-18, outil de test)', () => {
+  async function avecJouissance(jouissanceImposee: string) {
+    const publier = vi.fn().mockResolvedValue(undefined);
+    const decisions = depotDecisionsMemoire();
+    await decisions.enregistrer(
+      { idMessage: 'd-1', idDossier: DOSSIER, decision: 'ACCEPTEE', referenceVirement: REFERENCE },
+      { codeScpi: 'COME', montant: 3000, delaiJouissance: 5, jouissanceImposee },
+    );
+    const reception = creerReceptionVirements(
+      publier,
+      TOPIC_PAIEMENT,
+      depotVirementsMemoire(),
+      decisions,
+      () => 'p-1',
+    );
+    return { publier, reception };
+  }
+
+  it('jouissance imposée : reprise dans le paiement à la place du calcul', async () => {
+    const { publier, reception } = await avecJouissance('2026-02-01');
+    await reception.recevoir(virement({ dateExecution: '2026-01-15' }), '0-1');
+    expect(publier).toHaveBeenCalledWith(
+      TOPIC_PAIEMENT,
+      DOSSIER,
+      expect.objectContaining({ datePaiement: '2026-01-15', dateJouissance: '2026-02-01' }),
+    );
+  });
+
+  it('jouissance imposée avant le virement : anomalie, rien envoyé', async () => {
+    const { publier, reception } = await avecJouissance('2026-01-01');
+    const recu = await reception.recevoir(virement({ dateExecution: '2026-01-15' }), '0-1');
+    expect(recu).toMatchObject({
+      statut: 'anomalie',
+      motifAnomalie: ANOMALIES.jouissanceAvantVirement,
+    });
+    expect(publier).not.toHaveBeenCalled();
+  });
+});

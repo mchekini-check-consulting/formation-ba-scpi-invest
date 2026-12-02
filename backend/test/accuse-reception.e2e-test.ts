@@ -62,7 +62,9 @@ describe('accusé de réception de la SCPI (e2e)', () => {
 
   beforeEach(async () => {
     publier.mockClear();
-    await pool.query('truncate versement_programme, dossier_investissement, message_recu');
+    await pool.query(
+      'truncate revenu_recu, versement_programme, dossier_investissement, message_recu',
+    );
   });
 
   it('accusé de réception : « Demande envoyée » -> « Demande reçue » avec la date', async () => {

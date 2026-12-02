@@ -61,6 +61,10 @@ export function ecouterKafka(
   // un par un dans l'ordre ; une erreur (Kafka indisponible pour le paiement...) relance la
   // lecture depuis le début, les virements déjà traités sont ignorés
   recevoirVirement?: (valeur: string | null, position: string) => Promise<unknown>,
+  // US-18 : mandats de versement programmé publiés par SCPI Invest (topic
+  // config.topicMandat, US-17), rangés en mémoire comme les dossiers (IBAN et KYC : jamais
+  // en base ni dans les logs)
+  mandats?: Pick<Boite, 'ajouter'>,
 ) {
   let fileVirements: Promise<unknown> = Promise.resolve();
   const etat: EtatLecture = {
@@ -91,7 +95,11 @@ export function ecouterKafka(
     lecteur = creerLecteur(config);
     try {
       const flux = await lecteur.consume({
-        topics: recevoirVirement ? [config.topic, config.topicVirement] : [config.topic],
+        topics: [
+          config.topic,
+          ...(recevoirVirement ? [config.topicVirement] : []),
+          ...(mandats ? [config.topicMandat] : []),
+        ],
         mode: MessagesStreamModes.EARLIEST,
         autocommit: false,
       });
@@ -109,7 +117,8 @@ export function ecouterKafka(
             .catch((err: unknown) => reprendre(err));
           return;
         }
-        boite.ajouter({
+        const destination = mandats && m.topic === config.topicMandat ? mandats : boite;
+        destination.ajouter({
           partition: m.partition,
           offset: m.offset,
           cle: m.key ?? null,

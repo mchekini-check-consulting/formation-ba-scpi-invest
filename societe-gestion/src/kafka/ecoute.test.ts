@@ -140,6 +140,54 @@ describe('lecture Kafka de la société de gestion', () => {
     await ecoute.arreter();
   });
 
+  it('mandats (US-18) : topic lu en plus, rangés à part des dossiers', async () => {
+    const flux = new EventEmitter();
+    const lecteur = fauxLecteur(async () => flux);
+    const boite = creerBoite();
+    const mandats = creerBoite();
+    const config = {
+      ...CONFIG,
+      topicVirement: 'banque.virement.v1',
+      topicMandat: 'scpi.versement-programme.mandat.v1',
+    } as KafkaConfig;
+    const ecoute = ecouterKafka(
+      boite,
+      config,
+      captureLogs().log,
+      () => lecteur,
+      1000,
+      vi.fn(),
+      mandats,
+    );
+    await vi.waitFor(() => expect(ecoute.etat().connecte).toBe(true));
+    expect(lecteur.consume).toHaveBeenCalledWith(
+      expect.objectContaining({
+        topics: [
+          'scpi.souscription.dossier.v1',
+          'banque.virement.v1',
+          'scpi.versement-programme.mandat.v1',
+        ],
+      }),
+    );
+    flux.emit('data', {
+      topic: 'scpi.versement-programme.mandat.v1',
+      partition: 0,
+      offset: 3n,
+      key: 'V-2002',
+      value: '{"idMessage":"m","idVersement":"V-2002"}',
+    });
+    flux.emit('data', {
+      topic: 'scpi.souscription.dossier.v1',
+      partition: 0,
+      offset: 4n,
+      key: 'BS-2026-001041',
+      value: '{"idMessage":"d"}',
+    });
+    expect(mandats.liste()).toEqual([expect.objectContaining({ cle: 'V-2002' })]);
+    expect(boite.liste()).toEqual([expect.objectContaining({ cle: 'BS-2026-001041' })]);
+    await ecoute.arreter();
+  });
+
   it('virement en erreur : lecture relancée depuis le début', async () => {
     vi.useFakeTimers();
     const flux = [new EventEmitter(), new EventEmitter()];

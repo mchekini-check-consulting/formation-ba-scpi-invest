@@ -1,5 +1,6 @@
-/* Écran de test « Boîte de réception de la SCPI » (dev), maquette « B · Boîte de
-   réception ». Charte commune dans index.css ; tout sous .boite-scpi. */
+/* Écran de test « Boîte de réception de la SCPI » (dev), maquette « A · Back-office »
+   (choix du BA, 02/12/2026) : menu par sujet à gauche, contenu à droite. Charte commune
+   dans index.css ; tout sous .boite-scpi. */
 
 .boite-scpi__corps {
   display: grid;
@@ -257,6 +258,179 @@
   border-radius: 8px;
   padding: 8px 12px;
   background: #fff;
+}
+
+/* Champs à la même hauteur dans tous les navigateurs (listes et mois sur mesure compris) */
+.boite-scpi__refus input,
+.liste-deroulante__bouton {
+  box-sizing: border-box;
+  height: 40px;
+}
+
+.boite-scpi__refus input[aria-invalid='true'] {
+  border-color: var(--rouge);
+}
+
+/* Champ sur mesure (liste déroulante, mois) : même mise en page qu'un label du formulaire */
+.boite-scpi__champ {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  flex: 1 1 280px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--encre-douce);
+}
+
+.liste-deroulante__bouton {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--ligne);
+  border-radius: 8px;
+  background: #fff;
+  font: 14px var(--sans);
+  color: var(--encre);
+  text-align: left;
+  cursor: pointer;
+}
+
+.liste-deroulante__bouton:hover,
+.liste-deroulante__bouton[aria-expanded='true'] {
+  border-color: var(--bleu-vif);
+}
+
+.liste-deroulante__bouton svg {
+  flex: none;
+  color: var(--discret);
+  transition: transform 0.15s;
+}
+
+.liste-deroulante__bouton[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.liste-deroulante__valeur {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.liste-deroulante__options,
+.choix-mois__fenetre {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  border: 1px solid var(--ligne);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgb(14 26 51 / 14%);
+}
+
+.liste-deroulante__options {
+  min-width: 100%;
+  width: max-content;
+  max-width: min(640px, 90vw);
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+
+.liste-deroulante__options li {
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 14px;
+  color: var(--encre);
+  cursor: pointer;
+}
+
+.liste-deroulante__options li[aria-selected='true'] {
+  font-weight: 600;
+}
+
+.liste-deroulante__options .liste-deroulante__option--active {
+  background: var(--bleu-ciel);
+}
+
+.choix-mois__ouvrir {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--encre-douce);
+  cursor: pointer;
+}
+
+.choix-mois__ouvrir:hover,
+.choix-mois__ouvrir[aria-expanded='true'] {
+  background: var(--papier);
+  color: var(--encre);
+}
+
+.choix-mois input {
+  padding-right: 40px;
+}
+
+.choix-mois__fenetre {
+  width: 252px;
+  padding: 10px;
+}
+
+.choix-mois__annee {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: var(--encre);
+}
+
+.choix-mois__annee button,
+.choix-mois__mois button {
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: 14px var(--sans);
+  color: var(--encre);
+  cursor: pointer;
+}
+
+.choix-mois__annee button {
+  width: 30px;
+  height: 30px;
+  font-size: 18px;
+}
+
+.choix-mois__mois {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.choix-mois__mois button {
+  padding: 8px 0;
+}
+
+.choix-mois__annee button:hover,
+.choix-mois__mois button:hover {
+  background: var(--papier);
+}
+
+.choix-mois__mois button[aria-pressed='true'] {
+  background: var(--bleu);
+  color: #fff;
 }
 
 .boite-scpi .badge {
@@ -573,4 +747,388 @@
   .boite-scpi__chiffres {
     grid-template-columns: repeat(2, 1fr);
   }
+}
+
+/* US-18 : mandats de versement programmé et leurs prélèvements */
+.boite-scpi__mandats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.boite-scpi__mandat {
+  border: 1px solid var(--bordure, #e2e8f0);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.boite-scpi__mandat h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.boite-scpi__echeance {
+  align-self: center;
+  margin-right: 8px;
+}
+
+/* ---------- Maquette A : menu latéral et contenu ---------- */
+.boite-scpi__app {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.boite-scpi__menu {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  background: var(--nuit);
+  color: var(--texte-sur-nuit);
+  border-radius: 18px;
+  padding: 18px 14px;
+  min-height: calc(100vh - 140px);
+  /* Colonne bornée à la largeur du menu : un contenu large (bouton, bilan) revient à la ligne
+     au lieu d'élargir le menu */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto 1fr;
+}
+
+.boite-scpi__menu .pastille-dev {
+  justify-self: start;
+}
+
+.boite-scpi__menu nav {
+  display: grid;
+  gap: 2px;
+}
+
+.boite-scpi__menu-titre {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--bleu-pied);
+  margin: 0 10px 6px;
+}
+
+.boite-scpi__section {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: none;
+  background: none;
+  color: inherit;
+  font: 500 15px var(--sans);
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.boite-scpi__section:hover {
+  background: rgb(255 255 255 / 6%);
+}
+
+.boite-scpi__section b {
+  font-size: 12px;
+  font-weight: 600;
+  background: rgb(255 255 255 / 10%);
+  padding: 1px 8px;
+  border-radius: 99px;
+}
+
+.boite-scpi__section--active {
+  background: rgb(31 181 168 / 16%);
+  color: #fff;
+  box-shadow: inset 3px 0 0 #1fb5a8;
+}
+
+.boite-scpi__section--active b {
+  background: #1fb5a8;
+  color: var(--nuit);
+}
+
+.boite-scpi__kafka {
+  display: grid;
+  gap: 4px;
+  background: rgb(255 255 255 / 5%);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+/* Sur le menu bleu nuit : vert si Kafka est connecté, rouge sinon (injoignable ou désactivé),
+   en teintes claires pour rester lisibles sur le fond sombre */
+.boite-scpi__kafka .boite-scpi__etat {
+  color: #ff8a7a;
+  font-weight: 600;
+}
+
+.boite-scpi__kafka .boite-scpi__etat--on {
+  color: #5fd39a;
+}
+
+.boite-scpi__kafka .boite-scpi__mono {
+  font-size: 11px;
+  color: var(--bleu-pied);
+  overflow-wrap: anywhere;
+}
+
+.boite-scpi__menu .boite-scpi__remise {
+  align-self: end;
+}
+
+.boite-scpi__menu .boite-scpi__remise .btn {
+  white-space: normal;
+}
+
+.boite-scpi__menu .boite-scpi__remise .btn--rouge {
+  width: 100%;
+  background: none;
+  border: 1px dashed rgb(214 87 69 / 60%);
+  color: #f3a597;
+}
+
+.boite-scpi__menu .boite-scpi__confirmation,
+.boite-scpi__menu .boite-scpi__succes,
+.boite-scpi__menu .boite-scpi__erreur {
+  color: var(--encre);
+  font-size: 13px;
+}
+
+/* Filtres de la liste des dossiers */
+.boite-scpi__filtres {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 0 12px 10px;
+}
+
+.boite-scpi__filtre {
+  border: 1px solid var(--sable);
+  background: none;
+  border-radius: 99px;
+  padding: 3px 10px;
+  font: 500 12px var(--sans);
+  color: var(--encre-douce);
+  cursor: pointer;
+}
+
+.boite-scpi__filtre--actif {
+  background: var(--encre);
+  border-color: var(--encre);
+  color: #fff;
+}
+
+/* Étapes du dossier : reçu, décision, virement rapproché */
+.boite-scpi__etapes {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.boite-scpi__etape {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--discret);
+}
+
+.boite-scpi__etape::before {
+  content: '';
+  position: absolute;
+  top: 13px;
+  left: -50%;
+  width: 100%;
+  height: 2px;
+  background: var(--sable);
+}
+
+.boite-scpi__etape:first-child::before {
+  display: none;
+}
+
+.boite-scpi__etape > span {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--cadre);
+  border: 2px solid var(--sable);
+  font-weight: 700;
+}
+
+.boite-scpi__etape--faite {
+  color: var(--encre);
+  font-weight: 600;
+}
+
+.boite-scpi__etape--faite::before {
+  background: #1fb5a8;
+}
+
+.boite-scpi__etape--faite > span {
+  background: #1fb5a8;
+  border-color: #1fb5a8;
+  color: #fff;
+}
+
+.boite-scpi__etape--refus > span {
+  background: var(--rouge);
+  border-color: var(--rouge);
+}
+
+.boite-scpi__etape small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--discret);
+}
+
+/* Volet replié : investisseur, KYC et justificatifs */
+.boite-scpi__volet {
+  border: 1px solid var(--ligne);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.boite-scpi__volet-titre {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border: none;
+  background: none;
+  padding: 13px 16px;
+  font: 600 15px var(--sans);
+  color: var(--encre);
+  cursor: pointer;
+  text-align: left;
+}
+
+.boite-scpi__volet-titre small {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--discret);
+}
+
+.boite-scpi__volet-titre::after {
+  content: '▸';
+  color: var(--discret);
+  transition: transform 0.2s;
+}
+
+.boite-scpi__volet-titre[aria-expanded='true']::after {
+  transform: rotate(90deg);
+}
+
+.boite-scpi__volet .boite-scpi__details {
+  margin: 0 16px 16px;
+}
+
+@media (max-width: 1000px) {
+  .boite-scpi__app {
+    grid-template-columns: 1fr;
+  }
+
+  .boite-scpi__menu {
+    position: static;
+    min-height: 0;
+  }
+}
+
+.boite-scpi__nom-scpi {
+  font-weight: 600;
+  color: var(--encre);
+}
+
+/* Maquette A : sections virements, mandats et revenus présentées en carte */
+.boite-scpi__app .boite-scpi__virements {
+  background: var(--cadre);
+  border: 1px solid var(--ligne);
+  border-radius: 18px;
+  padding: 18px 20px;
+  box-shadow: 0 12px 30px -18px rgb(14 26 51 / 25%);
+}
+
+.boite-scpi__app .boite-scpi__virements h2 {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 20px;
+  margin: 0 0 4px;
+}
+
+/* Toute la largeur (demande du BA, 02/12/2026). La règle .outils de la barre de recherche
+   du catalogue (Indicateurs.css) s'applique aussi à cette page (même nom de classe) :
+   marges latérales de 70 px et position collante, annulées ici. */
+.cadre.outils.boite-scpi {
+  position: static;
+  margin: 0;
+  max-width: none;
+  border-radius: 36px;
+}
+
+/* US-18 : dates de test facultatives (dépôt, réception, jouissance, prélèvement) */
+.boite-scpi__dates-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px 14px;
+  margin: 0;
+  padding: 10px 14px 12px;
+  border: 1px dashed var(--sable);
+  border-radius: 12px;
+  background: var(--papier);
+}
+
+.boite-scpi__dates-test legend {
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--encre-douce);
+}
+
+.boite-scpi__dates-test > div {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+
+.boite-scpi__dates-test label {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--discret);
+}
+
+.boite-scpi__dates-test input {
+  padding: 6px 8px;
+  border: 1px solid var(--sable);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  color: var(--encre);
+}
+
+.boite-scpi__dates-test p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.boite-scpi__dates-test .boite-scpi__aide {
+  font-size: 12px;
 }

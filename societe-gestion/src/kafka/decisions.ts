@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { ErreurEnvoi, FORMAT_DOSSIER, KAFKA_DESACTIVE, type Publier } from './accuses.js';
 import type { DossierRecu } from './boite.js';
+import { dateSaisie } from './dates.js';
 
 // Outil de test (EN-04 RG2, US-14) : la SCPI simulée envoie à SCPI Invest sa décision sur
 // un dossier, sur scpi.souscription.decision.v1 (contrat C3 : idMessage, idDossier,
@@ -71,14 +72,19 @@ export type DecisionEnvoyee = {
   envoyeeLe: string; // ISO 8601
 };
 
-// US-15 : ce que la SCPI attend d'un dossier accepté, retrouvé par la référence du virement
-export type Attendu = DossierRecu & { idDossier: string };
+// US-15 : ce que la SCPI attend d'un dossier accepté, retrouvé par la référence du virement.
+// US-18, outil de test : date de jouissance imposée à l'acceptation (AAAA-MM-JJ), à la place
+// de la date calculée au paiement ; null : calculée.
+export type Attendu = DossierRecu & { idDossier: string; jouissanceImposee?: string | null };
 
 // Décisions envoyées, gardées en base (src/db/depots.ts) : elles survivent à un
 // redémarrage du simulateur (déploiement en dev)
 export type DepotDecisions = {
   // dossier : repris du dossier reçu pour une acceptation (US-15), absent pour un refus
-  enregistrer(message: MessageDecision, dossier?: DossierRecu): Promise<void>;
+  enregistrer(
+    message: MessageDecision,
+    dossier?: DossierRecu & { jouissanceImposee?: string },
+  ): Promise<void>;
   // Dernière décision envoyée pour ce dossier (variante doublon), ou null
   derniere(idDossier: string): Promise<MessageDecision | null>;
   // Décisions envoyées par dossier, de la plus récente à la plus ancienne
@@ -137,6 +143,7 @@ export function creerEnvoiDecisions(
       idDossier: unknown,
       variante: unknown,
       libelleMotif: unknown = '',
+      dateJouissance?: unknown,
     ): Promise<MessageDecision> {
       if (typeof idDossier !== 'string' || !FORMAT_DOSSIER.test(idDossier)) {
         throw new ErreurEnvoi(400, 'idDossier attendu au format BS-<année>-<numéro>.');
@@ -148,6 +155,8 @@ export function creerEnvoiDecisions(
       if (motif.length > LONGUEUR_MAX_MOTIF) {
         throw new ErreurEnvoi(400, `libelleMotif : ${LONGUEUR_MAX_MOTIF} caractères au plus.`);
       }
+      const jouissanceImposee =
+        variante === 'acceptee' ? dateSaisie(dateJouissance, 'dateJouissance') : undefined;
       if (!publier) throw new ErreurEnvoi(503, KAFKA_DESACTIVE);
 
       // US-15 : la SCPI n'accepte qu'un dossier qu'elle a reçu (montant et code à reprendre)
@@ -180,7 +189,10 @@ export function creerEnvoiDecisions(
       // Enregistrée seulement une fois publiée : une décision non envoyée n'apparaît pas
       await publier(topic, idDossier, message);
       if (variante === 'acceptee' || variante === 'refusee') {
-        await depot.enregistrer(message, dossier ?? undefined);
+        await depot.enregistrer(
+          message,
+          dossier ? { ...dossier, ...(jouissanceImposee ? { jouissanceImposee } : {}) } : undefined,
+        );
       }
       return message;
     },

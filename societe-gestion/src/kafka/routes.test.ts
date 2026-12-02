@@ -4,8 +4,14 @@ import { createApp } from '../app.js';
 import { captureLogs } from '../logging/capture.js';
 import { creerEnvoiAccuses } from './accuses.js';
 import { creerBoite } from './boite.js';
-import { depotDecisionsMemoire } from '../db/depot-memoire.js';
+import {
+  depotDecisionsMemoire,
+  depotPrelevementsMemoire,
+  depotRevenusMemoire,
+} from '../db/depot-memoire.js';
 import { creerEnvoiDecisions } from './decisions.js';
+import { creerEnvoiPrelevements } from './prelevements.js';
+import { creerVersementRevenus } from './revenus.js';
 import { routesBoite } from './routes.js';
 import type { VirementRecu } from './virements.js';
 
@@ -27,6 +33,32 @@ function application() {
     cle: 'BS-2026-000001',
     valeur: '{"idMessage":"a","idDossier":"BS-2026-000001"}',
   });
+  // US-18 : un mandat reçu (V-2002, 1 part à 200 € tous les 3 mois à partir du 05/12/2026)
+  const mandats = creerBoite();
+  mandats.ajouter({ partition: 0, offset: 0, cle: 'V-2002', valeur: MANDAT });
+  const prelevements = creerEnvoiPrelevements(
+    publier,
+    { prelevement: 'scpi.versement-programme.prelevement.v1', mouvement: 'banque.mouvement.v1' },
+    depotPrelevementsMemoire(),
+    (idVersement) => mandats.mandat(idVersement),
+  );
+  const revenus = creerVersementRevenus(
+    publier,
+    { distribution: 'scpi.revenus.distribution.v1', mouvement: 'banque.mouvement.v1' },
+    depotRevenusMemoire(),
+    async () => [
+      {
+        referencePaiement: 'PRL-TREU-20261205-4HX8QA',
+        origine: 'V-2002',
+        codeScpi: 'TREU',
+        nomScpi: 'Transitions Europe',
+        type: 'PLEINE_PROPRIETE',
+        nombreParts: 1,
+        dateJouissance: '2026-10-01',
+        dureeDemembrement: null,
+      },
+    ],
+  );
   return createApp(vi.fn(), captureLogs().log, [
     routesBoite(
       boite,
@@ -35,9 +67,23 @@ function application() {
       decisions,
       { liste: async () => [VIREMENT] },
       { remettreAZero: async () => REMISE },
+      { mandats, prelevements, revenus },
     ),
   ]);
 }
+
+const MANDAT = JSON.stringify({
+  idMessage: 'm-1',
+  idVersement: 'V-2002',
+  codeSCPI: 'TREU',
+  delaiJouissance: 5,
+  nombreParts: 1,
+  prixPart: 200,
+  montant: 200,
+  intervalleMois: 3,
+  datePremierPrelevement: '2026-12-05',
+  iban: 'FR7630006000011234567890189',
+});
 
 const VIREMENT: VirementRecu = {
   idMessage: 'v-1',
@@ -57,7 +103,10 @@ const VIREMENT: VirementRecu = {
 const REMISE = {
   decisions: 2,
   virements: 1,
+  prelevements: 4,
+  revenus: 5,
   messagesBoite: 3,
+  mandats: 1,
   kafka: { active: true as const, messagesEffaces: { 'scpi.souscription.dossier.v1': 3 } },
 };
 
@@ -191,6 +240,12 @@ describe('GET /messages (boîte de réception, dev)', () => {
         compteurs: { lus: 1, doublons: 0, invalides: 0 },
         messages: [{ cle: 'BS-2026-000001', message: { idDossier: 'BS-2026-000001' } }],
         virements: [VIREMENT],
+        mandats: [expect.objectContaining({ idVersement: 'V-2002', codeScpi: 'TREU' })],
+        prelevements: { 'V-2002': { prochaineEcheance: '2026-12-05', envoyes: [] } },
+        revenus: {
+          scpis: [{ code: 'TREU', nom: 'Transitions Europe', placements: ['V-2002'] }],
+          envoyes: [],
+        },
       });
     },
   );
@@ -200,5 +255,77 @@ describe('GET /messages (boîte de réception, dev)', () => {
       .get('/messages')
       .set('Host', host)
       .expect(404, { message: 'introuvable' });
+  });
+});
+
+describe('POST /prelevements (US-18, dev)', () => {
+  it('prélèvement effectué : 201 avec le message publié', async () => {
+    const res = await request(application())
+      .post('/prelevements')
+      .set('Host', DEV)
+      .send({ idVersement: 'V-2002', variante: 'effectue' })
+      .expect(201);
+    expect(res.body.message).toMatchObject({
+      idVersement: 'V-2002',
+      resultat: 'EFFECTUE',
+      datePrelevement: '2026-12-05',
+      montant: 200,
+      dateJouissance: '2027-06-01', // 01/01/2027 + délai de 5 mois
+    });
+  });
+
+  it('versement sans mandat reçu : 409 avec le message', async () => {
+    const res = await request(application())
+      .post('/prelevements')
+      .set('Host', DEV)
+      .send({ idVersement: 'V-9999', variante: 'rejete' })
+      .expect(409);
+    expect(res.body.message).toBe('Mandat absent de la boîte de la SCPI : rien à prélever.');
+  });
+
+  it('fermé ailleurs qu’en dev : 404', async () => {
+    await request(application())
+      .post('/prelevements')
+      .set('Host', QUALIF)
+      .send({ idVersement: 'V-2002', variante: 'effectue' })
+      .expect(404);
+  });
+});
+
+describe('POST /revenus (US-18, dev)', () => {
+  const demande = {
+    codeScpi: 'TREU',
+    periodeDebut: '2026-10',
+    periodeFin: '2026-12',
+    montantParPart: 2.5,
+  };
+
+  it('aperçu : 201 avec les lignes calculées', async () => {
+    const res = await request(application())
+      .post('/revenus')
+      .set('Host', DEV)
+      .send({ ...demande, variante: 'apercu' })
+      .expect(201);
+    expect(res.body.message).toEqual({
+      lignes: [expect.objectContaining({ origine: 'V-2002', montant: 2.5, statut: 'a_verser' })],
+      envoyes: [],
+    });
+  });
+
+  it('demande invalide : 400 avec le message', async () => {
+    const res = await request(application())
+      .post('/revenus')
+      .set('Host', DEV)
+      .send({ ...demande, montantParPart: -1, variante: 'verser' })
+      .expect(400);
+    expect(res.body.message).toBe('montantParPart : nombre entre 0 et 1000 €.');
+  });
+
+  it('fermé ailleurs qu’en dev : 404', async () => {
+    await request(application())
+      .post('/revenus')
+      .set('Host', QUALIF)
+      .send({ ...demande, variante: 'apercu' })
+      .expect(404);
   });
 });
