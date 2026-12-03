@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { lireSelection, meilleureValeur, montantMinimalCommun, revenuEstime } from './calculs.js';
+import {
+  libelleEvolution,
+  lireSelection,
+  meilleureValeur,
+  montantMinimalCommun,
+  revenuEstime,
+} from './calculs.js';
 
 const COMETE = { prixPart: 250, tauxDistribution: 8, minimum: 5000 };
 const CORUM = { prixPart: 1135, tauxDistribution: 6.05, minimum: 1135 };
@@ -78,5 +84,29 @@ describe('Comparateur (US-04) : meilleure valeur d’une ligne', () => {
   it('égalité, ou moins de 2 valeurs connues : aucune', () => {
     expect(meilleureValeur([8, 8, 6], 'max')).toBeNull();
     expect(meilleureValeur([150000000, null, null], 'max')).toBeNull();
+  });
+});
+
+describe('Comparateur (US-04) : libellé de l’évolution du prix de part (AN-17)', () => {
+  const periode = (debut, fin) => ({
+    evolutionPrix: { debut: { annee: debut, prix: 100 }, fin: { annee: fin, prix: 110 } },
+  });
+  const SANS = { evolutionPrix: null };
+
+  it('période commune aux SCPI choisies : nombre d’années et années', () => {
+    expect(libelleEvolution([periode(2024, 2025), periode(2024, 2025), null])).toBe(
+      'Évolution du prix de part sur 1 an (2024–2025)',
+    );
+    expect(libelleEvolution([periode(2020, 2025), SANS, null])).toBe(
+      'Évolution du prix de part sur 5 ans (2020–2025)',
+    );
+  });
+
+  it('sans historique ou périodes différentes : libellé sans période', () => {
+    expect(libelleEvolution([SANS, SANS, null])).toBe('Évolution du prix de part');
+    expect(libelleEvolution([null, null, null])).toBe('Évolution du prix de part');
+    expect(libelleEvolution([periode(2020, 2025), periode(2024, 2025)])).toBe(
+      'Évolution du prix de part',
+    );
   });
 });

@@ -10,6 +10,9 @@ import {
   filtrerCodePostal,
   filtrerTelephone,
   messageCodePostal,
+  telephoneE164,
+  telephoneLisible,
+  telephoneSaisi,
   telephoneValide,
 } from './coordonnees.js';
 
@@ -68,8 +71,47 @@ describe('téléphone selon l’indicatif', () => {
 
   it('autre caractère que chiffres et espaces : refusé', () => {
     expect(telephoneValide('01.46.00.12.34', 'France')).toBe(false);
-    expect(telephoneValide('+33 6 12 34 56 78', 'France')).toBe(false);
+    expect(telephoneValide('6+12345678', 'France')).toBe(false);
     expect(chiffresNationaux('06 12', 'France')).toBe('612');
+  });
+
+  it('numéro déjà enregistré en E.164 (AN-25) : accepté', () => {
+    expect(telephoneValide('+33612345678', 'France')).toBe(true);
+    expect(telephoneValide('+33 6 12 34 56 78', 'France')).toBe(true);
+    expect(telephoneValide('+33 6 12', 'France')).toBe(false);
+    expect(chiffresNationaux('+33 0612345678', 'France')).toBe('612345678');
+    // sans « + », 33 n'est pas pris pour l'indicatif
+    expect(chiffresNationaux('33612', 'France')).toBe('33612');
+  });
+});
+
+describe('téléphone : E.164 et affichage (AN-25)', () => {
+  it('enregistré en E.164 quelle que soit la saisie', () => {
+    for (const saisi of ['0612345678', '06 12 34 56 78', '+33612345678', '+33 0612345678']) {
+      expect(telephoneE164(saisi, 'France')).toBe('+33612345678');
+    }
+    expect(telephoneE164('01 34 56 78 90', 'France')).toBe('+33134567890');
+    expect(telephoneE164('', 'France')).toBe('');
+  });
+
+  it('affiché « +33 6 12 34 56 78 », anciennes formes comprises', () => {
+    for (const enregistre of [
+      '+33612345678',
+      '0612345678',
+      '06 12 34 56 78',
+      '+33 0612345678',
+      '+33 06 12 34 56 78',
+    ]) {
+      expect(telephoneLisible(enregistre, 'France')).toBe('+33 6 12 34 56 78');
+    }
+    expect(telephoneLisible('0134567890', 'France')).toBe('+33 1 34 56 78 90');
+    expect(telephoneLisible('', 'France')).toBe('');
+  });
+
+  it('zone de saisie : E.164 remis au format national, saisie en cours inchangée', () => {
+    expect(telephoneSaisi('+33612345678', 'France')).toBe('06 12 34 56 78');
+    expect(telephoneSaisi('06123', 'France')).toBe('06123');
+    expect(telephoneSaisi(undefined, 'France')).toBe('');
   });
 });
 

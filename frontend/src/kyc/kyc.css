@@ -1,4 +1,7 @@
 /* Formulaire KYC (US-04a) : complète compte.css (modèle « bleu éditorial ») */
+.kyc__a-completer {
+  display: block;
+}
 .kyc__intro {
   margin-bottom: 24px;
   font-size: 15px;
@@ -134,6 +137,12 @@
 
 .kyc-groupe--erreur legend {
   color: var(--erreur);
+}
+
+/* Choix impossible (réponse imposée, ex. nationalité américaine -> US Person « Oui ») */
+.case:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .kyc__boutons {

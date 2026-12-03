@@ -120,6 +120,17 @@ describe('FormulaireInvestisseur (US-05a)', () => {
     expect(screen.getAllByText('Merci de répondre à cette question.')).toHaveLength(1);
   });
 
+  it('AN-21 : épargne supérieure au patrimoine -> message bloquant, reste à l’étape 1', async () => {
+    const { enregistrer } = await afficher();
+    remplirEtape1('150001');
+    await cliquer('Suivant');
+    expect(texte()).toContain(
+      'Votre épargne disponible ne peut pas dépasser votre patrimoine global. Vérifiez l’un des deux montants.',
+    );
+    expect(texte()).toContain('Étape 1/5');
+    expect(enregistrer).not.toHaveBeenCalled();
+  });
+
   it('scénario 4 : montant invalide -> message du montant, reste à l’étape 1', async () => {
     const { enregistrer } = await afficher();
     remplirEtape1('0');

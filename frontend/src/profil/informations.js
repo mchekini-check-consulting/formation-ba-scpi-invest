@@ -6,7 +6,15 @@
 // Un bloc à la fois ; la modification est appliquée dès l'enregistrement. Champs, libellés
 // et contrôles repris du KYC (kyc/etapes.js).
 import { appelConnecte, envoyerFichierConnecte } from '../auth.js';
-import { ETAPES, PAYS_RESIDENCE, champsVisibles, erreursEtape } from '../kyc/etapes.js';
+import { telephoneE164, telephoneLisible } from '../kyc/coordonnees.js';
+import {
+  ETAPES,
+  PAYS_INDICATIF,
+  PAYS_RESIDENCE,
+  appliquerReponsesImposees,
+  champsVisibles,
+  erreursEtape,
+} from '../kyc/etapes.js';
 import { MESSAGE_FORMAT, MESSAGE_PIECE_MANQUANTE, PIECES, erreurFichier } from '../kyc/pieces.js';
 
 // Justificatifs : mêmes règles que les pièces du KYC (kyc/pieces.js) : PDF, JPG ou PNG,
@@ -65,7 +73,8 @@ export function valeursBloc(bloc, reponses = {}, email = '') {
   // Pays de l'adresse : toujours France (résidents en France uniquement), non modifiable ;
   // il sert aussi au contrôle du code postal et du téléphone
   if (bloc === 'coordonnees' || bloc === 'adresse') valeurs.pays = PAYS_RESIDENCE;
-  return valeurs;
+  // Secteur selon la catégorie (AN-23) : « Sans objet » imposé sans activité professionnelle
+  return appliquerReponsesImposees(valeurs);
 }
 
 // Erreurs des champs du bloc (mêmes règles que le KYC), par nom de champ
@@ -102,6 +111,8 @@ export function demandeBloc(bloc, valeurs, { justificatif, motDePasse } = {}) {
   const demande = {};
   for (const { nom } of BLOCS[bloc].champs) demande[nom] = (valeurs[nom] ?? '').trim();
   if (bloc === 'coordonnees') {
+    // Téléphone au format international E.164, « +33612345678 » (AN-25)
+    demande.telephone = telephoneE164(demande.telephone, PAYS_INDICATIF);
     if (valeurs.indicatif) demande.indicatif = valeurs.indicatif;
     demande.motDePasse = motDePasse;
   }
@@ -119,6 +130,12 @@ const LIBELLES_HISTORIQUE = {
 
 export function libelleHistorique(nom) {
   return LIBELLES_HISTORIQUE[nom] ?? champ(nom)?.libelle ?? nom;
+}
+
+// Valeur de l'historique telle qu'affichée : téléphone « +33 6 12 34 56 78 » (AN-25)
+export function valeurHistorique(nom, valeur) {
+  if (nom === 'telephone' && valeur) return telephoneLisible(valeur, PAYS_INDICATIF) || valeur;
+  return valeur;
 }
 
 const DATE_HEURE = new Intl.DateTimeFormat('fr-FR', {

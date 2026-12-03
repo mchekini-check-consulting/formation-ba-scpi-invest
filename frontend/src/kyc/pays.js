@@ -1,6 +1,6 @@
-// Pays proposés dans les listes du KYC (US-04c : nationalité) : codes ISO 3166-1 des pays
-// et territoires habités (paquet flag-icons, qui fournit aussi les drapeaux en SVG), noms
-// en français donnés par le navigateur (Intl.DisplayNames), triés par ordre alphabétique.
+// Pays proposés dans les listes du KYC : codes ISO 3166-1 des pays et territoires habités
+// (paquet flag-icons, qui fournit aussi les drapeaux en SVG), noms en français donnés par
+// le navigateur (Intl.DisplayNames), triés par ordre alphabétique. Nationalité : NATIONALITES.
 const CODES = [
   'af',
   'ax',
@@ -252,6 +252,71 @@ export const PAYS = CODES.map((code) => ({ code, nom: noms.of(code.toUpperCase()
   a.nom.localeCompare(b.nom, 'fr'),
 );
 
+// AN-24 : la nationalité est celle d'un État souverain. Territoires et dépendances retirés
+// de la liste des nationalités (leurs habitants ont la nationalité de l'État dont ils
+// dépendent : Guyane française -> France), gardés dans PAYS (lieu, adresse, indicatifs).
+// Hong Kong et Macao : régions administratives de la Chine (nationalité chinoise), retirées.
+// Gardés bien que non membres de l'ONU : Vatican, Palestine et Taïwan (État reconnu ou
+// passeport propre). 196 nationalités = 193 États membres de l'ONU + ces 3.
+export const TERRITOIRES = new Set([
+  // France
+  'gf',
+  'pf',
+  'gp',
+  'mq',
+  'yt',
+  're',
+  'nc',
+  'pm',
+  'wf',
+  'bl',
+  'mf',
+  // Royaume-Uni
+  'ai',
+  'bm',
+  'ky',
+  'fk',
+  'gi',
+  'gg',
+  'im',
+  'je',
+  'ms',
+  'pn',
+  'sh',
+  'tc',
+  'vg',
+  // États-Unis
+  'as',
+  'gu',
+  'mp',
+  'pr',
+  'vi',
+  // Pays-Bas
+  'aw',
+  'bq',
+  'cw',
+  'sx',
+  // Danemark
+  'fo',
+  'gl',
+  // Australie
+  'cx',
+  'cc',
+  'nf',
+  // Nouvelle-Zélande
+  'ck',
+  'nu',
+  'tk',
+  // Chine
+  'hk',
+  'mo',
+  'ax', // Finlande
+  'sj', // Norvège
+  'eh', // Sahara occidental : territoire non autonome
+]);
+
+export const NATIONALITES = PAYS.filter((p) => !TERRITOIRES.has(p.code));
+
 // Texte sans accents ni majuscules, pour la recherche (« etats » trouve « États-Unis »)
 export function normaliser(texte) {
   return texte
@@ -261,9 +326,10 @@ export function normaliser(texte) {
     .trim();
 }
 
-export function paysParNom(nom) {
+// liste : PAYS (par défaut) ou NATIONALITES
+export function paysParNom(nom, liste = PAYS) {
   const cherche = normaliser(nom ?? '');
-  return PAYS.find((p) => normaliser(p.nom) === cherche) ?? null;
+  return liste.find((p) => normaliser(p.nom) === cherche) ?? null;
 }
 
 // Texte tapé qui n'est pas un pays de la liste : refusé (AN-44)
@@ -271,10 +337,10 @@ export const MESSAGE_PAYS_INCONNU = 'Choisissez un pays dans la liste';
 
 // Pays dont le nom contient le texte saisi : le nom tapé en entier d'abord, puis ceux qui
 // commencent par ce texte, puis les autres (Entrée choisit le premier)
-export function filtrerPays(texte) {
+export function filtrerPays(texte, liste = PAYS) {
   const cherche = normaliser(texte);
-  if (!cherche) return PAYS;
-  const trouves = PAYS.filter((p) => normaliser(p.nom).includes(cherche));
+  if (!cherche) return liste;
+  const trouves = liste.filter((p) => normaliser(p.nom).includes(cherche));
   const rang = (p) => {
     const nom = normaliser(p.nom);
     if (nom === cherche) return 0;

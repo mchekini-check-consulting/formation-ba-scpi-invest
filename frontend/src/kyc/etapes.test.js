@@ -1,17 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CATEGORIE_RETRAITE,
+  CATEGORIE_SANS_ACTIVITE,
   ETAPES,
+  MESSAGE_CHEVRONS,
+  SECTEUR_SANS_OBJET,
   MESSAGE_DATE,
   MESSAGE_MAJEUR,
   MESSAGE_OBLIGATOIRE,
   MESSAGE_PAYS,
   MESSAGE_RESIDENCE,
   MESSAGE_US_PERSON,
+  MESSAGE_NATIONALITE_US,
   PAYS_RESIDENCE,
   MESSAGE_TELEPHONE,
   age,
+  appliquerReponsesImposees,
   champsVisibles,
   erreursEtape,
+  nationaliteAmericaine,
   reponseLisible,
   reponsesAEnregistrer,
 } from './etapes.js';
@@ -95,7 +102,11 @@ describe('Règles de saisie', () => {
     const tel = coordonnees.champs.find((c) => c.nom === 'telephone');
     expect(reponsesAEnregistrer({ telephone: '06 12 34 56 78' }).indicatif).toBe('France');
     expect(reponsesAEnregistrer({ nom: 'Martin' })).not.toHaveProperty('indicatif');
-    expect(reponseLisible(tel, '06 12 34 56 78')).toBe('+33 06 12 34 56 78');
+    // AN-25 : enregistré en E.164, affiché « +33 6 12 34 56 78 » (anciennes formes comprises)
+    expect(reponsesAEnregistrer({ telephone: '06 12 34 56 78' }).telephone).toBe('+33612345678');
+    expect(reponseLisible(tel, '06 12 34 56 78')).toBe('+33 6 12 34 56 78');
+    expect(reponseLisible(tel, '+33612345678')).toBe('+33 6 12 34 56 78');
+    expect(reponseLisible(tel, '+33 0612345678')).toBe('+33 6 12 34 56 78');
   });
 
   it('coordonnées : pays fixé à France, non modifiable ; code postal français', () => {
@@ -158,5 +169,149 @@ describe('Réponses enregistrées et récapitulatif (US-04b)', () => {
     expect(reponseLisible(texte, [])).toBe('Non renseigné');
     expect(reponseLisible(texte, '  ')).toBe('Non renseigné');
     expect(reponseLisible(texte, undefined)).toBe('Non renseigné');
+  });
+});
+
+describe('AN-24 : nationalité = État souverain', () => {
+  it.each(['Guyane française', 'Polynésie française', 'La Réunion', 'Porto Rico'])(
+    '%s : refusée (territoire)',
+    (nationalite) =>
+      expect(erreursEtape(identite, { nationalite }, AUJOURDHUI).nationalite).toBe(MESSAGE_PAYS),
+  );
+
+  it('France et États-Unis : acceptées', () => {
+    for (const nationalite of ['France', 'États-Unis']) {
+      expect(erreursEtape(identite, { nationalite }, AUJOURDHUI).nationalite).toBeUndefined();
+    }
+  });
+});
+
+describe('Nationalité américaine : « US Person » forcément « Oui »', () => {
+  const AMERICAIN = { nationalite: 'États-Unis', residenceFiscale: 'France' };
+
+  it('nationalité américaine reconnue par le pays choisi', () => {
+    expect(nationaliteAmericaine(AMERICAIN)).toBe(true);
+    expect(nationaliteAmericaine({ nationalite: 'France' })).toBe(false);
+    expect(nationaliteAmericaine({})).toBe(false);
+  });
+
+  it('« Non » bloque l’étape avec le message ; « Oui » : refus US Person habituel', () => {
+    const erreur = (usPerson) => erreursEtape(declarations, { ...AMERICAIN, usPerson }).usPerson;
+    expect(erreur('Non')).toBe(MESSAGE_NATIONALITE_US);
+    expect(erreur('Oui')).toBe(MESSAGE_US_PERSON);
+    // autre nationalité : « Non » accepté
+    expect(
+      erreursEtape(declarations, {
+        nationalite: 'France',
+        residenceFiscale: 'France',
+        usPerson: 'Non',
+      }).usPerson,
+    ).toBeUndefined();
+  });
+
+  it('réponse « Oui » imposée à la reprise et quand la nationalité devient américaine', () => {
+    expect(appliquerReponsesImposees({ nationalite: 'États-Unis', usPerson: 'Non' }).usPerson).toBe(
+      'Oui',
+    );
+    expect(appliquerReponsesImposees({ nationalite: 'États-Unis' }).usPerson).toBe('Oui');
+    const avant = { nationalite: 'France', usPerson: 'Non' };
+    expect(appliquerReponsesImposees({ ...avant, nationalite: 'États-Unis' }, avant).usPerson).toBe(
+      'Oui',
+    );
+  });
+
+  it('nationalité qui n’est plus américaine : réponse effacée, à redonner', () => {
+    const avant = { nationalite: 'États-Unis', usPerson: 'Oui' };
+    const apres = appliquerReponsesImposees({ ...avant, nationalite: 'France' }, avant);
+    expect(apres).not.toHaveProperty('usPerson');
+    // sans lien avec la nationalité américaine : réponse gardée
+    const francais = { nationalite: 'France', usPerson: 'Non' };
+    expect(appliquerReponsesImposees({ ...francais, nom: 'Martin' }, francais).usPerson).toBe(
+      'Non',
+    );
+  });
+});
+
+describe('AN-22 : noms en lettres, textes libres sans < ni >', () => {
+  const tousLesChamps = { champs: ETAPES.flatMap((etape) => etape.champs) };
+  const erreurs = (reponses) => erreursEtape(tousLesChamps, reponses, AUJOURDHUI);
+
+  it('nom, prénom, nom de naissance : lettres, accents, espaces, tirets, apostrophes', () => {
+    const valides = erreurs({
+      nom: 'De La Fontaine-Ébrard',
+      prenom: 'Marie-Hélène',
+      nomNaissance: 'Skłodowska d’Arc O’Neil',
+    });
+    expect(valides.nom).toBeUndefined();
+    expect(valides.prenom).toBeUndefined();
+    expect(valides.nomNaissance).toBeUndefined();
+    const refuses = erreurs({ nom: 'Test123', prenom: 'J0hn', nomNaissance: 'A.B' });
+    expect(refuses.nom).toBe('Le nom ne peut contenir que des lettres.');
+    expect(refuses.prenom).toBe('Le prénom ne peut contenir que des lettres.');
+    expect(refuses.nomNaissance).toBe('Le nom de naissance ne peut contenir que des lettres.');
+  });
+
+  it('profession, lieu de naissance, adresse, ville : < et > refusés', () => {
+    const refuses = erreurs({
+      profession: '<script>alert(1)</script>',
+      lieuNaissance: 'Lyon >',
+      adresse: '12 rue <b>',
+      ville: '<Lyon',
+    });
+    for (const nom of ['profession', 'lieuNaissance', 'adresse', 'ville']) {
+      expect(refuses[nom]).toBe(MESSAGE_CHEVRONS);
+    }
+    expect(erreurs({ profession: 'Ingénieure R&D', lieuNaissance: 'Paris 15e' }).profession).toBe(
+      undefined,
+    );
+  });
+
+  it('valeur refusée saisie dans une autre étape : pas envoyée (le backend refuserait tout)', () => {
+    const envoyees = reponsesAEnregistrer({
+      nom: 'Test123',
+      prenom: 'Claire',
+      profession: '<b>',
+      telephone: '06 12',
+    });
+    expect(envoyees).toEqual({ prenom: 'Claire' });
+  });
+});
+
+describe('AN-23 : secteur selon la catégorie socio-professionnelle', () => {
+  const situation = ETAPES.find((e) => e.id === 'situation');
+  const secteur = situation.champs.find((c) => c.nom === 'secteur');
+  const base = { situationFamiliale: 'Célibataire', profession: 'Aucune' };
+
+  it('sans activité : « Sans objet » imposé, puis effacé si la catégorie change', () => {
+    expect(secteur.options).toContain(SECTEUR_SANS_OBJET);
+    const sansActivite = appliquerReponsesImposees({
+      ...base,
+      categorie: CATEGORIE_SANS_ACTIVITE,
+      secteur: 'Informatique',
+    });
+    expect(sansActivite.secteur).toBe(SECTEUR_SANS_OBJET);
+    expect(secteur.impose(sansActivite)).toEqual({
+      valeur: SECTEUR_SANS_OBJET,
+      message: expect.any(String),
+    });
+    expect(erreursEtape(situation, sansActivite)).toEqual({});
+    const employe = appliquerReponsesImposees(
+      { ...sansActivite, categorie: 'Employé' },
+      sansActivite,
+    );
+    expect(employe.secteur).toBe('');
+    expect(secteur.impose(employe)).toBeNull();
+    // Autre changement : secteur choisi gardé
+    const informatique = { ...employe, secteur: 'Informatique' };
+    expect(
+      appliquerReponsesImposees({ ...informatique, profession: 'X' }, informatique).secteur,
+    ).toBe('Informatique');
+  });
+
+  it('retraité : secteur facultatif ; autre catégorie : obligatoire', () => {
+    expect(erreursEtape(situation, { ...base, categorie: CATEGORIE_RETRAITE })).toEqual({});
+    expect(erreursEtape(situation, { ...base, categorie: 'Employé' })).toEqual({
+      secteur: MESSAGE_OBLIGATOIRE,
+    });
   });
 });

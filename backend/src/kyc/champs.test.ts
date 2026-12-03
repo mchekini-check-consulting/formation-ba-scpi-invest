@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { age, champsIncomplets, nettoyer, residentFrance, usPerson } from './champs.js';
+import {
+  age,
+  champsIncomplets,
+  nationaliteAmericaine,
+  nettoyer,
+  residentFrance,
+  usPerson,
+  usPersonNiee,
+} from './champs.js';
 import { KYC_COMPLET } from './exemple.js';
 
 const LE = new Date(2026, 10, 4);
@@ -28,7 +36,7 @@ describe('nettoyer les réponses reçues', () => {
 
   it('réponses absentes ou mal formées : objet vide', () => {
     expect(nettoyer({ telephone: '06 12 34 56 78', indicatif: 'France' })).toEqual({
-      telephone: '06 12 34 56 78',
+      telephone: '+33612345678', // E.164 (AN-25)
       indicatif: 'France',
     });
     expect(champsIncomplets(KYC_COMPLET, LE)).not.toContain('indicatif'); // facultatif
@@ -50,6 +58,19 @@ describe('champs incomplets avant validation', () => {
       'nom',
       'prenom',
       'origineFonds',
+    ]);
+  });
+
+  it('secteur facultatif pour un retraité (AN-23)', () => {
+    const retraite = { ...KYC_COMPLET, categorie: 'Retraité', secteur: '' };
+    expect(champsIncomplets(retraite, LE)).toEqual([]);
+    expect(champsIncomplets({ ...retraite, categorie: 'Employé' }, LE)).toEqual(['secteur']);
+  });
+
+  it('champs au mauvais format enregistrés avant les contrôles (AN-22)', () => {
+    expect(champsIncomplets({ ...KYC_COMPLET, nom: 'Test123', profession: '<b>' }, LE)).toEqual([
+      'nom',
+      'profession',
     ]);
   });
 
@@ -85,5 +106,23 @@ describe('champs incomplets avant validation', () => {
     expect(age('2008-11-04', LE)).toBe(18);
     expect(age('2008-11-05', LE)).toBe(17);
     expect(age('2008-12-01', LE)).toBe(17);
+  });
+});
+
+describe('nationalité américaine et US Person', () => {
+  it.each(['États-Unis', 'etats unis', 'Américaine', 'franco-américain'])('%s : américaine', (n) =>
+    expect(nationaliteAmericaine({ nationalite: n })).toBe(true),
+  );
+
+  it.each(['France', 'Française', 'Mexique', ''])('%s : non américaine', (n) =>
+    expect(nationaliteAmericaine({ nationalite: n })).toBe(false),
+  );
+
+  it('« Non » à US Person avec la nationalité américaine : réponse niée', () => {
+    const americain = { ...KYC_COMPLET, nationalite: 'États-Unis' };
+    expect(usPersonNiee({ ...americain, usPerson: 'Non' })).toBe(true);
+    expect(usPersonNiee({ ...americain, usPerson: 'Oui' })).toBe(false);
+    expect(usPersonNiee(KYC_COMPLET)).toBe(false);
+    expect(usPersonNiee({})).toBe(false);
   });
 });

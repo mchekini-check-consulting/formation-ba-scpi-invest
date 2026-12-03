@@ -2,33 +2,34 @@
 // des lecteurs d'écran : on tape pour filtrer (« ita » -> Italie), flèches haut et bas
 // pour parcourir, Entrée pour choisir, Échap pour fermer. Valeur = nom du pays en
 // français (« France »), celle qui est enregistrée dans les réponses du KYC.
+// liste : pays proposés (PAYS par défaut ; NATIONALITES pour la nationalité, AN-24).
 import 'flag-icons/css/flag-icons.min.css';
 import { useEffect, useId, useRef, useState } from 'react';
-import { filtrerPays, MESSAGE_PAYS_INCONNU, paysParNom } from './pays.js';
+import { filtrerPays, MESSAGE_PAYS_INCONNU, PAYS, paysParNom } from './pays.js';
 
 function Drapeau({ code }) {
   return <span className={`fi fi-${code} choix-pays__drapeau`} aria-hidden="true" />;
 }
 
-export default function ChoixPays({ id, valeur, changer, invalide, decritPar }) {
+export default function ChoixPays({ id, valeur, changer, invalide, decritPar, liste = PAYS }) {
   const idListe = `${useId()}-liste`;
-  const choisi = paysParNom(valeur);
+  const choisi = paysParNom(valeur, liste);
   const [ouvert, setOuvert] = useState(false);
   const [recherche, setRecherche] = useState(null); // null : affiche le pays choisi
   const [actif, setActif] = useState(0);
   const [refus, setRefus] = useState(false); // texte tapé qui n'est pas un pays : refusé
-  const liste = useRef(null);
+  const refListe = useRef(null);
 
-  const proposes = filtrerPays(recherche ?? '');
+  const proposes = filtrerPays(recherche ?? '', liste);
   const texte = recherche ?? choisi?.nom ?? valeur ?? '';
 
   useEffect(() => {
     if (!ouvert) return;
-    liste.current?.querySelector('[data-actif="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    refListe.current?.querySelector('[data-actif="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [actif, ouvert]);
 
   function ouvrir() {
-    const index = choisi ? filtrerPays('').findIndex((p) => p.code === choisi.code) : 0;
+    const index = choisi ? filtrerPays('', liste).findIndex((p) => p.code === choisi.code) : 0;
     setActif(Math.max(index, 0));
     setOuvert(true);
   }
@@ -58,7 +59,7 @@ export default function ChoixPays({ id, valeur, changer, invalide, decritPar }) 
   // un autre texte est refusé : champ vidé et message (AN-44). Jamais de pays deviné.
   function retenirSaisie() {
     if (recherche !== null && recherche.trim() !== '') {
-      const tape = paysParNom(recherche);
+      const tape = paysParNom(recherche, liste);
       changer(tape ? tape.nom : '');
       setRefus(!tape);
     }
@@ -126,7 +127,7 @@ export default function ChoixPays({ id, valeur, changer, invalide, decritPar }) 
         </p>
       )}
       {ouvert && (
-        <ul ref={liste} id={idListe} role="listbox" className="choix-pays__liste">
+        <ul ref={refListe} id={idListe} role="listbox" className="choix-pays__liste">
           {proposes.length === 0 && <li className="choix-pays__vide">Aucun pays trouvé</li>}
           {proposes.map((pays, i) => (
             <li

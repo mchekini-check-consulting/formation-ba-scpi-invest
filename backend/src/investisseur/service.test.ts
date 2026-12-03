@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HttpError } from '../logging/http-error.js';
 import { REPONSES_EXEMPLE as REPONSES } from './reponses-exemple.js';
-import { VERSION_QUESTIONNAIRE } from './questionnaire.js';
+import { EPARGNE_SUPERIEURE_AU_PATRIMOINE, VERSION_QUESTIONNAIRE } from './questionnaire.js';
 import {
   type Avancement,
   type DerniereValidation,
@@ -130,6 +130,14 @@ describe('QuestionnaireService (US-05a)', () => {
         'Merci de répondre à toutes les questions de l’étape.',
       ]);
     }
+    expect(depot.enregistrer).not.toHaveBeenCalled();
+  });
+
+  it('enregistrerEtape : épargne supérieure au patrimoine -> 400, rien enregistré', async () => {
+    const { service, depot } = preparer();
+    const reponses = { ...REPONSES[1], patrimoine: '<50k', epargne: 1_000_000 };
+    const err = await erreurDe(service.enregistrerEtape('u1', 1, reponses));
+    expect([err.status, err.message]).toEqual([400, EPARGNE_SUPERIEURE_AU_PATRIMOINE]);
     expect(depot.enregistrer).not.toHaveBeenCalled();
   });
 });
@@ -263,6 +271,16 @@ describe('QuestionnaireService (US-05d)', () => {
         'Merci de répondre à toutes les questions des 5 étapes.',
       ]);
     }
+  });
+
+  it('apercuMiseAJour : épargne supérieure au patrimoine -> 400', async () => {
+    const { service } = preparer(TERMINE, true);
+    const reponses = {
+      ...REPONSES,
+      1: { ...REPONSES[1], patrimoine: '50-150k', epargne: 150_001 },
+    };
+    const err = await erreurDe(service.apercuMiseAJour('u1', { reponses }));
+    expect([err.status, err.message]).toEqual([400, EPARGNE_SUPERIEURE_AU_PATRIMOINE]);
   });
 
   it('apercuMiseAJour : aucun profil validé -> 409', async () => {

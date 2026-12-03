@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EmailDejaUtilise } from '../auth/fournisseur.js';
 import { KYC_COMPLET, PDF } from '../kyc/exemple.js';
+import { MESSAGE_CHEVRONS } from '../kyc/format.js';
 import { HttpError } from '../logging/http-error.js';
 import { type Justificatif, creerInformationsService } from './service.js';
 
@@ -236,6 +237,70 @@ describe('InformationsService (US-06)', () => {
     expect(depot.appliquer.mock.calls[0][1]).toMatchObject({ justificatifId: 7, pieces: [] });
   });
 
+  it.each([
+    [{ nom: 'Test123' }, 'Le nom ne peut contenir que des lettres.'],
+    [{ profession: '<script>alert(1)</script>' }, MESSAGE_CHEVRONS],
+  ])('modifierSituation : format refusé %o -> 400 (AN-22)', async (champ, message) => {
+    const { service, depot } = preparer();
+    const err = await erreurDe(
+      service.modifierSituation('u1', EMAIL, { ...SITUATION, ...champ, justificatif: '7' }),
+    );
+    expect(err.status).toBe(400);
+    expect(err.message).toBe(message);
+    expect(depot.appliquer).not.toHaveBeenCalled();
+  });
+
+  it('modifierAdresse : < et > refusés -> 400 (AN-22)', async () => {
+    const { service } = preparer();
+    const err = await erreurDe(
+      service.modifierAdresse('u1', EMAIL, { ...ADRESSE, ville: '<b>Paris', justificatif: '7' }),
+    );
+    expect(err.message).toBe(MESSAGE_CHEVRONS);
+  });
+
+  it('modifierSituation : secteur imposé sans activité, facultatif retraité (AN-23)', async () => {
+    const { service, depot } = preparer();
+    await service.modifierSituation('u1', EMAIL, {
+      ...SITUATION,
+      categorie: 'Sans activité professionnelle',
+      secteur: 'Informatique',
+    });
+    expect(depot.appliquer.mock.calls[0][1].reponses.secteur).toBe('Sans objet (sans activité)');
+    await service.modifierSituation('u1', EMAIL, {
+      ...SITUATION,
+      categorie: 'Retraité',
+      secteur: '',
+    });
+    expect(depot.appliquer.mock.calls[1][1].reponses).toMatchObject({
+      categorie: 'Retraité',
+      secteur: '',
+    });
+    const err = await erreurDe(
+      service.modifierSituation('u1', EMAIL, { ...SITUATION, categorie: 'Employé', secteur: '' }),
+    );
+    expect(err.message).toBe('Merci de renseigner tous les champs.');
+  });
+
+  it('modifierCoordonnees : même numéro sous une autre forme -> aucune modification (AN-25)', async () => {
+    const { service } = preparer();
+    const err = await erreurDe(
+      service.modifierCoordonnees('u1', EMAIL, {
+        telephone: '+33612345678',
+        email: EMAIL,
+        motDePasse: 'secret',
+      }),
+    );
+    expect(err.message).toBe('Aucune modification à enregistrer.');
+    const invalide = await erreurDe(
+      service.modifierCoordonnees('u1', EMAIL, {
+        telephone: '06 12 34',
+        email: EMAIL,
+        motDePasse: 'secret',
+      }),
+    );
+    expect(invalide.message).toBe('Merci de saisir un numéro de téléphone valide.');
+  });
+
   it('modifierCoordonnees : mot de passe exigé, téléphone et e-mail mis à jour', async () => {
     const { service, depot, compte } = preparer();
     const resultat = await service.modifierCoordonnees('u1', EMAIL, {
@@ -251,7 +316,7 @@ describe('InformationsService (US-06)', () => {
         bloc: 'coordonnees',
         champ: 'telephone',
         ancienneValeur: '06 12 34 56 78',
-        nouvelleValeur: '06 98 76 54 32',
+        nouvelleValeur: '+33698765432', // E.164 (AN-25)
       },
       { bloc: 'coordonnees', champ: 'indicatif', ancienneValeur: null, nouvelleValeur: 'France' },
       {

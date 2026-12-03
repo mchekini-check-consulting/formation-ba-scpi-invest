@@ -37,6 +37,19 @@ describe('questionnaire investisseur (US-05a)', () => {
     expect(erreursEtape(1, { ...base, epargne: ' 15000 ' })).toEqual({});
   });
 
+  it('épargne plafonnée par la borne haute de la tranche de patrimoine (AN-21)', () => {
+    const etape1 = (patrimoine, epargne) =>
+      erreursEtape(1, { revenus: '<30k', patrimoine, charges: '<20', epargne });
+    const trop = { epargne: MESSAGES.epargneSuperieureAuPatrimoine };
+    expect(etape1('<50k', '50000')).toEqual({});
+    expect(etape1('<50k', '1000000')).toEqual(trop);
+    expect(etape1('50-150k', '150001')).toEqual(trop);
+    expect(etape1('150-500k', '500000')).toEqual({});
+    expect(etape1('500k-1M', '1000001')).toEqual(trop);
+    expect(etape1('>1M', '50000000')).toEqual({});
+    expect(etape1(undefined, '1000000')).toEqual({ patrimoine: MESSAGES.obligatoire });
+  });
+
   it('ISR visible et facultative seulement si ESG = oui', () => {
     expect(questionsVisibles(5, { esg: 'oui' }).map((q) => q.cle)).toEqual(['esg', 'isr']);
     expect(questionsVisibles(5, { esg: 'non' }).map((q) => q.cle)).toEqual(['esg']);

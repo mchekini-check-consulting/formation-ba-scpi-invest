@@ -261,6 +261,21 @@
   flex: 1;
 }
 
+/* AN-16 : aucune SCPI pour les filtres choisis, juste au-dessus des boutons */
+.filtres__aucun {
+  display: block;
+  margin: 0;
+  padding: 12px 22px 0;
+  border-top: 1px solid var(--ligne);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--encre);
+}
+
+.filtres__aucun + .filtres__bas {
+  border-top: none;
+}
+
 .filtres__groupe {
   margin: 0;
   padding: 16px 0;

@@ -13,6 +13,12 @@ import {
 } from '../kyc/pieces.js';
 import type { FichierRecu, StockagePieces } from '../kyc/pieces-service.js';
 import { PAYS_RESIDENCE } from '../kyc/champs.js';
+import {
+  normaliser,
+  premiereErreurFormat,
+  secteurFacultatif,
+  telephoneE164,
+} from '../kyc/format.js';
 
 // US-06 (SCPI-235), variante « prise en compte directe » : l'investisseur modifie ses
 // informations personnelles depuis la page Mon profil, un bloc à la fois. Pas de code par
@@ -98,6 +104,17 @@ const LONGUEUR_MAX = 300;
 const CHAMPS_ADRESSE = ['adresse', 'codePostal', 'ville'];
 const CHAMPS_SITUATION = ['nom', 'situationFamiliale', 'profession', 'categorie', 'secteur'];
 
+// Téléphone enregistré en E.164 (AN-25) ; autre indicatif : gardé tel quel
+function coordonneesTelephone(saisi: string, indicatif: string): ReponsesKyc {
+  const telephone = telephoneE164(saisi, indicatif || undefined);
+  if (!telephone && (!indicatif || indicatif === PAYS_RESIDENCE)) {
+    throw new HttpError(400, MESSAGE_TELEPHONE);
+  }
+  const apres: ReponsesKyc = { telephone: telephone ?? saisi };
+  if (indicatif) apres.indicatif = indicatif;
+  return apres;
+}
+
 function objet(valeur: unknown): Record<string, unknown> {
   return typeof valeur === 'object' && valeur !== null && !Array.isArray(valeur)
     ? (valeur as Record<string, unknown>)
@@ -122,6 +139,12 @@ function champsRemplis(demande: Record<string, unknown>, champs: string[]): Repo
     valeurs[champ] = valeur;
   }
   return valeurs;
+}
+
+// Mêmes contrôles de format qu'au KYC (AN-22 : noms en lettres, textes sans < ni >) ; 400
+function formatValide(reponses: ReponsesKyc): void {
+  const erreur = premiereErreurFormat(reponses);
+  if (erreur) throw new HttpError(400, erreur);
 }
 
 // Lignes d'historique des champs qui changent vraiment
@@ -210,6 +233,7 @@ export function creerInformationsService(
     const corps = objet(demande);
     // Pays imposé : un autre pays envoyé est ignoré
     const apres = { ...champsRemplis(corps, CHAMPS_ADRESSE), pays: PAYS_RESIDENCE };
+    formatValide(apres);
     const justificatif = await justificatifExige(utilisateurId, corps.justificatif);
     return enregistrer(utilisateurId, email, {
       reponses: apres,
@@ -223,7 +247,16 @@ export function creerInformationsService(
   async function modifierSituation(utilisateurId: string, email: string, demande: unknown) {
     const avant = await kycValide(utilisateurId);
     const corps = objet(demande);
-    const apres = champsRemplis(corps, CHAMPS_SITUATION);
+    // Secteur imposé sans activité, facultatif retraité (AN-23) ; mêmes formats qu'au KYC
+    const apres = normaliser({
+      ...champsRemplis(
+        corps,
+        CHAMPS_SITUATION.filter((c) => c !== 'secteur'),
+      ),
+      secteur: texte(corps.secteur),
+    });
+    if (!apres.secteur && !secteurFacultatif(apres)) throw new HttpError(400, MESSAGE_OBLIGATOIRE);
+    formatValide(apres);
     const nomChange = apres.nom !== actuel(avant, 'nom');
     const justificatif = nomChange
       ? await justificatifExige(utilisateurId, corps.justificatif)
@@ -241,15 +274,19 @@ export function creerInformationsService(
   async function modifierCoordonnees(utilisateurId: string, email: string, demande: unknown) {
     const avant = await kycValide(utilisateurId);
     const corps = objet(demande);
-    const telephone = texte(corps.telephone);
+    const saisi = texte(corps.telephone);
     const nouvelEmail = texte(corps.email).toLowerCase();
-    if (!TELEPHONE.test(telephone)) throw new HttpError(400, MESSAGE_TELEPHONE);
+    if (!TELEPHONE.test(saisi)) throw new HttpError(400, MESSAGE_TELEPHONE);
     if (!EMAIL.test(nouvelEmail)) throw new HttpError(400, MESSAGE_EMAIL);
-    const apres: ReponsesKyc = { telephone };
-    const indicatif = texte(corps.indicatif);
-    if (indicatif) apres.indicatif = indicatif;
+    const apres = coordonneesTelephone(saisi, texte(corps.indicatif));
 
-    const historique = changements('coordonnees', avant, apres);
+    // Ancien numéro comparé sous la même forme : « 06 12 34 56 78 » enregistré avant AN-25
+    // n'est pas un changement s'il devient « +33612345678 »
+    const ancien = actuel(avant, 'telephone');
+    const avantNormalise = { ...avant, telephone: telephoneE164(ancien) ?? ancien };
+    const historique = changements('coordonnees', avantNormalise, apres).map((ligne) =>
+      ligne.champ === 'telephone' ? { ...ligne, ancienneValeur: ancien || null } : ligne,
+    );
     const emailChange = nouvelEmail !== email.toLowerCase();
     if (emailChange) {
       historique.push({

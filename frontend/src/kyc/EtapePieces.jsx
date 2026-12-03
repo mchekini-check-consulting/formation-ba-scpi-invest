@@ -2,7 +2,8 @@
 // adaptée aux réponses des étapes précédentes, avec pour chacune le dépôt d'un fichier
 // (PDF, JPG ou PNG, 10 Mo maximum), puis « Remplacer » ou « Supprimer » tant que le KYC
 // n'est pas validé. Le contrôle des pièces obligatoires se fait au clic sur « Suivant »
-// (FormulaireKyc.jsx) ; les erreurs arrivent par type de pièce.
+// (FormulaireKyc.jsx) ; les erreurs arrivent par type de pièce. setOccupe(true) au début
+// de chaque opération, setOccupe(false) à sa fin : le parent compte les opérations en cours.
 import { useRef, useState } from 'react';
 import {
   FORMATS_ACCEPTES,
@@ -142,22 +143,29 @@ export default function EtapePieces({
   supprimer,
   setOccupe = () => {},
 }) {
-  // Opération en cours : { type, action: 'envoi' | 'suppression', nom, part de 0 à 1 }
-  const [enCours, setEnCours] = useState(null);
+  // Opérations en cours, par type de pièce : { action: 'envoi' | 'suppression', nom, part
+  // de 0 à 1 }. Plusieurs pièces peuvent être envoyées en même temps (AN-28) : chacune garde
+  // sa barre, et « Suivant » reste désactivé (setOccupe) jusqu'à la fin de la dernière.
+  const [enCours, setEnCours] = useState({});
 
-  async function operation(type, suivi, action, parDefaut) {
-    setEnCours({ type, ...suivi });
-    setOccupe(true);
+  const effacerErreur = (type) =>
     setErreurs((e) => {
+      if (!(type in e)) return e;
       const { [type]: _retire, ...reste } = e;
       return reste;
     });
+
+  async function operation(type, suivi, action, parDefaut) {
+    setEnCours((o) => ({ ...o, [type]: suivi }));
+    setOccupe(true);
+    effacerErreur(type);
     try {
       await action();
+      effacerErreur(type); // AN-28 : pièce déposée, plus d'erreur affichée pour elle
     } catch (err) {
       setErreurs((e) => ({ ...e, [type]: message(err, parDefaut) }));
     } finally {
-      setEnCours(null);
+      setEnCours(({ [type]: _fini, ...reste }) => reste);
       setOccupe(false);
     }
   }
@@ -168,7 +176,8 @@ export default function EtapePieces({
       setErreurs((e) => ({ ...e, [type]: refus }));
       return;
     }
-    const avancer = (part) => setEnCours((o) => (o?.type === type ? { ...o, part } : o));
+    const avancer = (part) =>
+      setEnCours((o) => (o[type] ? { ...o, [type]: { ...o[type], part } } : o));
     operation(
       type,
       { action: 'envoi', nom: fichier.name, part: 0 },
@@ -206,7 +215,7 @@ export default function EtapePieces({
             piece={piece}
             deposee={pieces.find((p) => p.type === piece.type)}
             erreur={erreurs[piece.type]}
-            operation={enCours?.type === piece.type ? enCours : null}
+            operation={enCours[piece.type] ?? null}
             deposer={deposerFichier}
             supprimer={supprimerPiece}
           />

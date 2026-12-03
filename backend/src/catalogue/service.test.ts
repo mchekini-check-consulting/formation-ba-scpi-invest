@@ -25,6 +25,9 @@ const VALEURS = {
   prix: { min: 168, max: 1664 },
   frais: { min: 0, max: 12 },
   minimum: { min: 180, max: 10200 },
+  cashbacks: [0, 3],
+  // AN-16 : aucune SCPI entre 500 M€ et 3 Md€
+  tranchesCapitalisation: ['moins-100m', '100m-500m', 'plus-3md'],
 };
 
 const MAJ = new Date('2026-11-05T02:00:00Z');
@@ -36,6 +39,7 @@ function preparer(total = 30, scpis = [SCPI], misAJourLe: Date | null = MAJ) {
     dateDernierImport: vi.fn().mockResolvedValue(misAJourLe),
     valeursFiltres: vi.fn().mockResolvedValue(VALEURS),
     rechercher: vi.fn().mockResolvedValue([SCPI]),
+    compterRecherche: vi.fn().mockResolvedValue(1),
   };
   const service = creerCatalogueService(depot, () => new Date('2026-11-06T10:00:00Z'));
   return { service, depot };
@@ -156,21 +160,32 @@ describe('CatalogueService (US-08)', () => {
     const { service, depot } = preparer();
     const options = await service.filtres();
     expect(depot.valeursFiltres).toHaveBeenCalledWith(2025);
-    expect(options).toMatchObject({ ...VALEURS, anneeTaux: 2025 });
+    const { tranchesCapitalisation: _tranches, ...valeurs } = VALEURS;
+    expect(options).toMatchObject({ ...valeurs, cashbacks: [0, 3], anneeTaux: 2025 });
+    expect(options).not.toHaveProperty('tranchesCapitalisation');
+    // AN-16 : seulement les tranches d'au moins une SCPI, dans l'ordre croissant
     expect(options.capitalisations.map((t) => t.libelle)).toEqual([
       'Moins de 100 M€',
       '100 à 500 M€',
-      '500 M€ à 1 Md€',
-      '1 à 3 Md€',
       'Plus de 3 Md€',
     ]);
     expect(options.capitalisations[0]).toEqual({ code: 'moins-100m', libelle: 'Moins de 100 M€' });
   });
 
+  it('AN-16 : aucune SCPI avec une capitalisation -> aucune tranche proposée', async () => {
+    const { service, depot } = preparer();
+    depot.valeursFiltres.mockResolvedValue({ ...VALEURS, tranchesCapitalisation: [] });
+    expect((await service.filtres()).capitalisations).toEqual([]);
+  });
+
   describe('recherche par nom', () => {
     it('texte nettoyé transmis au dépôt avec l’année N-1 et la limite de 20', async () => {
       const { service, depot } = preparer();
-      expect(await service.rechercher('  pierre ')).toEqual({ scpis: [SCPI], anneeTaux: 2025 });
+      expect(await service.rechercher('  pierre ')).toEqual({
+        scpis: [SCPI],
+        total: 1,
+        anneeTaux: 2025,
+      });
       expect(depot.rechercher).toHaveBeenCalledWith(
         2025,
         'pierre',
@@ -178,6 +193,17 @@ describe('CatalogueService (US-08)', () => {
         AUCUN_FILTRE,
         TRI_PAR_DEFAUT,
       );
+    });
+
+    it('AN-14 : nombre total de SCPI trouvées, au-delà des 20 affichées', async () => {
+      const { service, depot } = preparer();
+      depot.compterRecherche.mockResolvedValue(27);
+      const resultat = await service.rechercher('scpi', { pays: 'France' });
+      expect(resultat).toMatchObject({ scpis: [SCPI], total: 27 });
+      expect(depot.compterRecherche).toHaveBeenCalledWith(2025, 'scpi', {
+        ...AUCUN_FILTRE,
+        pays: ['France'],
+      });
     });
 
     it('US-12 : filtres et tri de l’URL transmis avec le texte', async () => {
@@ -204,17 +230,17 @@ describe('CatalogueService (US-08)', () => {
 
     it('texte vide ou fait d’espaces : aucune SCPI, la base n’est pas lue', async () => {
       const { service, depot } = preparer();
-      expect(await service.rechercher('')).toEqual({ scpis: [], anneeTaux: 2025 });
-      expect(await service.rechercher('   ')).toEqual({ scpis: [], anneeTaux: 2025 });
+      expect(await service.rechercher('')).toEqual({ scpis: [], total: 0, anneeTaux: 2025 });
+      expect(await service.rechercher('   ')).toEqual({ scpis: [], total: 0, anneeTaux: 2025 });
       expect(depot.rechercher).not.toHaveBeenCalled();
     });
 
     it('AN-12 : moins de 2 caractères (espaces retirés) : aucune SCPI, la base n’est pas lue', async () => {
       const { service, depot } = preparer();
-      expect(await service.rechercher('m')).toEqual({ scpis: [], anneeTaux: 2025 });
-      expect(await service.rechercher(' m  ')).toEqual({ scpis: [], anneeTaux: 2025 });
+      expect(await service.rechercher('m')).toEqual({ scpis: [], total: 0, anneeTaux: 2025 });
+      expect(await service.rechercher(' m  ')).toEqual({ scpis: [], total: 0, anneeTaux: 2025 });
       expect(depot.rechercher).not.toHaveBeenCalled();
-      expect(await service.rechercher('up')).toEqual({ scpis: [SCPI], anneeTaux: 2025 });
+      expect(await service.rechercher('up')).toEqual({ scpis: [SCPI], total: 1, anneeTaux: 2025 });
       expect(depot.rechercher).toHaveBeenCalledTimes(1);
     });
 

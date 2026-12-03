@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ETAPES, NOMBRE_ETAPES, reponsesValides } from './questionnaire.js';
+import {
+  EPARGNE_SUPERIEURE_AU_PATRIMOINE,
+  ETAPES,
+  NOMBRE_ETAPES,
+  incoherence,
+  reponsesValides,
+} from './questionnaire.js';
 import { REPONSES_EXEMPLE as REPONSES } from './reponses-exemple.js';
 
 describe('questionnaire investisseur (US-05a)', () => {
@@ -51,5 +57,17 @@ describe('questionnaire investisseur (US-05a)', () => {
       objectifs: ['revenus'],
     });
     expect(reponsesValides(9, {})).toEqual({});
+  });
+
+  it('épargne disponible plafonnée par la borne haute de la tranche de patrimoine', () => {
+    const etape1 = (patrimoine: string, epargne: number) =>
+      incoherence(1, { ...REPONSES[1], patrimoine, epargne });
+    expect(etape1('<50k', 50_000)).toBeNull();
+    expect(etape1('<50k', 50_001)).toBe(EPARGNE_SUPERIEURE_AU_PATRIMOINE);
+    expect(etape1('50-150k', 150_001)).toBe(EPARGNE_SUPERIEURE_AU_PATRIMOINE);
+    expect(etape1('150-500k', 500_000)).toBeNull();
+    expect(etape1('500k-1M', 1_000_001)).toBe(EPARGNE_SUPERIEURE_AU_PATRIMOINE);
+    expect(etape1('>1M', 50_000_000)).toBeNull();
+    expect(incoherence(2, REPONSES[2])).toBeNull();
   });
 });

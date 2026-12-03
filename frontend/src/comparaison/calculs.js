@@ -50,3 +50,18 @@ export function meilleureValeur(valeurs, sens) {
   const meilleure = sens === 'max' ? Math.max(...connues) : Math.min(...connues);
   return connues.filter((v) => v === meilleure).length === 1 ? meilleure : null;
 }
+
+// Libellé de la ligne d'évolution du prix de part, d'après la période réellement couverte
+// par les SCPI choisies (N ans = dernière année - première année) : « … sur 1 an
+// (2024–2025) ». Sans historique, ou si les périodes diffèrent d'une SCPI à l'autre (chaque
+// cellule précise alors la sienne), libellé sans période.
+export function libelleEvolution(scpis) {
+  const periodes = scpis
+    .filter((s) => s?.evolutionPrix)
+    .map(({ evolutionPrix: e }) => [e.debut.annee, e.fin.annee]);
+  const uniques = new Set(periodes.map((p) => p.join('–')));
+  if (uniques.size !== 1) return 'Évolution du prix de part';
+  const [debut, fin] = periodes[0];
+  const annees = fin - debut;
+  return `Évolution du prix de part sur ${annees} an${annees > 1 ? 's' : ''} (${debut}–${fin})`;
+}

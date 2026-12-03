@@ -2,7 +2,12 @@ import type { ReponsesQuestionnaire } from '../db/schema.js';
 import { HttpError } from '../logging/http-error.js';
 import { loggable } from '../logging/service.js';
 import { type Avertissement, type Profil, calculerProfil } from './profil.js';
-import { NOMBRE_ETAPES, VERSION_QUESTIONNAIRE, reponsesValides } from './questionnaire.js';
+import {
+  NOMBRE_ETAPES,
+  VERSION_QUESTIONNAIRE,
+  incoherence,
+  reponsesValides,
+} from './questionnaire.js';
 
 // Avancement du questionnaire d'un utilisateur : etapeCourante = première étape non
 // complétée (1 à 5), NOMBRE_ETAPES + 1 = toutes les étapes complétées
@@ -148,6 +153,10 @@ export function creerQuestionnaireService(
     if (!valides) {
       throw new HttpError(400, 'Merci de répondre à toutes les questions de l’étape.');
     }
+    const message = incoherence(etape, valides);
+    if (message) {
+      throw new HttpError(400, message);
+    }
     const nouveau: Avancement = {
       etapeCourante: Math.max(actuel.etapeCourante, etape + 1),
       reponses: { ...actuel.reponses, [etape]: valides },
@@ -229,6 +238,12 @@ export function creerQuestionnaireService(
     const reponses = toutesLesReponses(objet(demande) ? demande.reponses : undefined);
     if (!reponses) {
       throw new HttpError(400, REPONSES_INCOMPLETES);
+    }
+    for (let etape = 1; etape <= NOMBRE_ETAPES; etape += 1) {
+      const message = incoherence(etape, reponses[etape]);
+      if (message) {
+        throw new HttpError(400, message);
+      }
     }
     return reponses;
   }

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErreurApi } from '../auth.js';
 import Catalogue from './Catalogue.jsx';
@@ -240,7 +240,7 @@ describe('Catalogue : liste des SCPI (US-08)', () => {
       }),
     });
     expect(screen.queryByRole('navigation', { name: 'Pagination du catalogue' })).toBeNull();
-    expect(texte()).toContain('0 SCPI');
+    expect(texte()).toContain('Aucune SCPI disponible');
     expect(texte()).toContain('Données mises à jour le N/C');
     expect(texte()).toContain('Aucune SCPI n’est disponible pour le moment.');
   });
@@ -443,7 +443,7 @@ describe('Catalogue : filtres (US-10a, US-10b, US-10c)', () => {
       },
       TRI_PAR_DEFAUT,
     );
-    expect(texte()).toContain('2 SCPI correspondant à vos critères');
+    expect(texte()).toContain('2 SCPI correspondent à vos critères');
     expect(within(panneau()).getByRole('button', { name: 'Voir les 2 SCPI' })).toBeDefined();
     // Gardés le temps de la session du navigateur
     const gardes = JSON.parse(sessionStorage.getItem('scpi-invest.catalogue.filtres'));
@@ -766,6 +766,69 @@ describe('Catalogue : filtres (US-10a, US-10b, US-10c)', () => {
     expect(panneau().textContent).toContain('Les filtres ne sont pas disponibles pour le moment.');
     expect(cartes()).toHaveLength(2);
   });
+
+  it('AN-16 : une seule SCPI -> « Voir la SCPI » (accord au singulier)', async () => {
+    memoriser({ categories: ['Santé'] });
+    await ouvrir({ lister: vi.fn().mockResolvedValue({ ...PAGE_1, total: 1, nombrePages: 1 }) });
+    const voir = within(panneau()).getByRole('button', { name: 'Voir la SCPI' });
+    expect(voir.disabled).toBe(false);
+    expect(panneau().textContent).not.toContain('Aucune SCPI ne correspond à vos critères');
+  });
+
+  it('AN-16 : aucune SCPI -> message, « Voir les SCPI » désactivé, « Réinitialiser les filtres »', async () => {
+    memoriser({ categories: ['Santé'] });
+    const vide = { ...PAGE_1, scpis: [], total: 0, nombrePages: 1 };
+    const lister = vi.fn((page, filtres) =>
+      Promise.resolve(filtres.categories.length ? vide : PAGE_1),
+    );
+    await ouvrir({ lister });
+    expect(within(panneau()).getByRole('status').textContent).toBe(
+      'Aucune SCPI ne correspond à vos critères',
+    );
+    const voir = within(panneau()).getByRole('button', { name: 'Voir les SCPI' });
+    expect(voir.disabled).toBe(true);
+    // Le bouton désactivé n'entre pas dans le tour du Tab : retour à « Fermer »
+    const reinitialiser = within(panneau()).getByRole('button', {
+      name: 'Réinitialiser les filtres',
+    });
+    reinitialiser.focus();
+    fireEvent.keyDown(panneau(), { key: 'Tab' });
+    expect(document.activeElement.getAttribute('aria-label')).toBe('Fermer les filtres');
+    fireEvent.click(reinitialiser);
+    await waitFor(() => expect(lister).toHaveBeenLastCalledWith(1, FILTRES_VIDES, TRI_PAR_DEFAUT));
+    expect(within(panneau()).queryByRole('status')).toBeNull();
+    expect(within(panneau()).getByRole('button', { name: 'Voir les 14 SCPI' }).disabled).toBe(
+      false,
+    );
+  });
+
+  it('AN-16 : seules les valeurs d’au moins une SCPI sont proposées', async () => {
+    await ouvrir({
+      lireFiltres: vi
+        .fn()
+        .mockResolvedValue({ ...OPTIONS, capitalisations: [], cashbacks: [0, 5] }),
+    });
+    const legendes = [...panneau().querySelectorAll('legend')].map((l) => l.textContent);
+    expect(legendes).not.toContain('Capitalisation');
+    const cashback = [...panneau().querySelectorAll('fieldset')].find(
+      (f) => f.querySelector('legend').textContent === 'Cashback',
+    );
+    expect(
+      within(cashback)
+        .getAllByRole('button')
+        .map((b) => b.textContent.replaceAll(' ', ' ')),
+    ).toEqual(['Aucun cashback', '5 %', 'Tous les cashbacks']);
+    fireEvent.click(within(cashback).getByRole('button', { name: 'Tous les cashbacks' }));
+    expect((await screen.findByRole('list', { name: 'Filtres actifs' })).textContent).toContain(
+      'Tous les cashbacks',
+    );
+  });
+
+  it('AN-16 : aucun cashback dans les données -> ni pourcentage ni « Tous les cashbacks »', async () => {
+    await ouvrir({ lireFiltres: vi.fn().mockResolvedValue({ ...OPTIONS, cashbacks: [0] }) });
+    expect(within(panneau()).queryByRole('button', { name: 'Tous les cashbacks' })).toBeNull();
+    expect(within(panneau()).getByRole('button', { name: 'Aucun cashback' })).toBeDefined();
+  });
 });
 
 describe('Catalogue : recherche par nom', () => {
@@ -972,6 +1035,63 @@ describe('Catalogue : recherche, filtres et tri combinés (US-12)', () => {
     ]);
     expect(champ().value).toBe('pierre');
     expect(screen.getByRole('list', { name: 'Filtres actifs' }).textContent).toContain('France');
+  });
+
+  const total = () => document.querySelector('.catalogue__total').textContent;
+
+  it('AN-14 : le nombre en tête suit la recherche (« iroko » -> 1 SCPI), puis revient', async () => {
+    const rechercher = vi
+      .fn()
+      .mockResolvedValue({ ...trouvees(scpi(9, 'Iroko Zen', 5)), total: 1 });
+    await afficher({ rechercher });
+    expect(total()).toBe('14 SCPI disponibles');
+    fireEvent.change(champ(), { target: { value: 'iroko' } });
+    // Pas de nombre périmé pendant la recherche
+    expect(total()).toBe('');
+    await attendre(300);
+    expect(total()).toBe('1 SCPI correspond à votre recherche');
+    fireEvent.change(champ(), { target: { value: '' } });
+    await attendre(0);
+    expect(total()).toBe('14 SCPI disponibles');
+  });
+
+  it('AN-14 : filtre « taux ≥ 8 % » + recherche « up » -> nombre de la liste affichée', async () => {
+    memoriser({ ...FILTRES_VIDES, taux: { min: 8, max: null } });
+    const lister = vi.fn().mockResolvedValue({ ...PAGE_1, total: 4, nombrePages: 1 });
+    const rechercher = vi.fn().mockResolvedValue({ ...trouvees(scpi(9, 'Upéka', 8.5)), total: 1 });
+    await afficher({ lister, rechercher });
+    expect(total()).toBe('4 SCPI correspondent à vos critères');
+    fireEvent.change(champ(), { target: { value: 'up' } });
+    await attendre(300);
+    expect(total()).toBe('1 SCPI correspond à votre recherche');
+    // Le bouton du panneau donne le même nombre
+    fireEvent.click(screen.getByRole('button', { name: /^Filtres/ }));
+    const panneau = screen.getByRole('dialog', { name: 'Filtres' });
+    expect(within(panneau).getByRole('button', { name: 'Voir la SCPI' })).toBeDefined();
+  });
+
+  it('AN-14 : plus de 20 SCPI trouvées -> nombre total donné par le backend', async () => {
+    const vingt = Array.from({ length: 20 }, (_, i) => scpi(i + 1, `SCPI ${i + 1}`, 5));
+    const rechercher = vi.fn().mockResolvedValue({ ...trouvees(...vingt), total: 27 });
+    await afficher({ rechercher });
+    fireEvent.change(champ(), { target: { value: 'scpi' } });
+    await attendre(300);
+    expect(total()).toBe('27 SCPI correspondent à votre recherche');
+    // La ligne des résultats donne le même nombre, et seules 20 cartes sont affichées
+    expect(texte()).toContain(
+      '27 SCPI trouvées pour « scpi » : seules les 20 premières sont affichées',
+    );
+    expect(cartes()).toHaveLength(20);
+  });
+
+  it('AN-16 : recherche sans résultat et aucun filtre -> pas de message « vos critères »', async () => {
+    await afficher({ rechercher: vi.fn().mockResolvedValue({ ...trouvees(), total: 0 }) });
+    fireEvent.change(champ(), { target: { value: 'zzz' } });
+    await attendre(300);
+    fireEvent.click(screen.getByRole('button', { name: /^Filtres/ }));
+    const panneau = screen.getByRole('dialog', { name: 'Filtres' });
+    expect(within(panneau).queryByRole('status')).toBeNull();
+    expect(within(panneau).getByRole('button', { name: 'Voir les SCPI' }).disabled).toBe(false);
   });
 });
 

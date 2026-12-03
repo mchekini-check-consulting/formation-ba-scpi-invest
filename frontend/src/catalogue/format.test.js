@@ -7,9 +7,39 @@ import {
   formaterMontant,
   formaterTaux,
   formaterTexte,
+  libelleTotal,
+  libelleVoir,
   pastilleCashback,
   segmentsPleins,
 } from './format.js';
+
+describe('AN-14 : nombre de SCPI en tête du Catalogue, singulier et pluriel', () => {
+  it.each([
+    [0, {}, 'Aucune SCPI disponible'],
+    [1, {}, '1 SCPI disponible'],
+    [53, {}, '53 SCPI disponibles'],
+    [0, { filtre: true }, 'Aucune SCPI pour ces critères'],
+    [1, { filtre: true }, '1 SCPI correspond à vos critères'],
+    [4, { filtre: true }, '4 SCPI correspondent à vos critères'],
+    [0, { recherche: true }, 'Aucune SCPI pour cette recherche'],
+    [1, { recherche: true }, '1 SCPI correspond à votre recherche'],
+    [1, { recherche: true, filtre: true }, '1 SCPI correspond à votre recherche'],
+    [27, { recherche: true }, '27 SCPI correspondent à votre recherche'],
+  ])('%i SCPI, %j -> « %s »', (total, contexte, attendu) => {
+    expect(libelleTotal(total, contexte)).toBe(attendu);
+  });
+});
+
+describe('AN-16 : bouton « Voir » du panneau des filtres', () => {
+  it.each([
+    [undefined, 'Voir les SCPI'],
+    [0, 'Voir les SCPI'],
+    [1, 'Voir la SCPI'],
+    [12, 'Voir les 12 SCPI'],
+  ])('%s SCPI -> « %s »', (total, attendu) => {
+    expect(libelleVoir(total)).toBe(attendu);
+  });
+});
 
 // Espaces insécables (fine ou non) -> espace simple
 const espacesSimples = (texte) => texte.replaceAll(/\s/gu, ' ');

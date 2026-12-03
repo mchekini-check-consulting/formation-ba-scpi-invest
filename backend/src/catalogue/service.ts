@@ -56,9 +56,14 @@ export type ValeursFiltres = {
   jouissance: Plage;
   // fréquences de versement présentes dans les données
   frequences: string[];
+  // AN-16 : cashbacks (en %) d'au moins une SCPI, croissants ; 0 = aucun cashback
+  cashbacks: number[];
+  // AN-16 : codes des tranches de capitalisation d'au moins une SCPI (non renvoyé à
+  // l'écran : sert à ne proposer que ces tranches)
+  tranchesCapitalisation: string[];
 };
 
-export type OptionsFiltres = ValeursFiltres & {
+export type OptionsFiltres = Omit<ValeursFiltres, 'tranchesCapitalisation'> & {
   capitalisations: { code: string; libelle: string }[];
   anneeTaux: number;
 };
@@ -87,11 +92,15 @@ export type DepotCatalogue = {
     filtres: FiltresCatalogue,
     tri: TriCatalogue,
   ): Promise<ScpiCatalogue[]>;
+  // AN-14 : nombre de SCPI trouvées par la recherche, sans la limite d'affichage
+  compterRecherche(anneeTaux: number, texte: string, filtres: FiltresCatalogue): Promise<number>;
 };
 
-// Résultat de la recherche par nom : SCPI trouvées, avec l'année de leur taux affiché
+// Résultat de la recherche par nom : SCPI trouvées (LIMITE_RECHERCHE au plus), leur
+// nombre total (AN-14) et l'année de leur taux affiché
 export type ResultatRecherche = {
   scpis: ScpiCatalogue[];
+  total: number;
   anneeTaux: number;
 };
 
@@ -136,9 +145,13 @@ export function creerCatalogueService(depot: DepotCatalogue, maintenant = () => 
 
   async function filtres(): Promise<OptionsFiltres> {
     const anneeTaux = anneeN1();
+    const { tranchesCapitalisation, ...valeurs } = await depot.valeursFiltres(anneeTaux);
     return {
-      ...(await depot.valeursFiltres(anneeTaux)),
-      capitalisations: TRANCHES_CAPITALISATION.map(({ code, libelle }) => ({ code, libelle })),
+      ...valeurs,
+      // AN-16 : seulement les tranches d'au moins une SCPI
+      capitalisations: TRANCHES_CAPITALISATION.filter((t) =>
+        tranchesCapitalisation.includes(t.code),
+      ).map(({ code, libelle }) => ({ code, libelle })),
       anneeTaux,
     };
   }
@@ -161,11 +174,14 @@ export function creerCatalogueService(depot: DepotCatalogue, maintenant = () => 
     const anneeTaux = anneeN1();
     if (texte.length < RECHERCHE_MIN) {
       detaillerAction({ resultats: 0 });
-      return { scpis: [], anneeTaux };
+      return { scpis: [], total: 0, anneeTaux };
     }
-    const scpis = await depot.rechercher(anneeTaux, texte, LIMITE_RECHERCHE, filtres, tri);
-    detaillerAction({ resultats: scpis.length });
-    return { scpis, anneeTaux };
+    const [scpis, total] = await Promise.all([
+      depot.rechercher(anneeTaux, texte, LIMITE_RECHERCHE, filtres, tri),
+      depot.compterRecherche(anneeTaux, texte, filtres),
+    ]);
+    detaillerAction({ resultats: total });
+    return { scpis, total, anneeTaux };
   }
 
   return loggable('CatalogueService', { lister, filtres, rechercher });
