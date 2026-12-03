@@ -7,7 +7,9 @@ import {
   nettoyer,
   residentFrance,
   usPerson,
+  usPersonNiee,
 } from './champs.js';
+import { premiereErreurFormat } from './format.js';
 import { piecesManquantes } from './pieces.js';
 
 export type StatutKyc = 'en_cours' | 'complete';
@@ -42,6 +44,8 @@ export const KYC_INCOMPLET =
   'Le formulaire KYC est incomplet : complétez toutes les étapes avant de le valider.';
 export const KYC_NON_RESIDENT =
   'Seuls les résidents fiscaux en France peuvent investir sur notre plateforme.';
+export const KYC_NATIONALITE_US =
+  'Vous avez indiqué la nationalité américaine : vous êtes considéré(e) comme « US Person ».';
 export const KYC_US_PERSON =
   'Les « US Persons » au sens de la réglementation FATCA ne peuvent pas investir sur notre plateforme.';
 export const PIECES_MANQUANTES =
@@ -73,6 +77,9 @@ export function creerKycService(depot: DepotKyc, maintenant: () => Date = () => 
       );
     }
     const reponses = nettoyer(demande.reponses);
+    // AN-22, AN-25 : noms en lettres, textes sans < ni >, téléphone valide
+    const erreurFormat = premiereErreurFormat(reponses);
+    if (erreurFormat) throw new HttpError(400, erreurFormat);
     const enregistre = await depot.enregistrer(
       utilisateurId,
       etape as number,
@@ -96,6 +103,10 @@ export function creerKycService(depot: DepotKyc, maintenant: () => Date = () => 
     }
     if (!residentFrance(etat.reponses)) {
       throw new HttpError(400, KYC_NON_RESIDENT);
+    }
+    // Nationalité américaine avec « Non » à US Person : réponse incohérente (l'écran impose « Oui »)
+    if (usPersonNiee(etat.reponses)) {
+      throw new HttpError(400, KYC_NATIONALITE_US);
     }
     if (usPerson(etat.reponses)) {
       throw new HttpError(400, KYC_US_PERSON);

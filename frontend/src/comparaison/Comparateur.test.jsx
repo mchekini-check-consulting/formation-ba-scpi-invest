@@ -108,7 +108,7 @@ const meilleures = (libelle) =>
     .filter((c) => c.classList.contains('comparateur__meilleur'))
     .map(texte);
 const adresse = () => screen.getByTestId('adresse').textContent;
-const champMontant = () => screen.getByLabelText('Montant à simuler');
+const champMontant = () => screen.getByLabelText('Montant que je souhaite investir (€)');
 const saisir = (montant) => fireEvent.change(champMontant(), { target: { value: montant } });
 
 describe('Comparateur (US-04)', () => {
@@ -234,14 +234,21 @@ describe('Comparateur (US-04)', () => {
     expect(screen.queryByRole('button', { name: 'Effacer le montant' })).toBeNull();
   });
 
-  it('évolution du prix sur 5 ans, pays et secteur principaux', async () => {
+  it('évolution du prix sur la période réellement couverte, pays et secteur principaux', async () => {
     await afficher('/comparaison?scpi=3,7');
-    expect(texte(cellules('Évolution du prix de part sur 5 ans')[0])).toBe(
-      '200 € → 250 € (+25,00 %)de 2020 à 2025',
-    );
-    expect(texte(cellules('Évolution du prix de part sur 5 ans')[1])).toBe('Non communiqué');
+    const ligne = 'Évolution du prix de part sur 5 ans (2020–2025)';
+    expect(texte(cellules(ligne)[0])).toBe('200 € → 250 € (+25,00 %)de 2020 à 2025');
+    expect(texte(cellules(ligne)[1])).toBe('Non communiqué');
     expect(texte(cellules('Pays principal')[0])).toBe('France (70,00 %)');
     expect(texte(cellules('Secteur principal')[0])).toBe('Bureaux (60,00 %)');
+  });
+
+  it('AN-17 : libellé du montant et mention sous le champ', async () => {
+    await afficher('/comparaison?scpi=3,7');
+    expect(champMontant().getAttribute('aria-describedby')).toBe('comparateur-montant-aide');
+    expect(document.getElementById('comparateur-montant-aide').textContent).toBe(
+      'Le même montant est appliqué à chaque SCPI, converti en nombre entier de parts.',
+    );
   });
 
   it('liens Simuler et Investir sous chaque SCPI', async () => {

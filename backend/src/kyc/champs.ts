@@ -1,4 +1,5 @@
 import type { ReponsesKyc } from '../db/schema.js';
+import { erreursFormat, normaliser, secteurFacultatif } from './format.js';
 
 // Champs du formulaire KYC (US-04a), même liste que frontend/src/kyc/etapes.js.
 // L'email n'en fait pas partie : c'est celui du compte, déjà connu.
@@ -63,7 +64,8 @@ export function nettoyer(reponses: unknown): ReponsesKyc {
       propre[champ.nom] = valeur.slice(0, LONGUEUR_MAX);
     }
   }
-  return propre;
+  // Téléphone en E.164, secteur imposé sans activité (AN-23, AN-25, format.ts)
+  return normaliser(propre);
 }
 
 function rempli(valeur: string | string[] | undefined): boolean {
@@ -82,6 +84,25 @@ export function usPerson(reponses: ReponsesKyc): boolean {
   return reponses.usPerson === 'Oui';
 }
 
+function sansAccents(texte: string): string {
+  return texte.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+// Vrai si la nationalité est américaine : pays choisi à l'écran (« États-Unis »), ou texte
+// libre des KYC plus anciens (« Américaine », « franco-américain »…)
+export function nationaliteAmericaine(reponses: ReponsesKyc): boolean {
+  const nationalite = reponses.nationalite;
+  if (typeof nationalite !== 'string') return false;
+  const texte = sansAccents(nationalite);
+  return /etats[- ]unis|americain/.test(texte);
+}
+
+// Vrai si la personne de nationalité américaine a répondu « Non » à « US Person » : la
+// nationalité américaine suffit à être « US Person » (FATCA), l'écran impose « Oui »
+export function usPersonNiee(reponses: ReponsesKyc): boolean {
+  return nationaliteAmericaine(reponses) && reponses.usPerson === 'Non';
+}
+
 // Âge révolu à une date donnée, depuis une date « AAAA-MM-JJ »
 export function age(dateIso: string, le: Date): number {
   const [annee, mois, jour] = dateIso.split('-').map(Number);
@@ -96,7 +117,12 @@ export function champsIncomplets(reponses: ReponsesKyc, le: Date): string[] {
   const manquants: string[] = [];
   for (const champ of CHAMPS_KYC) {
     if (champ.facultatif) continue;
+    if (champ.nom === 'secteur' && secteurFacultatif(reponses)) continue; // AN-23
     if (!rempli(reponses[champ.nom])) manquants.push(champ.nom);
+  }
+  // Champs au mauvais format (AN-22, AN-25), enregistrés avant ces contrôles
+  for (const nom of Object.keys(erreursFormat(reponses))) {
+    if (!manquants.includes(nom)) manquants.push(nom);
   }
   const naissance = reponses.dateNaissance;
   if (typeof naissance === 'string' && rempli(naissance)) {

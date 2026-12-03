@@ -6,6 +6,8 @@
 export const MESSAGES = {
   obligatoire: 'Merci de répondre à cette question.',
   montant: 'Merci de saisir un montant en euros supérieur à 0.',
+  epargneSuperieureAuPatrimoine:
+    'Votre épargne disponible ne peut pas dépasser votre patrimoine global. Vérifiez l’un des deux montants.',
   echec: 'Vos réponses n’ont pas pu être enregistrées. Veuillez réessayer.',
   echecReinitialisation: 'Vos réponses n’ont pas pu être réinitialisées. Veuillez réessayer.',
 };
@@ -194,6 +196,15 @@ export function questionsVisibles(etape, reponses) {
 const vide = (valeur) =>
   valeur === undefined || valeur === '' || (Array.isArray(valeur) && valeur.length === 0);
 
+// Étape 1 : l'épargne disponible ne dépasse pas la borne haute de la tranche de patrimoine
+// choisie (pas de plafond au-delà de 1 M€), comme dans le backend
+export const PLAFONDS_EPARGNE = {
+  '<50k': 50000,
+  '50-150k': 150000,
+  '150-500k': 500000,
+  '500k-1M': 1000000,
+};
+
 // Messages d'erreur de l'étape, par question ({} si tout est valide)
 export function erreursEtape(etape, reponses) {
   const erreurs = {};
@@ -202,6 +213,11 @@ export function erreursEtape(etape, reponses) {
     if (question.type === 'montant') {
       if (!/^\d+$/.test(String(valeur ?? '').trim()) || Number(valeur) <= 0) {
         erreurs[question.cle] = MESSAGES.montant;
+      } else if (
+        question.cle === 'epargne' &&
+        Number(valeur) > PLAFONDS_EPARGNE[reponses.patrimoine]
+      ) {
+        erreurs[question.cle] = MESSAGES.epargneSuperieureAuPatrimoine;
       }
     } else if (vide(valeur) && !question.facultative) {
       erreurs[question.cle] = MESSAGES.obligatoire;

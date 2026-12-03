@@ -2,16 +2,18 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ChoixPays from './ChoixPays.jsx';
+import { MESSAGE_PAYS_INCONNU, NATIONALITES } from './pays.js';
 
 afterEach(cleanup);
 
-function Exemple({ initial = '', changer = () => {} }) {
+function Exemple({ initial = '', changer = () => {}, liste }) {
   const [valeur, setValeur] = useState(initial);
   return (
     <>
       <label htmlFor="pays">Nationalité</label>
       <ChoixPays
         id="pays"
+        liste={liste}
         valeur={valeur}
         changer={(v) => {
           setValeur(v);
@@ -153,5 +155,33 @@ describe('liste de pays avec drapeau', () => {
     render(<Exemple initial="Française" />);
     expect(champ().value).toBe('Française');
     expect(document.querySelector('.fi')).toBeNull();
+  });
+});
+
+describe('AN-24 : liste des nationalités (États souverains)', () => {
+  it('« Fran » ne propose que France', () => {
+    render(<Exemple liste={NATIONALITES} />);
+    fireEvent.change(champ(), { target: { value: 'Fran' } });
+    expect(options()).toEqual(['France']);
+  });
+
+  it('territoire tapé en entier puis sortie du champ : champ vidé et message', () => {
+    const changer = vi.fn();
+    render(<Exemple initial="France" liste={NATIONALITES} changer={changer} />);
+    fireEvent.change(champ(), { target: { value: 'Guadeloupe' } });
+    fireEvent.blur(champ());
+    expect(changer).toHaveBeenLastCalledWith('');
+    expect(screen.getByRole('alert').textContent).toBe(MESSAGE_PAYS_INCONNU);
+    // un État de la liste tapé en entier est retenu
+    fireEvent.change(champ(), { target: { value: 'etats-unis' } });
+    fireEvent.blur(champ());
+    expect(changer).toHaveBeenLastCalledWith('États-Unis');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('sans liste : tous les pays et territoires', () => {
+    render(<Exemple />);
+    fireEvent.change(champ(), { target: { value: 'Guyane' } });
+    expect(options()).toContain('Guyane française');
   });
 });

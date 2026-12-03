@@ -19,6 +19,7 @@ import ListeAvecRecherche from '../utils/ListeAvecRecherche.jsx';
 import { lireComparables } from './api.js';
 import {
   EMPLACEMENTS,
+  libelleEvolution,
   lireSelection,
   meilleureValeur,
   montantMinimalCommun,
@@ -39,7 +40,8 @@ function evolution({ evolutionPrix: e }) {
   return `${formaterEuros(e.debut.prix)} → ${formaterEuros(e.fin.prix)} (${signe}${formaterTaux(e.variation)})`;
 }
 
-// Lignes du tableau, sous le revenu estimé. valeur + sens : ligne où la meilleure valeur
+// Lignes du tableau, sous le revenu estimé (libelle : texte, ou fonction des SCPI choisies).
+// valeur + sens : ligne où la meilleure valeur
 // est mise en évidence (sens 'max' : la plus haute, 'min' : la plus basse)
 const LIGNES = [
   {
@@ -51,7 +53,7 @@ const LIGNES = [
   },
   { libelle: 'Prix de part', texte: (s) => formaterEuros(s.prixPart) },
   {
-    libelle: 'Évolution du prix de part sur 5 ans',
+    libelle: libelleEvolution,
     texte: evolution,
     detail: ({ evolutionPrix: e }) => (e ? `de ${e.debut.annee} à ${e.fin.annee}` : null),
   },
@@ -238,13 +240,14 @@ export default function Comparateur({
                 <p className="comparateur__info">Choisissez au moins 2 SCPI pour les comparer.</p>
               )}
               <div className="comparateur__montant">
-                <label htmlFor="comparateur-montant">Montant à simuler</label>
+                <label htmlFor="comparateur-montant">Montant que je souhaite investir (€)</label>
                 <div className="comparateur__saisie">
                   <input
                     ref={champMontant}
                     id="comparateur-montant"
                     inputMode="numeric"
                     placeholder="Exemple : 10000 €"
+                    aria-describedby="comparateur-montant-aide"
                     value={saisie}
                     onChange={(e) => setSaisie(e.target.value.replace(/\D/g, ''))}
                   />
@@ -265,6 +268,9 @@ export default function Comparateur({
                     </button>
                   )}
                 </div>
+                <p id="comparateur-montant-aide" className="comparateur__aide">
+                  Le même montant est appliqué à chaque SCPI, converti en nombre entier de parts.
+                </p>
               </div>
             </div>
           </div>
@@ -314,10 +320,10 @@ export default function Comparateur({
                     />
                   )}
                 />
-                {LIGNES.map(({ libelle, valeur, sens, texte, detail }) => (
+                {LIGNES.map(({ libelle, valeur, sens, texte, detail }, n) => (
                   <Ligne
-                    key={libelle}
-                    libelle={libelle}
+                    key={n}
+                    libelle={typeof libelle === 'function' ? libelle(choisies) : libelle}
                     choisies={choisies}
                     valeurs={choisies.map((s) => (s && valeur ? valeur(s) : null))}
                     sens={sens}

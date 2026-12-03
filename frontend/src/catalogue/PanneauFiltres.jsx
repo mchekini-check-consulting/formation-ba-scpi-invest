@@ -14,19 +14,21 @@ import {
   NOMBRE_VISIBLE,
   OPTIONS,
   PLAGES,
-  POURCENTAGES_CASHBACK,
   basculer,
   basculerTousCashbacks,
   changerPlage,
+  choixCashback,
   formaterValeur,
   groupesActifs,
   libelleCashback,
   pastilles,
   phraseRecherche,
+  pourcentagesCashback,
   regle,
   tousLesCashbacks,
   valeursVisibles,
 } from './filtres.js';
+import { libelleVoir } from './format.js';
 
 const PRECISION = 1e-9;
 function decimales(pas) {
@@ -224,10 +226,12 @@ export function CasesACocher({
   );
 }
 
-// SCPI-252 : pastilles du cashback sur une ligne : « Aucun cashback », 1 à 5 %, puis
-// « Tous les cashbacks » (tous les pourcentages) ; plusieurs choix -> au moins un (OU) ;
-// aucun choix -> pas de filtre sur le cashback
-function PastillesCashback({ titre, choisies, onBasculer, onTous }) {
+// SCPI-252 : pastilles du cashback sur une ligne : « Aucun cashback », les pourcentages,
+// puis « Tous les cashbacks » (tous les pourcentages) ; plusieurs choix -> au moins un
+// (OU) ; aucun choix -> pas de filtre sur le cashback. AN-16 : seulement les valeurs d'au
+// moins une SCPI (choix) ; « Tous les cashbacks » seulement s'il y a des pourcentages.
+function PastillesCashback({ titre, choix, choisies, onBasculer, onTous }) {
+  const pourcentages = choix.filter((v) => v !== AUCUN_CASHBACK);
   const bouton = (cle, libelle, choisi, onClick) => (
     <button
       key={cle}
@@ -244,12 +248,13 @@ function PastillesCashback({ titre, choisies, onBasculer, onTous }) {
       <legend className="filtres__titre">{titre}</legend>
       <p className="filtres__regle">Plusieurs choix : au moins un (OU)</p>
       <div className="filtres__boutons">
-        {[AUCUN_CASHBACK, ...POURCENTAGES_CASHBACK].map((valeur) =>
+        {choix.map((valeur) =>
           bouton(valeur, libelleCashback(valeur), choisies.includes(valeur), () =>
             onBasculer(valeur),
           ),
         )}
-        {bouton('tous', 'Tous les cashbacks', tousLesCashbacks(choisies), onTous)}
+        {pourcentages.length > 0 &&
+          bouton('tous', 'Tous les cashbacks', tousLesCashbacks(choisies, pourcentages), onTous)}
       </div>
     </fieldset>
   );
@@ -321,7 +326,7 @@ function VotreRecherche({ filtres, options }) {
 }
 
 function focusables(conteneur) {
-  return [...conteneur.querySelectorAll('button, input:not([disabled])')];
+  return [...conteneur.querySelectorAll('button:not([disabled]), input:not([disabled])')];
 }
 
 export function PanneauFiltres({ filtres, options, total, onChange, onFermer, retour }) {
@@ -365,6 +370,7 @@ export function PanneauFiltres({ filtres, options, total, onChange, onFermer, re
   }
 
   const actifs = pastilles(filtres, options).length;
+  const aucune = total === 0 && actifs > 0;
 
   return createPortal(
     <div
@@ -397,21 +403,24 @@ export function PanneauFiltres({ filtres, options, total, onChange, onFermer, re
         <div className="filtres__corps">
           {options ? (
             <>
-              {CHOIX.filter((c) => !c.boutons).map(({ cle, titre, mode, colonnes, recherche }) => (
-                <CasesACocher
-                  key={cle}
-                  colonnes={colonnes}
-                  recherche={recherche}
-                  titre={titre}
-                  valeurs={valeursChoix(cle, options)}
-                  choisies={filtres[cle]}
-                  libelle={libelleChoix(cle, options)}
-                  onBasculer={(valeur) => onChange(basculer(filtres, cle, valeur))}
-                  mode={mode}
-                  valeurMode={mode ? filtres[mode.cle] : undefined}
-                  onMode={mode ? (code) => onChange({ ...filtres, [mode.cle]: code }) : undefined}
-                />
-              ))}
+              {/* AN-16 : un critère sans aucune valeur dans les données n'est pas proposé */}
+              {CHOIX.filter((c) => !c.boutons && valeursChoix(c.cle, options).length > 0).map(
+                ({ cle, titre, mode, colonnes, recherche }) => (
+                  <CasesACocher
+                    key={cle}
+                    colonnes={colonnes}
+                    recherche={recherche}
+                    titre={titre}
+                    valeurs={valeursChoix(cle, options)}
+                    choisies={filtres[cle]}
+                    libelle={libelleChoix(cle, options)}
+                    onBasculer={(valeur) => onChange(basculer(filtres, cle, valeur))}
+                    mode={mode}
+                    valeurMode={mode ? filtres[mode.cle] : undefined}
+                    onMode={mode ? (code) => onChange({ ...filtres, [mode.cle]: code }) : undefined}
+                  />
+                ),
+              )}
               {PLAGES.map(({ cle, titre, unite, pas }) =>
                 options[cle]?.min == null || options[cle]?.max == null ? null : (
                   <CurseurPlage
@@ -428,12 +437,17 @@ export function PanneauFiltres({ filtres, options, total, onChange, onFermer, re
                   />
                 ),
               )}
-              <PastillesCashback
-                titre="Cashback"
-                choisies={filtres.cashback}
-                onBasculer={(valeur) => onChange(basculer(filtres, 'cashback', valeur))}
-                onTous={() => onChange(basculerTousCashbacks(filtres))}
-              />
+              {choixCashback(options).length > 0 && (
+                <PastillesCashback
+                  titre="Cashback"
+                  choix={choixCashback(options)}
+                  choisies={filtres.cashback}
+                  onBasculer={(valeur) => onChange(basculer(filtres, 'cashback', valeur))}
+                  onTous={() =>
+                    onChange(basculerTousCashbacks(filtres, pourcentagesCashback(options)))
+                  }
+                />
+              )}
               <CasesOptions filtres={filtres} onChange={onChange} />
             </>
           ) : (
@@ -441,17 +455,30 @@ export function PanneauFiltres({ filtres, options, total, onChange, onFermer, re
           )}
         </div>
         {options && <VotreRecherche filtres={filtres} options={options} />}
+        {/* AN-16 : aucune SCPI avec les filtres actifs -> message, « Voir les SCPI »
+            désactivé et « Réinitialiser les filtres » mis en avant (sans filtre actif,
+            une recherche sans résultat ne bloque pas le panneau) */}
+        {aucune && (
+          <p className="filtres__aucun" role="status">
+            Aucune SCPI ne correspond à vos critères
+          </p>
+        )}
         <div className="filtres__bas">
           <button
             type="button"
-            className="compte__bouton compte__bouton--secondaire"
+            className={aucune ? 'compte__bouton' : 'compte__bouton compte__bouton--secondaire'}
             disabled={actifs === 0}
             onClick={() => onChange(FILTRES_VIDES)}
           >
-            Réinitialiser
+            {aucune ? 'Réinitialiser les filtres' : 'Réinitialiser'}
           </button>
-          <button type="button" className="compte__bouton" onClick={onFermer}>
-            {total == null ? 'Voir les SCPI' : `Voir les ${total} SCPI`}
+          <button
+            type="button"
+            className={aucune ? 'compte__bouton compte__bouton--secondaire' : 'compte__bouton'}
+            disabled={aucune}
+            onClick={onFermer}
+          >
+            {libelleVoir(total)}
           </button>
         </div>
       </div>

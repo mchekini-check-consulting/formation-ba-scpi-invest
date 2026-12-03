@@ -16,6 +16,7 @@ const {
   libelleHistorique,
   lireInformations,
   modifierInformations,
+  valeurHistorique,
   valeursBloc,
 } = await import('./informations.js');
 
@@ -101,8 +102,12 @@ describe('informations personnelles (US-06)', () => {
       justificatif: 4,
     });
     expect(
-      demandeBloc('coordonnees', { telephone: '0612', email: 'a@b.fr' }, { motDePasse: 'mdp' }),
-    ).toEqual({ telephone: '0612', email: 'a@b.fr', motDePasse: 'mdp' });
+      demandeBloc(
+        'coordonnees',
+        { telephone: '06 12 34 56 78', email: 'a@b.fr' },
+        { motDePasse: 'mdp' },
+      ),
+    ).toEqual({ telephone: '+33612345678', email: 'a@b.fr', motDePasse: 'mdp' });
   });
 
   it('libellés et dates de l’historique', () => {
@@ -129,5 +134,40 @@ describe('informations personnelles (US-06)', () => {
       methode: 'PUT',
       corps: { ville: 'Paris' },
     });
+  });
+});
+
+describe('Mon profil : AN-22, AN-23, AN-25', () => {
+  it('AN-22 : mêmes contrôles qu’au KYC (nom en lettres, profession sans < >)', () => {
+    const erreurs = erreursBloc('situation', {
+      nom: 'Test123',
+      situationFamiliale: 'Célibataire',
+      profession: '<script>alert(1)</script>',
+      categorie: 'Employé',
+      secteur: 'Commerce',
+    });
+    expect(erreurs.nom).toBe('Le nom ne peut contenir que des lettres.');
+    expect(erreurs.profession).toBe('Ce champ ne peut pas contenir les caractères < et >.');
+  });
+
+  it('AN-23 : secteur « Sans objet » imposé sans activité ; facultatif retraité', () => {
+    const reponses = {
+      nom: 'Martin',
+      situationFamiliale: 'Célibataire',
+      profession: 'Aucune',
+      categorie: 'Sans activité professionnelle',
+      secteur: 'Informatique',
+    };
+    expect(valeursBloc('situation', reponses).secteur).toBe('Sans objet (sans activité)');
+    expect(erreursBloc('situation', { ...reponses, categorie: 'Retraité', secteur: '' })).toEqual(
+      {},
+    );
+  });
+
+  it('AN-25 : historique du téléphone affiché « +33 6 12 34 56 78 »', () => {
+    expect(valeurHistorique('telephone', '+33612345678')).toBe('+33 6 12 34 56 78');
+    expect(valeurHistorique('telephone', '0612345678')).toBe('+33 6 12 34 56 78');
+    expect(valeurHistorique('telephone', null)).toBeNull();
+    expect(valeurHistorique('ville', 'Lyon')).toBe('Lyon');
   });
 });

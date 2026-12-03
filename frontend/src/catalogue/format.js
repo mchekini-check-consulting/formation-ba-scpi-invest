@@ -56,6 +56,33 @@ export function formaterTexte(texte) {
   return absent(texte) ? NON_COMMUNIQUE : texte;
 }
 
+// AN-14 : nombre de SCPI affiché en tête du Catalogue, celui de la liste affichée
+// (recherche et filtres compris), au singulier ou au pluriel. recherche : une recherche
+// par nom est active ; filtre : des filtres sont actifs.
+export function libelleTotal(total, { recherche = false, filtre = false } = {}) {
+  if (recherche) {
+    if (total === 0) return 'Aucune SCPI pour cette recherche';
+    return total === 1
+      ? '1 SCPI correspond à votre recherche'
+      : `${total} SCPI correspondent à votre recherche`;
+  }
+  if (filtre) {
+    if (total === 0) return 'Aucune SCPI pour ces critères';
+    return total === 1
+      ? '1 SCPI correspond à vos critères'
+      : `${total} SCPI correspondent à vos critères`;
+  }
+  if (total === 0) return 'Aucune SCPI disponible';
+  return total === 1 ? '1 SCPI disponible' : `${total} SCPI disponibles`;
+}
+
+// AN-16 : bouton du panneau des filtres qui montre la liste : « Voir la SCPI » (une
+// seule), « Voir les N SCPI » ; nombre inconnu (chargement) ou nul : « Voir les SCPI »
+export function libelleVoir(total) {
+  if (total === 1) return 'Voir la SCPI';
+  return total == null || total === 0 ? 'Voir les SCPI' : `Voir les ${total} SCPI`;
+}
+
 // Date ISO -> « 05/11/2026 » (heure de Paris)
 export function formaterDate(iso) {
   if (absent(iso)) return NON_COMMUNIQUE;

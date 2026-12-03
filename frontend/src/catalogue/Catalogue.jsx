@@ -33,6 +33,7 @@ import {
   formaterMontant,
   formaterTaux,
   formaterTexte,
+  libelleTotal,
   pastilleCashback,
   segmentsPleins,
 } from './format.js';
@@ -202,18 +203,21 @@ function Pagination({ page, nombrePages, allerPage }) {
 }
 
 // En-tête figé en haut de l'écran : sous-titre, puis nombre de SCPI et date de mise à
-// jour une fois la liste chargée
-function EnteteCatalogue({ donnees, filtre }) {
+// jour une fois la liste chargée. AN-14 : nombre de la liste affichée (recherche et
+// filtres compris) ; pas de nombre tant que la recherche n'a pas répondu.
+function EnteteCatalogue({ donnees, total, recherche, filtre }) {
   return (
     <>
       <p className="catalogue__sous-titre">Découvrez notre sélection de SCPI partenaires</p>
       {donnees && (
         <div className="catalogue__entete">
           <p className="catalogue__total">
-            <Icone nom="immeuble" />
-            {filtre
-              ? `${donnees.total} SCPI correspondant à vos critères`
-              : `${donnees.total} SCPI disponibles`}
+            {total != null && (
+              <>
+                <Icone nom="immeuble" />
+                {libelleTotal(total, { recherche, filtre })}
+              </>
+            )}
           </p>
           <p className="catalogue__maj">
             Données mises à jour le {formaterDate(donnees.misAJourLe)}
@@ -294,6 +298,12 @@ export default function Catalogue({
   // US-12 : la recherche suit les filtres et le tri actifs
   const recherche = useRecherche(saisie, rechercher, filtres, tri);
   const sessionExpiree = recherche.erreur?.status === 401;
+  // AN-14 : nombre de SCPI de la liste affichée : résultats de la recherche (au-delà des
+  // 20 affichés) quand elle est active, sinon catalogue filtré ; inconnu pendant le
+  // chargement
+  const total = recherche.active
+    ? (recherche.resultats?.total ?? recherche.resultats?.scpis.length)
+    : donnees?.total;
 
   // Session expirée pendant une recherche : connexion, comme pour la liste
   useEffect(() => {
@@ -372,7 +382,14 @@ export default function Catalogue({
       actif="catalogue"
       seDeconnecter={quitter}
       chargerIdentite={chargerIdentite}
-      entete={<EnteteCatalogue donnees={donnees} filtre={filtre} />}
+      entete={
+        <EnteteCatalogue
+          donnees={donnees}
+          total={total}
+          recherche={recherche.active}
+          filtre={filtre}
+        />
+      }
     >
       {/* Une seule ligne : recherche (toute la place restante), « Filtres », puis
           menu de tri (US-11) ; les filtres actifs en dessous */}
@@ -396,7 +413,7 @@ export default function Catalogue({
         <PanneauFiltres
           filtres={filtres}
           options={options}
-          total={donnees?.total}
+          total={total}
           onChange={changerFiltres}
           onFermer={() => setPanneauOuvert(false)}
           retour={boutonFiltres}

@@ -1,7 +1,12 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import FormulaireKyc, { MESSAGE_ENREGISTREMENT, MESSAGE_VALIDATION } from './FormulaireKyc.jsx';
-import { MESSAGE_RESIDENCE, MESSAGE_US_PERSON } from './etapes.js';
+import FormulaireKyc, {
+  MESSAGE_A_COMPLETER,
+  MESSAGE_ENREGISTREMENT,
+  MESSAGE_VALIDATION,
+} from './FormulaireKyc.jsx';
+import { MESSAGE_NATIONALITE_US, MESSAGE_RESIDENCE, MESSAGE_US_PERSON } from './etapes.js';
+import { MESSAGE_PIECE_MANQUANTE } from './pieces.js';
 
 afterEach(cleanup);
 
@@ -280,6 +285,69 @@ describe('Récapitulatif et validation (US-04b, scénario 3)', () => {
     expect(screen.getByLabelText('Ville').value).toBe('Lyon');
   });
 
+  it('AN-26 : « Modifier » puis « Enregistrer et revenir au récapitulatif » : retour direct', async () => {
+    const { enregistrer } = afficher({
+      etapeInitiale: 6,
+      reponsesInitiales: COMPLET,
+      piecesInitiales: PIECES,
+    });
+    await cliquer('Modifier l’étape Identité');
+    expect(titreEtape()).toBe('Identité');
+    expect(screen.queryByRole('button', { name: 'Suivant' })).toBeNull();
+    saisir('Prénom', 'Claire-Marie');
+    await cliquer('Enregistrer et revenir au récapitulatif');
+    expect(titreEtape()).toBe('Récapitulatif');
+    expect(document.body.textContent).toContain('Claire-Marie');
+    // étape atteinte enregistrée : le récapitulatif (6), pas l'étape suivante
+    expect(enregistrer).toHaveBeenCalledWith(
+      6,
+      expect.objectContaining({ prenom: 'Claire-Marie' }),
+    );
+  });
+
+  it('AN-26 : en modification, l’étape est contrôlée avant le retour au récapitulatif', async () => {
+    const { enregistrer } = afficher({
+      etapeInitiale: 6,
+      reponsesInitiales: COMPLET,
+      piecesInitiales: PIECES,
+    });
+    await cliquer('Modifier l’étape Coordonnées');
+    saisir('Ville', '');
+    await cliquer('Enregistrer et revenir au récapitulatif');
+    expect(titreEtape()).toBe('Coordonnées');
+    expect(screen.getByText('Ce champ est obligatoire.')).toBeDefined();
+    expect(enregistrer).not.toHaveBeenCalled();
+  });
+
+  it('AN-26 : modification qui rend les pièces incomplètes (titre de séjour) : étape des pièces', async () => {
+    const { enregistrer } = afficher({
+      etapeInitiale: 6,
+      reponsesInitiales: COMPLET,
+      piecesInitiales: PIECES,
+    });
+    await cliquer('Modifier l’étape Identité');
+    saisir('Nationalité', 'Maroc');
+    fireEvent.click(screen.getByRole('option', { name: 'Maroc' }));
+    await cliquer('Enregistrer et revenir au récapitulatif');
+    expect(titreEtape()).toBe('Pièces justificatives');
+    expect(screen.getByRole('status').textContent).toBe(MESSAGE_A_COMPLETER);
+    expect(screen.getByText(MESSAGE_PIECE_MANQUANTE)).toBeDefined(); // titre de séjour
+    expect(enregistrer).toHaveBeenCalledWith(5, expect.objectContaining({ nationalite: 'Maroc' }));
+    // toujours en modification : une fois la pièce déposée, retour au récapitulatif
+    expect(
+      screen.getByRole('button', { name: 'Enregistrer et revenir au récapitulatif' }),
+    ).toBeDefined();
+  });
+
+  it('AN-26 : hors modification, parcours normal avec « Suivant »', async () => {
+    afficher({ etapeInitiale: 6, reponsesInitiales: COMPLET, piecesInitiales: PIECES });
+    await cliquer('Modifier l’étape Identité');
+    await cliquer('Enregistrer et revenir au récapitulatif');
+    await cliquer('Précédent');
+    expect(titreEtape()).toBe('Pièces justificatives');
+    expect(screen.getByRole('button', { name: 'Suivant' })).toBeDefined();
+  });
+
   it('« Précédent » ramène à l’étape 5, avec les pièces déposées', async () => {
     afficher({ etapeInitiale: 6, reponsesInitiales: COMPLET, piecesInitiales: PIECES });
     await cliquer('Précédent');
@@ -382,7 +450,7 @@ describe('Coordonnées : pays, adresse avec suggestions, code postal et téléph
       adresse: '1 Rue de la Gare',
       codePostal: '95360',
       ville: 'Montmagny',
-      telephone: '06 12 34 56 78',
+      telephone: '+33612345678',
       indicatif: 'France',
     });
   });
@@ -466,8 +534,111 @@ describe('Coordonnées : pays, adresse avec suggestions, code postal et téléph
       adresse: '12 rue des Lilas',
       codePostal: '69003',
       ville: 'Lyon',
-      telephone: '06 12 34 56 78',
+      telephone: '+33612345678', // E.164 (AN-25)
       indicatif: 'France',
+    });
+  });
+
+  it('AN-25 : numéro enregistré en E.164 remis au format national dans la zone de saisie', async () => {
+    const { enregistrer } = afficher({
+      etapeInitiale: 2,
+      reponsesInitiales: {
+        ...IDENTITE,
+        adresse: '12 rue des Lilas',
+        codePostal: '69003',
+        ville: 'Lyon',
+        telephone: '+33612345678',
+      },
+    });
+    expect(screen.getByLabelText('Téléphone').value).toBe('06 12 34 56 78');
+    await cliquer('Suivant');
+    expect(enregistrer).toHaveBeenCalledWith(
+      3,
+      expect.objectContaining({ telephone: '+33612345678' }),
+    );
+  });
+
+  it('AN-25 : récapitulatif « +33 6 12 34 56 78 », quelle que soit la forme enregistrée', () => {
+    afficher({
+      etapeInitiale: 6,
+      reponsesInitiales: { ...COMPLET, telephone: '+33 0612345678' },
+      piecesInitiales: PIECES,
+    });
+    expect(screen.getByText('+33 6 12 34 56 78')).toBeDefined();
+  });
+});
+
+describe('AN-22, AN-23 : formats et secteur d’activité', () => {
+  it('AN-22 : nom avec chiffres refusé', async () => {
+    const { enregistrer } = afficher({ reponsesInitiales: { ...IDENTITE, nom: 'Test123' } });
+    await cliquer('Suivant');
+    expect(enregistrer).not.toHaveBeenCalled();
+    expect(document.getElementById('kyc-nom-erreur').textContent).toBe(
+      'Le nom ne peut contenir que des lettres.',
+    );
+  });
+
+  it('AN-22 : profession avec < > refusée', async () => {
+    const { enregistrer } = afficher({ etapeInitiale: 3, reponsesInitiales: COMPLET });
+    saisir('Profession', '<script>alert(1)</script>');
+    await cliquer('Suivant');
+    expect(enregistrer).not.toHaveBeenCalled();
+    expect(document.getElementById('kyc-profession-erreur').textContent).toBe(
+      'Ce champ ne peut pas contenir les caractères < et >.',
+    );
+  });
+
+  it('AN-23 : sans activité -> secteur « Sans objet » grisé ; retraité -> secteur facultatif', async () => {
+    const { enregistrer } = afficher({ etapeInitiale: 3, reponsesInitiales: COMPLET });
+    const secteur = () => screen.getByLabelText('Secteur d’activité');
+    saisir('Catégorie socio-professionnelle', 'Sans activité professionnelle');
+    expect(secteur().value).toBe('Sans objet (sans activité)');
+    expect(secteur().disabled).toBe(true);
+    saisir('Catégorie socio-professionnelle', 'Retraité');
+    expect(secteur().value).toBe('');
+    expect(secteur().disabled).toBe(false);
+    await cliquer('Suivant');
+    expect(enregistrer).toHaveBeenCalledWith(
+      4,
+      expect.objectContaining({ categorie: 'Retraité', secteur: '' }),
+    );
+  });
+});
+
+describe('Nationalité américaine : « US Person » imposé à « Oui »', () => {
+  const radio = (valeur) => document.querySelector(`input[name="usPerson"][value="${valeur}"]`);
+
+  it('étape 4 : « Oui » coché, « Non » grisé, message rouge sous la question', async () => {
+    const { enregistrer } = afficher({
+      etapeInitiale: 4,
+      reponsesInitiales: { ...COMPLET, nationalite: 'États-Unis', usPerson: 'Non' },
+    });
+    expect(radio('Oui').checked).toBe(true);
+    expect(radio('Oui').disabled).toBe(false);
+    expect(radio('Non').disabled).toBe(true);
+    expect(radio('Non').checked).toBe(false);
+    expect(document.getElementById('kyc-usPerson-impose').textContent).toBe(MESSAGE_NATIONALITE_US);
+    // « Oui » : refus habituel des US Persons, l'étape n'est pas envoyée
+    await cliquer('Suivant');
+    expect(enregistrer).not.toHaveBeenCalled();
+    expect(document.getElementById('kyc-usPerson-erreur').textContent).toBe(MESSAGE_US_PERSON);
+  });
+
+  it('autre nationalité : les deux réponses possibles, pas de message', () => {
+    afficher({ etapeInitiale: 4, reponsesInitiales: COMPLET });
+    expect(radio('Non').disabled).toBe(false);
+    expect(radio('Non').checked).toBe(true);
+    expect(document.getElementById('kyc-usPerson-impose')).toBeNull();
+  });
+
+  it('nationalité changée à l’étape 1 : réponse recalculée et enregistrée', async () => {
+    const { enregistrer } = afficher({ etapeInitiale: 1, reponsesInitiales: COMPLET });
+    saisir('Nationalité', 'etats-u');
+    fireEvent.click(screen.getByRole('option', { name: 'États-Unis' }));
+    await cliquer('Suivant');
+    expect(enregistrer.mock.calls[0][1]).toMatchObject({
+      nationalite: 'États-Unis',
+      usPerson: 'Oui',
     });
   });
 });

@@ -226,7 +226,7 @@ describe('Mon profil : mettre à jour mes informations (US-06)', () => {
     });
     await cliquer(screen.getByRole('button', { name: 'Enregistrer' }));
     expect(enregistrer).toHaveBeenCalledWith('coordonnees', {
-      telephone: '0612345678',
+      telephone: '+33612345678', // E.164 (AN-25)
       email: 'marie.durand@exemple.fr',
       indicatif: 'France',
       motDePasse: 'Tr0pBien!Choisi',

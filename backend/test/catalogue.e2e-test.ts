@@ -181,6 +181,8 @@ describe('Catalogue (e2e)', () => {
       'Comète',
       'Osmo Energie',
     ]);
+    // AN-16 : seuls les cashbacks d'au moins une SCPI sont proposés (0 = aucun cashback)
+    expect((await service.filtres()).cashbacks).toEqual([0, 2, 4, 5]);
   });
 
   it('US-10 : filtres combinés, valeurs du panneau, donnée manquante jamais égale à 0', async () => {
@@ -289,7 +291,14 @@ describe('Catalogue (e2e)', () => {
       fraisGestion: { min: 8, max: 15 },
       jouissance: { min: 0, max: 6 },
       frequences: ['Mensuelle', 'Trimestrielle'],
-      capitalisations: expect.any(Array),
+      cashbacks: [0],
+      // AN-16 : seulement les tranches d'au moins une SCPI (aucune entre 100 et 500 M€
+      // ni entre 1 et 3 Md€)
+      capitalisations: [
+        { code: 'moins-100m', libelle: 'Moins de 100 M€' },
+        { code: '500m-1md', libelle: '500 M€ à 1 Md€' },
+        { code: 'plus-3md', libelle: 'Plus de 3 Md€' },
+      ],
       anneeTaux: new Date().getFullYear() - 1,
     });
   });
@@ -349,6 +358,53 @@ describe('Catalogue (e2e)', () => {
     expect(await noms({ tri: 'capitalisation-desc', pays: 'France' })).toEqual(['Alpha', 'Delta']);
   });
 
+  it('AN-13 : tri par nom et par gérant sans tenir compte des majuscules ni des accents', async () => {
+    const db = createDb(pool);
+    await pool.query('delete from scpi_catalog');
+    await importScpis(
+      db,
+      lignes(
+        scpi('NCap Education Sante', '5', { Gerant: 'Zeta' }),
+        scpi('Ncap Continent', '5', { Gerant: 'zeta' }),
+        scpi('Épargne Pierre', '5', { Gerant: 'Édissimmo' }),
+        scpi('Elysées Pierre', '5', { Gerant: 'Atlas' }),
+        scpi('Activimmo', '5', { Gerant: 'Eden' }),
+      ),
+    );
+    const noms = async (tri: string) =>
+      (await service.lister('1', { tri })).scpis.map((s) => s.nom);
+
+    expect(await noms('nom-asc')).toEqual([
+      'Activimmo',
+      'Elysées Pierre',
+      'Épargne Pierre',
+      'Ncap Continent',
+      'NCap Education Sante',
+    ]);
+    expect(await noms('nom-desc')).toEqual([
+      'NCap Education Sante',
+      'Ncap Continent',
+      'Épargne Pierre',
+      'Elysées Pierre',
+      'Activimmo',
+    ]);
+    // Gérants « Zeta » et « zeta » à égalité -> ordre alphabétique du nom
+    expect(await noms('gerant-asc')).toEqual([
+      'Elysées Pierre',
+      'Activimmo',
+      'Épargne Pierre',
+      'Ncap Continent',
+      'NCap Education Sante',
+    ]);
+    expect(await noms('gerant-desc')).toEqual([
+      'Ncap Continent',
+      'NCap Education Sante',
+      'Épargne Pierre',
+      'Activimmo',
+      'Elysées Pierre',
+    ]);
+  });
+
   it('recherche : nom qui contient le texte, majuscules ignorées, % et _ cherchés tels quels', async () => {
     const db = createDb(pool);
     await pool.query('delete from scpi_catalog');
@@ -380,6 +436,7 @@ describe('Catalogue (e2e)', () => {
           cashback: null,
         },
       ],
+      total: 1,
       anneeTaux: new Date().getFullYear() - 1,
     });
     expect(await noms('100%')).toEqual(['Epargne 100%']);
@@ -421,8 +478,12 @@ describe('Catalogue (e2e)', () => {
       scpi(`SCPI ${String(i + 1).padStart(2, '0')}`, '5'),
     );
     await importScpis(db, lignes(...nombreuses));
-    const trouvees = (await service.rechercher('scpi')).scpis;
+    const resultat = await service.rechercher('scpi');
+    const trouvees = resultat.scpis;
     expect(trouvees).toHaveLength(20);
+    // AN-14 : nombre total de SCPI trouvées, au-delà des 20 affichées
+    expect(resultat.total).toBe(25);
+    expect((await service.rechercher('scpi 1')).total).toBe(10);
     expect(trouvees[0].nom).toBe('SCPI 01');
     expect(trouvees[19].nom).toBe('SCPI 20');
     // US-12 : la limite de 20 s'applique après le tri choisi

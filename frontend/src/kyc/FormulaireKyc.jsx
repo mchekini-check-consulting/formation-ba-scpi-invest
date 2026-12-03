@@ -5,15 +5,23 @@
 // atteinte), puis récapitulatif et « Valider ».
 // US-04c (SCPI-44) : étape 5 « Pièces justificatives » (EtapePieces.jsx), avant le récapitulatif.
 // Étapes numérotées 1 à 5, 6 = récapitulatif.
+// AN-26 : « Modifier » depuis le récapitulatif -> « Enregistrer et revenir au récapitulatif »
+// (ou vers la première étape devenue incomplète, completude.js).
 import { useEffect, useRef, useState } from 'react';
 import ChampAdresse from './ChampAdresse.jsx';
 import ChampDate from './ChampDate.jsx';
 import ChampVille from './ChampVille.jsx';
 import ChoixPays from './ChoixPays.jsx';
-import { chiffresCodePostal, filtrerCodePostal, filtrerTelephone } from './coordonnees.js';
+import {
+  chiffresCodePostal,
+  filtrerCodePostal,
+  filtrerTelephone,
+  telephoneSaisi,
+} from './coordonnees.js';
 import EtapePieces from './EtapePieces.jsx';
 import {
   ETAPES,
+  appliquerReponsesImposees,
   champsVisibles,
   erreursEtape,
   PAYS_INDICATIF,
@@ -23,6 +31,7 @@ import {
 } from './etapes.js';
 import { indicatifDe } from './indicatifs.js';
 import { paysParNom } from './pays.js';
+import { erreursDe, premiereEtapeIncomplete } from './completude.js';
 import { idPiece, piecesManquantes } from './pieces.js';
 import Recapitulatif from './Recapitulatif.jsx';
 import './kyc.css';
@@ -30,7 +39,11 @@ import './kyc.css';
 const idChamp = (nom) => `kyc-${nom}`;
 const AUCUNE_ADRESSE = async () => [];
 const AUCUNE_COMMUNE = async () => [];
-const CHAMPS_LIES = { pays: ['codePostal', 'telephone'] };
+const CHAMPS_LIES = {
+  pays: ['codePostal', 'telephone'],
+  nationalite: ['usPerson'],
+  categorie: ['secteur'], // AN-23 : secteur imposé ou facultatif selon la catégorie
+};
 const idErreur = (nom) => `kyc-${nom}-erreur`;
 
 function descriptions(champ, erreur) {
@@ -65,10 +78,15 @@ function Libelle({ champ }) {
   );
 }
 
-// Boutons radio (choix unique) ou cases à cocher (choix multiple)
-function Groupe({ champ, valeur, erreur, changer }) {
+// Boutons radio (choix unique) ou cases à cocher (choix multiple). Réponse imposée
+// (champ.impose, ex. nationalité américaine -> US Person « Oui ») : autres choix grisés et
+// raison affichée en rouge sous la question
+function Groupe({ champ, valeur, erreur, changer, reponses }) {
   const multiple = champ.type === 'cases';
   const coches = multiple ? (valeur ?? []) : [valeur];
+  const impose = champ.impose?.(reponses) ?? null;
+  const idImpose = `kyc-${champ.nom}-impose`;
+  const decrit = [impose && idImpose, descriptions(champ, erreur)].filter(Boolean).join(' ');
 
   function basculer(option) {
     if (!multiple) return changer(option);
@@ -81,12 +99,17 @@ function Groupe({ champ, valeur, erreur, changer }) {
   return (
     <fieldset
       className={`champ kyc-groupe${erreur ? ' kyc-groupe--erreur' : ''}`}
-      aria-describedby={descriptions(champ, erreur)}
+      aria-describedby={decrit || undefined}
     >
       <legend>
         <Libelle champ={champ} />
       </legend>
       <Aide champ={champ} />
+      {impose && (
+        <p id={idImpose} className="champ__erreur">
+          {impose.message}
+        </p>
+      )}
       <div className={multiple ? 'kyc-options kyc-options--colonnes' : 'kyc-options'}>
         {champ.options.map((option, i) => (
           <label key={option} className="case">
@@ -97,6 +120,7 @@ function Groupe({ champ, valeur, erreur, changer }) {
               value={option}
               checked={coches.includes(option)}
               onChange={() => basculer(option)}
+              disabled={Boolean(impose) && option !== impose.valeur}
               aria-invalid={erreur ? true : undefined}
             />
             <span>{option}</span>
@@ -122,6 +146,7 @@ function ChampTelephone({ champ, commun, changerNumero }) {
       />
       <input
         {...commun}
+        value={telephoneSaisi(commun.value, PAYS_INDICATIF)}
         type="tel"
         inputMode="numeric"
         autoComplete={champ.autoComplete}
@@ -154,6 +179,7 @@ function Saisie({
           changer={changerValeur}
           invalide={Boolean(erreur)}
           decritPar={commun['aria-describedby']}
+          liste={champ.liste}
         />
       );
     case 'adresse':
@@ -213,7 +239,8 @@ function Saisie({
       );
     case 'liste':
       return (
-        <select {...commun}>
+        // Valeur imposée (AN-23, secteur « Sans objet » sans activité) : liste grisée
+        <select {...commun} disabled={Boolean(champ.impose?.(reponses))}>
           <option value="">Choisir…</option>
           {champ.options.map((option) => (
             <option key={option}>{option}</option>
@@ -249,6 +276,7 @@ export function Champ({
         valeur={valeur}
         erreur={erreur}
         changer={(v) => changer(champ.nom, v)}
+        reponses={reponses}
       />
     );
   }
@@ -282,6 +310,8 @@ export function Champ({
 
 export const MESSAGE_ENREGISTREMENT =
   'Vos réponses n’ont pas pu être enregistrées. Veuillez réessayer.';
+export const MESSAGE_A_COMPLETER =
+  'Votre modification demande de compléter cette étape avant de revenir au récapitulatif.';
 export const MESSAGE_VALIDATION = 'Votre KYC n’a pas pu être validé. Veuillez réessayer.';
 
 function Progression({ index }) {
@@ -342,12 +372,22 @@ export default function FormulaireKyc({
 }) {
   const recap = ETAPES.length; // index du récapitulatif
   const [index, setIndex] = useState(Math.min(Math.max(etapeInitiale, 1), recap + 1) - 1);
-  const [reponses, setReponses] = useState({ ...reponsesInitiales, pays: PAYS_RESIDENCE, email });
+  const [reponses, setReponses] = useState(() =>
+    appliquerReponsesImposees({ ...reponsesInitiales, pays: PAYS_RESIDENCE, email }),
+  );
   const [erreurs, setErreurs] = useState({});
   const [envoi, setEnvoi] = useState(false);
   const [erreurServeur, setErreurServeur] = useState('');
   const [pieces, setPieces] = useState(piecesInitiales);
-  const [envoiPiece, setEnvoiPiece] = useState(false);
+  // Nombre d'envois ou suppressions de pièces en cours (AN-28) : « Suivant » désactivé tant
+  // qu'il en reste un, même si l'utilisateur dépose plusieurs pièces en même temps
+  const [operationsPieces, setOperationsPieces] = useState(0);
+  const envoiPiece = operationsPieces > 0;
+  const occuperPieces = (occupe) => setOperationsPieces((n) => Math.max(0, n + (occupe ? 1 : -1)));
+  // AN-26 : étape ouverte par « Modifier » depuis le récapitulatif ; aCompleter = étape
+  // rendue incomplète par la modification d'une autre étape
+  const [modification, setModification] = useState(false);
+  const [aCompleter, setACompleter] = useState(false);
   const titreEtape = useRef(null);
   const aBouge = useRef(false);
 
@@ -360,13 +400,29 @@ export default function FormulaireKyc({
     aBouge.current = true;
     setErreurs({});
     setErreurServeur('');
+    setACompleter(false);
     setIndex(nouvelIndex);
+  }
+
+  // AN-26 : en modification, retour au récapitulatif si tout le dossier est complet, sinon
+  // à la première étape incomplète (erreurs affichées), en restant en modification
+  async function enregistrerModification() {
+    const incomplete = premiereEtapeIncomplete(reponses, pieces, aujourdhui);
+    const destination = incomplete === -1 ? recap : incomplete;
+    await enregistrer(destination + 1, reponsesAEnregistrer(reponses));
+    aller(destination);
+    if (incomplete === -1) {
+      setModification(false);
+    } else {
+      setErreurs(erreursDe(ETAPES[incomplete], reponses, pieces, aujourdhui));
+      setACompleter(true);
+    }
   }
 
   // Un changement efface l'erreur du champ, et celle des champs qui en dépendent
   // (pays -> code postal et téléphone, indicatif -> téléphone)
   function changer(nom, valeur) {
-    setReponses((r) => ({ ...r, [nom]: valeur }));
+    setReponses((r) => appliquerReponsesImposees({ ...r, [nom]: valeur }, r));
     const touches = [nom, ...(CHAMPS_LIES[nom] ?? [])];
     setErreurs((e) =>
       touches.some((n) => e[n])
@@ -399,8 +455,12 @@ export default function FormulaireKyc({
     }
     setEnvoi(true);
     try {
-      await enregistrer(index + 2, reponsesAEnregistrer(reponses));
-      aller(index + 1);
+      if (modification) {
+        await enregistrerModification();
+      } else {
+        await enregistrer(index + 2, reponsesAEnregistrer(reponses));
+        aller(index + 1);
+      }
     } catch {
       setErreurServeur(MESSAGE_ENREGISTREMENT);
     } finally {
@@ -431,8 +491,14 @@ export default function FormulaireKyc({
           titreRef={titreEtape}
           reponses={reponses}
           pieces={pieces}
-          modifier={aller}
-          precedent={() => aller(recap - 1)}
+          modifier={(i) => {
+            setModification(true);
+            aller(i);
+          }}
+          precedent={() => {
+            setModification(false);
+            aller(recap - 1);
+          }}
           valider={validerKyc}
           envoi={envoi}
           erreur={erreurServeur}
@@ -469,6 +535,11 @@ export default function FormulaireKyc({
         <h2 id="kyc-titre-etape" ref={titreEtape} tabIndex={-1} className="kyc__titre-etape">
           {etape.titre}
         </h2>
+        {aCompleter && (
+          <p className="compte__texte" role="status">
+            {MESSAGE_A_COMPLETER}
+          </p>
+        )}
         {alerte && (
           <p className="compte__alerte" role="alert">
             {alerte}
@@ -483,7 +554,7 @@ export default function FormulaireKyc({
             setErreurs={setErreurs}
             deposer={deposerPiece}
             supprimer={supprimerPiece}
-            setOccupe={setEnvoiPiece}
+            setOccupe={occuperPieces}
           />
         ) : (
           <div className="kyc__champs">
@@ -517,7 +588,11 @@ export default function FormulaireKyc({
             </button>
           )}
           <button type="submit" className="compte__bouton" disabled={envoi || envoiPiece}>
-            {envoi ? 'Enregistrement…' : 'Suivant'}
+            {envoi
+              ? 'Enregistrement…'
+              : modification
+                ? 'Enregistrer et revenir au récapitulatif'
+                : 'Suivant'}
           </button>
         </div>
       </form>

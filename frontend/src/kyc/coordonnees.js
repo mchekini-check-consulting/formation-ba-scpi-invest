@@ -68,20 +68,53 @@ const LONGUEURS = {
 // Pays où le 0 initial fait partie du numéro (on ne le retire pas)
 const GARDE_LE_ZERO = new Set(['it', 'va', 'sm', 'ci']);
 
-// Chiffres du numéro national : sans l'indicatif retapé en tête (0033 6…) ni le 0 initial
+// Chiffres du numéro national : sans l'indicatif en tête (« 0033 6… », ou « +33 6… » tel
+// qu'il est enregistré, AN-25) ni le 0 initial (« +33 0612345678 » d'avant AN-25 compris)
 export function chiffresNationaux(numero, nomPays) {
   const indicatif = indicatifDe(nomPays);
+  const international = numero.trim().startsWith('+');
   let chiffres = numero.replace(/\D/g, '');
   if (indicatif && chiffres.startsWith(`00${indicatif}`)) {
     chiffres = chiffres.slice(indicatif.length + 2);
+  } else if (indicatif && international && chiffres.startsWith(indicatif)) {
+    chiffres = chiffres.slice(indicatif.length);
   }
   const code = paysParNom(nomPays)?.code;
   return GARDE_LE_ZERO.has(code) ? chiffres : chiffres.replace(/^0/, '');
 }
 
-// Chiffres et espaces seulement, nombre de chiffres attendu pour le pays de l'indicatif
+// Chiffres par paires depuis la fin (« 612345678 » -> « 6 12 34 56 78 »)
+function parPaires(chiffres) {
+  return chiffres.match(/^\d(?=(\d{2})*$)|\d{2}/g)?.join(' ') ?? '';
+}
+
+// Numéro enregistré au format international E.164 (AN-25) : « 06 12 34 56 78 » ->
+// « +33612345678 » ; '' si vide
+export function telephoneE164(numero, nomPays) {
+  const chiffres = chiffresNationaux(numero ?? '', nomPays);
+  return chiffres ? `+${indicatifDe(nomPays)}${chiffres}` : '';
+}
+
+// Numéro affiché (récapitulatif, Mon profil) : « +33 6 12 34 56 78 », quelle que soit sa
+// forme enregistrée (« +33612345678 », « 0612345678 », « +33 0612345678 »…)
+export function telephoneLisible(numero, nomPays) {
+  const chiffres = chiffresNationaux(numero ?? '', nomPays);
+  return chiffres ? `+${indicatifDe(nomPays)} ${parPaires(chiffres)}` : '';
+}
+
+// Numéro dans la zone de saisie : un numéro enregistré en E.164 est remis au format
+// national (« +33612345678 » -> « 06 12 34 56 78 ») ; une saisie en cours reste telle quelle
+export function telephoneSaisi(numero, nomPays) {
+  if (!(numero ?? '').trim().startsWith('+')) return numero ?? '';
+  const chiffres = chiffresNationaux(numero, nomPays);
+  const zero = GARDE_LE_ZERO.has(paysParNom(nomPays)?.code) ? '' : '0';
+  return `${zero}${chiffres}`.replace(/(\d{2})(?=\d)/g, '$1 ');
+}
+
+// Chiffres et espaces seulement (« + » en tête accepté pour un numéro déjà enregistré en
+// E.164), nombre de chiffres attendu pour le pays de l'indicatif
 export function telephoneValide(numero, nomPays) {
-  if (!/^[\d ]+$/.test(numero.trim())) return false;
+  if (!/^\+?[\d ]+$/.test(numero.trim())) return false;
   const chiffres = chiffresNationaux(numero, nomPays);
   const [min, max] = LONGUEURS[paysParNom(nomPays)?.code] ?? [4, 14];
   return (

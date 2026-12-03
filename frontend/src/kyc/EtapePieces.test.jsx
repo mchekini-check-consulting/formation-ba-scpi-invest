@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import EtapePieces from './EtapePieces.jsx';
 import FormulaireKyc from './FormulaireKyc.jsx';
 import {
   MESSAGE_ENVOI,
@@ -191,6 +193,53 @@ describe('Étape « Pièces justificatives » (US-04c)', () => {
     expect(screen.queryByRole('progressbar', { name: /mon-rib/ })).toBeNull();
     expect(screen.getByText('Déposée')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Suivant' }).disabled).toBe(false);
+  });
+
+  it('AN-28 : deux envois en même temps, « Suivant » désactivé jusqu’à la fin du dernier', async () => {
+    const terminer = {};
+    afficher({
+      deposerPiece: vi.fn((type) => new Promise((r) => (terminer[type] = r))),
+    });
+    await choisirFichier('Pièce d’identité', pdf('cni-lourde.pdf', 10 * 1024 * 1024));
+    await choisirFichier('RIB', pdf('mon-rib.pdf'));
+    const suivant = () => screen.getByRole('button', { name: 'Suivant' });
+    await act(async () => terminer.rib(deposee('rib', 'mon-rib.pdf')));
+    expect(suivant().disabled).toBe(true);
+    expect(screen.getByRole('progressbar', { name: /cni-lourde\.pdf/ })).toBeDefined();
+    await act(async () => terminer.identite(deposee('identite', 'cni-lourde.pdf')));
+    expect(suivant().disabled).toBe(false);
+    expect(screen.queryByText(MESSAGE_PIECE_MANQUANTE)).toBeNull();
+  });
+
+  it('AN-28 : erreur de la pièce effacée à la fin de son envoi', async () => {
+    let terminer;
+    function Harnais() {
+      const [erreurs, setErreurs] = useState({});
+      const [pieces, setPieces] = useState([]);
+      return (
+        <>
+          <button type="button" onClick={() => setErreurs({ rib: MESSAGE_PIECE_MANQUANTE })}>
+            Contrôler
+          </button>
+          <EtapePieces
+            reponses={REPONSES}
+            pieces={pieces}
+            setPieces={setPieces}
+            erreurs={erreurs}
+            setErreurs={setErreurs}
+            deposer={() => new Promise((r) => (terminer = r))}
+            supprimer={vi.fn()}
+          />
+        </>
+      );
+    }
+    render(<Harnais />);
+    await choisirFichier('RIB', pdf('mon-rib.pdf'));
+    await cliquer('Contrôler'); // contrôle fait pendant l'envoi
+    expect(screen.getByText(MESSAGE_PIECE_MANQUANTE)).toBeDefined();
+    await act(async () => terminer(deposee('rib', 'mon-rib.pdf')));
+    expect(screen.getByText('Déposée')).toBeDefined();
+    expect(screen.queryByText(MESSAGE_PIECE_MANQUANTE)).toBeNull();
   });
 
   it('pendant la suppression : « Suppression… » sous la pièce', async () => {

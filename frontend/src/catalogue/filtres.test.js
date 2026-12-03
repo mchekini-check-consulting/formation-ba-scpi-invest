@@ -3,7 +3,10 @@ import {
   FILTRES_VIDES,
   basculer,
   basculerTousCashbacks,
+  choixCashback,
   groupesActifs,
+  pourcentagesCashback,
+  tousLesCashbacks,
   changerPlage,
   memoriserFiltres,
   oublierFiltres,
@@ -66,6 +69,22 @@ describe('filtres du Catalogue (US-10)', () => {
     expect(liste.map((p) => p.libelle)).toEqual(['Aucun cashback', 'Tous les cashbacks']);
     expect(liste[1].retirer(tous).cashback).toEqual([0]);
     expect(basculerTousCashbacks(tous).cashback).toEqual([0]);
+  });
+
+  it('AN-16 : cashbacks proposés = ceux des données ; 1 à 5 % si le backend ne les donne pas', () => {
+    expect(choixCashback({ cashbacks: [0, 2, 5] })).toEqual([0, 2, 5]);
+    expect(pourcentagesCashback({ cashbacks: [0, 2, 5] })).toEqual([2, 5]);
+    expect(choixCashback(null)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(pourcentagesCashback({ cashbacks: [0] })).toEqual([]);
+    // Aucun pourcentage proposé : jamais « tous » choisis
+    expect(tousLesCashbacks([0], [])).toBe(false);
+    // « Tous les cashbacks » = les pourcentages présents seulement (2 et 5 %)
+    const options = { ...OPTIONS, cashbacks: [0, 2, 5] };
+    const tous = basculerTousCashbacks(FILTRES_VIDES, [2, 5]);
+    expect(tous.cashback).toEqual([2, 5]);
+    const liste = pastilles(tous, options);
+    expect(liste.map((p) => p.libelle)).toEqual(['Tous les cashbacks']);
+    expect(liste[0].retirer(tous).cashback).toEqual([]);
   });
 
   it('nouveaux filtres : fréquence, frais de gestion, jouissance, cases « possible »', () => {

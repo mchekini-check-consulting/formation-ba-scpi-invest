@@ -80,7 +80,9 @@ export function ResultatsRecherche({ recherche, effacer, afficherCartes, filtre 
       </p>
     );
   }
-  const nombre = resultats.scpis.length;
+  // AN-14 : nombre total de SCPI trouvées (backend), au-delà des LIMITE_RECHERCHE affichées
+  const nombre = resultats.total ?? resultats.scpis.length;
+  const tronque = nombre > resultats.scpis.length || resultats.scpis.length >= LIMITE_RECHERCHE;
   if (nombre === 0) {
     return (
       <div className="catalogue__aucun">
@@ -99,7 +101,7 @@ export function ResultatsRecherche({ recherche, effacer, afficherCartes, filtre 
         {nombre > 1
           ? `${nombre} SCPI trouvées pour « ${texte} »${avecFiltres}`
           : `1 SCPI trouvée pour « ${texte} »${avecFiltres}`}
-        {nombre >= LIMITE_RECHERCHE &&
+        {tronque &&
           ` : seules les ${LIMITE_RECHERCHE} premières sont affichées, précisez votre recherche`}
       </p>
       {afficherCartes(resultats)}

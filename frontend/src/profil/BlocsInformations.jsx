@@ -3,7 +3,7 @@
 // grisés). La modification est appliquée dès l'enregistrement.
 import { useId, useState } from 'react';
 import { Champ } from '../kyc/FormulaireKyc.jsx';
-import { reponseLisible } from '../kyc/etapes.js';
+import { appliquerReponsesImposees, reponseLisible } from '../kyc/etapes.js';
 import { FORMATS_ACCEPTES, PIECES } from '../kyc/pieces.js';
 import '../kyc/kyc.css';
 import {
@@ -17,6 +17,7 @@ import {
   erreurJustificatif,
   erreursFormulaire,
   libelleHistorique,
+  valeurHistorique,
 } from './informations.js';
 
 function Crayon() {
@@ -204,8 +205,13 @@ export function BlocModifiable({
   }
 
   function changer(nom, valeur) {
-    setValeurs((v) => ({ ...v, [nom]: valeur }));
-    setErreurs((e) => ({ ...e, [nom]: undefined }));
+    // Valeurs imposées recalculées (AN-23 : secteur « Sans objet » sans activité)
+    setValeurs((v) => appliquerReponsesImposees({ ...v, [nom]: valeur }, v));
+    setErreurs((e) => ({
+      ...e,
+      [nom]: undefined,
+      ...(nom === 'categorie' && { secteur: undefined }),
+    }));
   }
 
   function choisirFichier(choisi) {
@@ -458,10 +464,13 @@ export function Historique({ lignes }) {
               {libelleHistorique(ligne.champ)} :{' '}
               {ligne.ancienneValeur && (
                 <>
-                  <del className="historique__ancien">{ligne.ancienneValeur}</del> →{' '}
+                  <del className="historique__ancien">
+                    {valeurHistorique(ligne.champ, ligne.ancienneValeur)}
+                  </del>{' '}
+                  →{' '}
                 </>
               )}
-              <strong>{ligne.nouvelleValeur ?? '—'}</strong>
+              <strong>{valeurHistorique(ligne.champ, ligne.nouvelleValeur) ?? '—'}</strong>
             </span>
           </li>
         ))}

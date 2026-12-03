@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HttpError } from '../logging/http-error.js';
 import { KYC_COMPLET } from './exemple.js';
+import { MESSAGE_CHEVRONS, MESSAGE_TELEPHONE } from './format.js';
 import {
   KYC_DEJA_VALIDE,
   KYC_INCOMPLET,
+  KYC_NATIONALITE_US,
   KYC_NON_RESIDENT,
   KYC_US_PERSON,
   PIECES_MANQUANTES,
@@ -88,6 +90,38 @@ describe('KycService.enregistrer', () => {
     expect(depot.enregistrer).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [{ nom: 'Test123' }, 'Le nom ne peut contenir que des lettres.'],
+    [{ prenom: 'J0hn' }, 'Le prénom ne peut contenir que des lettres.'],
+    [{ profession: '<script>alert(1)</script>' }, MESSAGE_CHEVRONS],
+    [{ telephone: '06123' }, MESSAGE_TELEPHONE],
+  ])('format refusé (AN-22) %o : 400, rien n’est enregistré', async (reponses, message) => {
+    const { service, depot } = preparer();
+    const err = await erreurDe(service.enregistrer('u1', { etape: 2, reponses }));
+    expect(err.status).toBe(400);
+    expect(err.message).toBe(message);
+    expect(depot.enregistrer).not.toHaveBeenCalled();
+  });
+
+  it('téléphone enregistré en E.164, secteur imposé sans activité (AN-23, AN-25)', async () => {
+    const { service, depot } = preparer();
+    await service.enregistrer('u1', {
+      etape: 4,
+      reponses: {
+        telephone: '06 12 34 56 78',
+        indicatif: 'France',
+        categorie: 'Sans activité professionnelle',
+        secteur: 'Informatique',
+      },
+    });
+    expect(depot.enregistrer.mock.calls[0][2]).toEqual({
+      telephone: '+33612345678',
+      indicatif: 'France',
+      categorie: 'Sans activité professionnelle',
+      secteur: 'Sans objet (sans activité)',
+    });
+  });
+
   it('KYC déjà validé : 409, rien n’est modifié', async () => {
     const { service } = preparer(null, false);
     const err = await erreurDe(service.enregistrer('u1', { etape: 2, reponses: {} }));
@@ -137,6 +171,17 @@ describe('KycService.valider', () => {
     const err = await erreurDe(service.valider('u1'));
     expect(err.status).toBe(400);
     expect(err.message).toBe(KYC_US_PERSON);
+    expect(depot.valider).not.toHaveBeenCalled();
+  });
+
+  it('nationalité américaine avec « Non » à US Person : 400, KYC non validé', async () => {
+    const { service, depot } = preparer({
+      ...EN_COURS,
+      reponses: { ...KYC_COMPLET, nationalite: 'États-Unis', usPerson: 'Non' },
+    });
+    const err = await erreurDe(service.valider('u1'));
+    expect(err.status).toBe(400);
+    expect(err.message).toBe(KYC_NATIONALITE_US);
     expect(depot.valider).not.toHaveBeenCalled();
   });
 

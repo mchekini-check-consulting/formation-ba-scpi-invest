@@ -92,6 +92,27 @@ export function reponsesValides(
   return resultat;
 }
 
+// Étape 1 : l'épargne disponible ne dépasse pas la borne haute de la tranche de patrimoine
+// choisie (pas de plafond au-delà de 1 M€). Même règle et même message dans le frontend.
+export const PLAFONDS_EPARGNE: Record<string, number> = {
+  '<50k': 50_000,
+  '50-150k': 150_000,
+  '150-500k': 500_000,
+  '500k-1M': 1_000_000,
+};
+
+export const EPARGNE_SUPERIEURE_AU_PATRIMOINE =
+  'Votre épargne disponible ne peut pas dépasser votre patrimoine global. Vérifiez l’un des deux montants.';
+
+// Message d'incohérence entre les réponses (valides) d'une étape, null si elles sont cohérentes
+export function incoherence(etape: number, reponses: Record<string, unknown>): string | null {
+  if (etape !== 1) return null;
+  const plafond = PLAFONDS_EPARGNE[reponses.patrimoine as string];
+  return plafond !== undefined && (reponses.epargne as number) > plafond
+    ? EPARGNE_SUPERIEURE_AU_PATRIMOINE
+    : null;
+}
+
 function valeurAdmise(question: Question, valeur: unknown): boolean {
   if (question.type === 'montant') {
     return Number.isInteger(valeur) && (valeur as number) > 0;

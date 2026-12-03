@@ -63,28 +63,39 @@ export const CHOIX = [
   { cle: 'cashback', parametre: 'cashback', titre: 'Cashback', boutons: true },
 ];
 
-// SCPI-252 : choix du cashback, fixes (pas tirés des données) : aucun, puis 1 à 5 % ;
-// « Tous les cashbacks » = tous les pourcentages
+// SCPI-252 : choix du cashback : aucun, puis les pourcentages ; « Tous les cashbacks » =
+// tous les pourcentages proposés. AN-16 : seulement ceux d'au moins une SCPI (options
+// du backend, cashbacks) ; 1 à 5 % si le backend ne les donne pas.
 export const AUCUN_CASHBACK = 0;
 export const POURCENTAGES_CASHBACK = [1, 2, 3, 4, 5];
+
+// Choix du cashback proposés dans le panneau (« Aucun cashback » compris)
+export function choixCashback(options) {
+  return options?.cashbacks ?? [AUCUN_CASHBACK, ...POURCENTAGES_CASHBACK];
+}
+
+// Pourcentages proposés (sans « Aucun cashback »)
+export function pourcentagesCashback(options) {
+  return choixCashback(options).filter((v) => v !== AUCUN_CASHBACK);
+}
 
 export function libelleCashback(valeur) {
   return valeur === AUCUN_CASHBACK ? 'Aucun cashback' : formaterValeur(valeur, '%');
 }
 
-export function tousLesCashbacks(choisis) {
-  return POURCENTAGES_CASHBACK.every((v) => choisis.includes(v));
+export function tousLesCashbacks(choisis, pourcentages = POURCENTAGES_CASHBACK) {
+  return pourcentages.length > 0 && pourcentages.every((v) => choisis.includes(v));
 }
 
 // Bouton « Tous les cashbacks » : choisit tous les pourcentages, ou les retire tous
 // s'ils l'étaient déjà (« Aucun cashback » est gardé tel quel)
-export function basculerTousCashbacks(filtres) {
+export function basculerTousCashbacks(filtres, pourcentages = POURCENTAGES_CASHBACK) {
   const sansPourcentage = filtres.cashback.filter((v) => v === AUCUN_CASHBACK);
   return {
     ...filtres,
-    cashback: tousLesCashbacks(filtres.cashback)
+    cashback: tousLesCashbacks(filtres.cashback, pourcentages)
       ? sansPourcentage
-      : [...sansPourcentage, ...POURCENTAGES_CASHBACK],
+      : [...sansPourcentage, ...pourcentages],
   };
 }
 
@@ -227,7 +238,8 @@ export function groupesActifs(filtres, options) {
       retirer: (f) => basculer(f, cle, valeur),
     }));
     // Tous les pourcentages de cashback choisis : une seule pastille « Tous les cashbacks »
-    const tous = cle === 'cashback' && tousLesCashbacks(filtres.cashback);
+    const proposes = pourcentagesCashback(options);
+    const tous = cle === 'cashback' && tousLesCashbacks(filtres.cashback, proposes);
     liste.push({
       id: cle,
       titre,
@@ -239,7 +251,7 @@ export function groupesActifs(filtres, options) {
             {
               id: 'cashback:tous',
               libelle: 'Tous les cashbacks',
-              retirer: (f) => basculerTousCashbacks(f),
+              retirer: (f) => basculerTousCashbacks(f, proposes),
             },
           ]
         : pastillesValeurs,

@@ -136,6 +136,12 @@
   color: var(--erreur);
 }
 
+/* Choix impossible (réponse imposée, ex. nationalité américaine -> US Person « Oui ») */
+.case:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .kyc__boutons {
   display: flex;
   justify-content: flex-end;
