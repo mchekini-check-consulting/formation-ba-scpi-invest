@@ -786,6 +786,10 @@ describe('Catalogue : recherche par nom', () => {
     taper('p');
     await attendre(1000);
     expect(texte()).toContain('Saisissez au moins 2 caractères');
+    // AN-12 : espaces autour non comptés (« m » entouré d'espaces = 1 caractère)
+    taper('  m ');
+    await attendre(1000);
+    expect(texte()).toContain('Saisissez au moins 2 caractères');
     expect(rechercher).not.toHaveBeenCalled();
     expect(cartes()).toHaveLength(2);
   });
@@ -845,7 +849,8 @@ describe('Catalogue : recherche par nom', () => {
     await afficher();
     taper('zzz');
     await attendre(300);
-    expect(texte()).toContain('Aucune SCPI ne correspond à « zzz ».');
+    expect(texte()).toContain('Aucune SCPI ne correspond à votre recherche');
+    expect(texte()).not.toContain('« zzz »');
     fireEvent.click(screen.getByRole('button', { name: 'Effacer la recherche' }));
     expect(champ().value).toBe('');
     expect(cartes()).toHaveLength(2);
@@ -936,14 +941,15 @@ describe('Catalogue : recherche, filtres et tri combinés (US-12)', () => {
     await afficher({ rechercher });
     fireEvent.change(champ(), { target: { value: 'pierre' } });
     await attendre(300);
-    expect(texte()).toContain('Aucune SCPI ne correspond à « pierre » avec les filtres actifs.');
+    expect(texte()).toContain('Aucune SCPI ne correspond à votre recherche');
+    expect(texte()).not.toContain('avec les filtres actifs');
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Retirer le filtre France' }));
     });
     await attendre(300);
     expect(rechercher).toHaveBeenLastCalledWith('pierre', FILTRES_VIDES, TRI_PAR_DEFAUT);
     expect(champ().value).toBe('pierre');
-    expect(texte()).toContain('Aucune SCPI ne correspond à « pierre ».');
+    expect(texte()).toContain('Aucune SCPI ne correspond à votre recherche');
   });
 
   it('scénarios 3 et 4 : tri changé pendant une recherche filtrée -> recherche et filtres gardés', async () => {

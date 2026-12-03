@@ -57,16 +57,75 @@ describe('liste de pays avec drapeau', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 
-  it('nom tapé en entier puis sortie du champ : choisi ; texte inconnu : pays précédent', () => {
+  it('nom tapé en entier puis sortie du champ : choisi, sans tenir compte des accents', () => {
     const changer = vi.fn();
     render(<Exemple initial="France" changer={changer} />);
     fireEvent.change(champ(), { target: { value: 'belgique' } });
     fireEvent.blur(champ());
     expect(changer).toHaveBeenLastCalledWith('Belgique');
+    fireEvent.change(champ(), { target: { value: 'PEROU' } });
+    fireEvent.blur(champ());
+    expect(changer).toHaveBeenLastCalledWith('Pérou');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('AN-44 : texte qui n’est pas un pays, sortie du champ : champ vidé et message', () => {
+    const changer = vi.fn();
+    render(<Exemple initial="France" changer={changer} />);
     fireEvent.change(champ(), { target: { value: 'xyz' } });
     expect(screen.getByText('Aucun pays trouvé')).toBeDefined();
     fireEvent.blur(champ());
-    expect(champ().value).toBe('Belgique');
+    expect(changer).toHaveBeenLastCalledWith('');
+    expect(champ().value).toBe('');
+    expect(screen.getByRole('alert').textContent).toBe('Choisissez un pays dans la liste');
+    expect(champ().getAttribute('aria-invalid')).toBe('true');
+    expect(champ().getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id);
+    fireEvent.change(champ(), { target: { value: 'fra' } }); // nouvelle frappe : message retiré
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.change(champ(), { target: { value: 'Fran' } }); // début de nom : pas un pays
+    fireEvent.blur(champ());
+    expect(changer).toHaveBeenLastCalledWith('');
+    expect(screen.getByRole('alert')).toBeDefined();
+  });
+
+  it('AN-44 : « France » tapé puis clic dans le champ : la saisie n’est pas perdue', () => {
+    // Avant : le clic fermait la liste en jetant la saisie (champ vidé) ; un clic de plus
+    // rouvrait la liste complète, qui recouvre « Suivant »
+    const changer = vi.fn();
+    render(<Exemple changer={changer} />);
+    fireEvent.click(champ());
+    fireEvent.change(champ(), { target: { value: 'France' } });
+    fireEvent.click(champ()); // ferme la liste
+    expect(changer).toHaveBeenLastCalledWith('France');
+    expect(champ().value).toBe('France');
+    fireEvent.click(champ()); // rouvre : sur la France
+    const actif = document.getElementById(champ().getAttribute('aria-activedescendant'));
+    expect(actif.textContent).toBe('France');
+    touche('Enter');
+    expect(changer).toHaveBeenLastCalledWith('France');
+  });
+
+  it('AN-44 : « Fran » : la première suggestion est en surbrillance, Entrée la choisit', () => {
+    const changer = vi.fn();
+    render(<Exemple changer={changer} />);
+    fireEvent.change(champ(), { target: { value: 'Fran' } });
+    expect(options()[0]).toBe('France');
+    expect(screen.getAllByRole('option')[0].getAttribute('data-actif')).toBe('true');
+    touche('Enter');
+    expect(changer).toHaveBeenLastCalledWith('France');
+    fireEvent.change(champ(), { target: { value: 'Fran' } });
+    touche('ArrowDown'); // la flèche passe à la 2e
+    touche('Enter');
+    expect(changer).toHaveBeenLastCalledWith('Guyane française');
+  });
+
+  it('Entrée sans suggestion : texte refusé, formulaire non envoyé', () => {
+    const changer = vi.fn();
+    render(<Exemple initial="France" changer={changer} />);
+    fireEvent.change(champ(), { target: { value: 'xyz' } });
+    touche('Enter');
+    expect(changer).toHaveBeenLastCalledWith('');
+    expect(screen.getByRole('alert')).toBeDefined();
   });
 
   it('champ vidé : plus de pays ; clic : ouvre puis ferme la liste', () => {

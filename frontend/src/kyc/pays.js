@@ -266,11 +266,19 @@ export function paysParNom(nom) {
   return PAYS.find((p) => normaliser(p.nom) === cherche) ?? null;
 }
 
-// Pays dont le nom contient le texte saisi, ceux qui commencent par ce texte en premier
+// Texte tapé qui n'est pas un pays de la liste : refusé (AN-44)
+export const MESSAGE_PAYS_INCONNU = 'Choisissez un pays dans la liste';
+
+// Pays dont le nom contient le texte saisi : le nom tapé en entier d'abord, puis ceux qui
+// commencent par ce texte, puis les autres (Entrée choisit le premier)
 export function filtrerPays(texte) {
   const cherche = normaliser(texte);
   if (!cherche) return PAYS;
   const trouves = PAYS.filter((p) => normaliser(p.nom).includes(cherche));
-  const debut = (p) => (normaliser(p.nom).startsWith(cherche) ? 0 : 1);
-  return trouves.sort((a, b) => debut(a) - debut(b));
+  const rang = (p) => {
+    const nom = normaliser(p.nom);
+    if (nom === cherche) return 0;
+    return nom.startsWith(cherche) ? 1 : 2;
+  };
+  return trouves.sort((a, b) => rang(a) - rang(b));
 }

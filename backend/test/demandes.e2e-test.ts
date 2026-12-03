@@ -31,8 +31,8 @@ describe('demandes d’investissement (e2e)', () => {
   let lignes: Record<string, unknown>[];
   let scpiId: number;
 
-  // Compte avec un KYC validé, sauf demande contraire
-  const creerCompte = async (email: string, kycValide = true) => {
+  // Compte avec un KYC et un profil investisseur validés (AN-01), sauf demande contraire
+  const creerCompte = async (email: string, kycValide = true, profilValide = kycValide) => {
     const motDePasse = 'Tr0pBien!Choisi';
     const compte = await request(app)
       .post('/comptes')
@@ -41,6 +41,13 @@ describe('demandes d’investissement (e2e)', () => {
     if (kycValide) {
       await pool.query(
         `insert into kyc (utilisateur_id, statut, valide_le) values ($1, 'complete', now())`,
+        [compte.body.utilisateur.id],
+      );
+    }
+    if (profilValide) {
+      await pool.query(
+        `insert into profil_investisseur (utilisateur_id, profil, score, reponses, version_questionnaire, valide_le)
+         values ($1, 'Équilibré', 42, '{}', 'v1', now())`,
         [compte.body.utilisateur.id],
       );
     }
@@ -196,17 +203,32 @@ describe('demandes d’investissement (e2e)', () => {
     expect(rows[0].n).toBe(0);
   });
 
-  it('KYC non validé : 403, aucun dossier créé', async () => {
+  it('AN-01 : KYC non validé : 403 « Profil investisseur requis », aucun dossier créé', async () => {
     const zoe = await creerCompte('zoe@exemple.fr', false);
     const refus = await request(app)
       .post('/demandes')
       .set('Authorization', zoe)
       .send({ scpiId, nombreParts: 5, type: 'pleine_propriete' })
       .expect(403);
-    expect(refus.body.message).toBe('Votre KYC doit être validé avant de pouvoir investir.');
+    expect(refus.body.message).toBe('Profil investisseur requis');
     const { rows } = await pool.query(
       `select count(*)::int as n from dossier_investissement d
        join auth_user u on u.id = d.utilisateur_id where u.email = 'zoe@exemple.fr'`,
+    );
+    expect(rows[0].n).toBe(0);
+  });
+
+  it('AN-01 : KYC validé sans profil investisseur : 403, aucun dossier créé', async () => {
+    const leo = await creerCompte('leo@exemple.fr', true, false);
+    const refus = await request(app)
+      .post('/demandes')
+      .set('Authorization', leo)
+      .send({ scpiId, nombreParts: 25, type: 'pleine_propriete' })
+      .expect(403);
+    expect(refus.body.message).toBe('Profil investisseur requis');
+    const { rows } = await pool.query(
+      `select count(*)::int as n from dossier_investissement d
+       join auth_user u on u.id = d.utilisateur_id where u.email = 'leo@exemple.fr'`,
     );
     expect(rows[0].n).toBe(0);
   });

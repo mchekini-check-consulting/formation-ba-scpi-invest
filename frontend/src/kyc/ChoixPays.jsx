@@ -4,7 +4,7 @@
 // français (« France »), celle qui est enregistrée dans les réponses du KYC.
 import 'flag-icons/css/flag-icons.min.css';
 import { useEffect, useId, useRef, useState } from 'react';
-import { filtrerPays, paysParNom } from './pays.js';
+import { filtrerPays, MESSAGE_PAYS_INCONNU, paysParNom } from './pays.js';
 
 function Drapeau({ code }) {
   return <span className={`fi fi-${code} choix-pays__drapeau`} aria-hidden="true" />;
@@ -16,6 +16,7 @@ export default function ChoixPays({ id, valeur, changer, invalide, decritPar }) 
   const [ouvert, setOuvert] = useState(false);
   const [recherche, setRecherche] = useState(null); // null : affiche le pays choisi
   const [actif, setActif] = useState(0);
+  const [refus, setRefus] = useState(false); // texte tapé qui n'est pas un pays : refusé
   const liste = useRef(null);
 
   const proposes = filtrerPays(recherche ?? '');
@@ -39,21 +40,27 @@ export default function ChoixPays({ id, valeur, changer, invalide, decritPar }) 
 
   function choisir(pays) {
     changer(pays.nom);
+    setRefus(false);
     fermer();
   }
 
+  // Liste ouverte sur la première suggestion (en surbrillance) : Entrée la choisit
   function saisir(event) {
     setRecherche(event.target.value);
     setActif(0);
     setOuvert(true);
+    setRefus(false);
     if (event.target.value === '') changer('');
   }
 
-  // Sortie du champ : un nom tapé en entier vaut choix, sinon on revient au pays choisi
-  function quitter() {
-    if (recherche !== null) {
+  // Fermeture de la liste (sortie du champ, clic dans le champ, Entrée sans suggestion) :
+  // un nom tapé en entier (sans tenir compte des majuscules ni des accents) vaut choix ;
+  // un autre texte est refusé : champ vidé et message (AN-44). Jamais de pays deviné.
+  function retenirSaisie() {
+    if (recherche !== null && recherche.trim() !== '') {
       const tape = paysParNom(recherche);
-      if (tape) changer(tape.nom);
+      changer(tape ? tape.nom : '');
+      setRefus(!tape);
     }
     fermer();
   }
@@ -68,6 +75,7 @@ export default function ChoixPays({ id, valeur, changer, invalide, decritPar }) 
     if (event.key === 'Enter' && ouvert) {
       event.preventDefault(); // ne pas envoyer le formulaire
       if (proposes[actif]) choisir(proposes[actif]);
+      else retenirSaisie();
       return undefined;
     }
     if (event.key === 'Escape' && ouvert) {
@@ -78,6 +86,8 @@ export default function ChoixPays({ id, valeur, changer, invalide, decritPar }) 
   }
 
   const idOption = (code) => `${idListe}-${code}`;
+  const idRefus = `${idListe}-refus`;
+  const decrit = [decritPar, refus && idRefus].filter(Boolean).join(' ') || undefined;
 
   return (
     <div className="choix-pays">
@@ -94,22 +104,27 @@ export default function ChoixPays({ id, valeur, changer, invalide, decritPar }) 
           aria-activedescendant={
             ouvert && proposes[actif] ? idOption(proposes[actif].code) : undefined
           }
-          aria-invalid={invalide ? true : undefined}
-          aria-describedby={decritPar}
+          aria-invalid={invalide || refus ? true : undefined}
+          aria-describedby={decrit}
           placeholder="Choisir un pays…"
           className={choisi && recherche === null ? 'choix-pays__champ--drapeau' : undefined}
           value={texte}
           onChange={saisir}
           onFocus={(e) => e.target.select()}
           onClick={(e) => {
-            if (ouvert) return fermer();
+            if (ouvert) return retenirSaisie(); // jamais de saisie perdue en silence
             e.target.select(); // ce qui est tapé remplace le pays affiché
             return ouvrir();
           }}
           onKeyDown={touche}
-          onBlur={quitter}
+          onBlur={retenirSaisie}
         />
       </div>
+      {refus && (
+        <p id={idRefus} className="champ__erreur" role="alert">
+          {MESSAGE_PAYS_INCONNU}
+        </p>
+      )}
       {ouvert && (
         <ul ref={liste} id={idListe} role="listbox" className="choix-pays__liste">
           {proposes.length === 0 && <li className="choix-pays__vide">Aucun pays trouvé</li>}

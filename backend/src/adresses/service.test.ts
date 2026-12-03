@@ -30,7 +30,33 @@ describe('suggestions d’adresses', () => {
       index: 'address',
       autocomplete: '1',
       limit: '5',
+      type: 'housenumber',
     });
+    expect(chercher).toHaveBeenCalledTimes(1);
+  });
+
+  it('aucune adresse avec numéro : voies sans numéro (AN-27, Montmagny)', async () => {
+    const rue = {
+      label: 'Rue de la Gare 95360 Montmagny',
+      name: 'Rue de la Gare',
+      postcode: '95360',
+      city: 'Montmagny',
+    };
+    const chercher = vi
+      .fn()
+      .mockResolvedValueOnce(reponse({ features: [] }))
+      .mockResolvedValueOnce(reponse({ features: [{ properties: rue }] }));
+    const service = creerAdressesService(chercher, 'https://geo.test');
+    expect(await service.suggestions('1 place de la Gare Montmagny')).toEqual([
+      {
+        libelle: 'Rue de la Gare 95360 Montmagny',
+        adresse: 'Rue de la Gare',
+        codePostal: '95360',
+        ville: 'Montmagny',
+      },
+    ]);
+    const types = chercher.mock.calls.map(([u]) => new URL(u).searchParams.get('type'));
+    expect(types).toEqual(['housenumber', null]);
   });
 
   it('moins de 3 caractères ou valeur absente : pas d’appel, liste vide', async () => {
@@ -50,6 +76,8 @@ describe('suggestions d’adresses', () => {
         reponse({ features: [{ properties: sansVille }, {}, null, { properties: LILAS }] }),
       )
       .mockResolvedValueOnce(reponse({ inattendu: true }))
+      .mockResolvedValueOnce(reponse({ inattendu: true }))
+      .mockResolvedValueOnce(reponse(null))
       .mockResolvedValueOnce(reponse(null));
     const service = creerAdressesService(chercher);
     expect((await service.suggestions('12 rue des lilas')).map((a) => a.ville)).toEqual(['Lyon']);

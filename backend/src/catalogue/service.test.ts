@@ -209,6 +209,15 @@ describe('CatalogueService (US-08)', () => {
       expect(depot.rechercher).not.toHaveBeenCalled();
     });
 
+    it('AN-12 : moins de 2 caractères (espaces retirés) : aucune SCPI, la base n’est pas lue', async () => {
+      const { service, depot } = preparer();
+      expect(await service.rechercher('m')).toEqual({ scpis: [], anneeTaux: 2025 });
+      expect(await service.rechercher(' m  ')).toEqual({ scpis: [], anneeTaux: 2025 });
+      expect(depot.rechercher).not.toHaveBeenCalled();
+      expect(await service.rechercher('up')).toEqual({ scpis: [SCPI], anneeTaux: 2025 });
+      expect(depot.rechercher).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
       ['absent', undefined],
       ['répété dans l’adresse', ['a', 'b']],

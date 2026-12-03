@@ -22,17 +22,33 @@ export function validerKyc() {
   return appelConnecte('/connaissance-client/validation', { methode: 'POST', corps: {} });
 }
 
-// Communes d'un code postal (France) ; liste vide si le service ne répond pas
+// Délai d'attente des suggestions (adresses, communes) : au-delà, l'appel est abandonné et
+// la saisie reste libre, sans jamais bloquer « Suivant » (le backend attend lui-même le
+// service national 3 s au plus)
+export const DELAI_SUGGESTIONS_MS = 4000;
+
+// Erreur si la réponse n'arrive pas dans le délai (service qui ne répond plus)
+function avecDelai(appel, delai = DELAI_SUGGESTIONS_MS) {
+  let minuterie;
+  const depasse = new Promise((_, rejeter) => {
+    minuterie = setTimeout(() => rejeter(new Error('Service des adresses : délai dépassé')), delai);
+  });
+  return Promise.race([appel, depasse]).finally(() => clearTimeout(minuterie));
+}
+
+// Communes d'un code postal (France) ; erreur si le service ne répond pas (dans le délai) :
+// l'écran passe alors en saisie libre
 export async function suggererCommunes(codePostal) {
   const parametres = new URLSearchParams({ codePostal });
-  const { communes } = await appelConnecte(`/adresses/communes?${parametres}`);
+  const { communes } = await avecDelai(appelConnecte(`/adresses/communes?${parametres}`));
   return communes;
 }
 
-// Liste vide si le service des adresses ne répond pas : la saisie reste libre
+// Erreur si le service des adresses ne répond pas (dans le délai) : l'écran passe alors en
+// saisie libre, l'adresse tapée est acceptée telle quelle
 export async function suggererAdresses(recherche) {
   const parametres = new URLSearchParams({ recherche });
-  const { adresses } = await appelConnecte(`/adresses?${parametres}`);
+  const { adresses } = await avecDelai(appelConnecte(`/adresses?${parametres}`));
   return adresses;
 }
 

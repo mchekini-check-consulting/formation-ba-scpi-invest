@@ -70,6 +70,10 @@
 }
 
 .heros__cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
   margin-top: 30px;
 }
 
@@ -185,7 +189,7 @@
 
 .heros__sante-bas {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 14px;
   margin-top: auto;
 }
@@ -221,7 +225,7 @@
 
 .chiffres {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   padding: 44px 70px 50px;
   list-style: none;
 }
@@ -275,7 +279,7 @@
 
 .avant {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 16px;
 }
 
@@ -390,7 +394,7 @@
   list-style: none;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 14px;
   margin-top: 56px;
 }
@@ -450,8 +454,9 @@
   margin-top: 54px;
 }
 
+/* 4 cartes : deux par ligne */
 .avantage {
-  grid-column: span 2;
+  grid-column: span 3;
   display: flex;
   flex-direction: column;
 }
@@ -546,6 +551,116 @@
 
 .avantage__lien:hover {
   color: var(--bleu);
+}
+
+/* --- Offres (Essentiel, Premium) ---------------------------------------- */
+
+.offres {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  margin-top: 54px;
+}
+
+.offre {
+  background: #fff;
+  border: 1px solid var(--ligne);
+  border-radius: var(--r-m);
+  padding: 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.offre--premium {
+  background: var(--nuit-2);
+  border-color: transparent;
+  color: #fff;
+}
+
+.offre__haut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.offre h3 {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+.offre__badge {
+  background: rgb(246 197 140 / 15%);
+  color: var(--ocre);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.offre__prix {
+  margin-top: 14px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--bleu);
+}
+
+.offre--premium .offre__prix {
+  color: #9dbcf2;
+}
+
+.offre__inclus {
+  list-style: none;
+  padding: 0;
+  margin: 24px 0 30px;
+  display: grid;
+  gap: 12px;
+  color: var(--encre-douce);
+  font-size: 15px;
+}
+
+.offre--premium .offre__inclus {
+  color: var(--texte-sur-nuit);
+}
+
+.offre__inclus li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.offre__inclus svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  stroke: var(--vert);
+  fill: none;
+  stroke-width: 2.6;
+}
+
+.offre .btn {
+  margin-top: auto;
+}
+
+/* --- Appel à l'action final ---------------------------------------------- */
+
+.accueil .cta-final {
+  background: var(--bleu-ciel);
+  padding: 80px 70px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  text-align: center;
+}
+
+.accueil .cta-final p {
+  font-size: 17.5px;
+  color: var(--encre-douce);
 }
 
 /* --- FAQ ----------------------------------------------------------------- */
@@ -647,7 +762,8 @@
 
   .avant,
   .etapes,
-  .avantages {
+  .avantages,
+  .offres {
     grid-template-columns: 1fr;
   }
 
@@ -657,7 +773,8 @@
     grid-column: auto;
   }
 
-  .etapes-bloc {
+  .etapes-bloc,
+  .accueil .cta-final {
     padding: 60px 22px;
   }
 

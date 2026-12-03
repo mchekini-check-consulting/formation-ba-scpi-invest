@@ -449,8 +449,11 @@
   cursor: pointer;
 }
 
+/* Suggestion en surbrillance (celle qu'Entrée choisit) : bien visible sur le fond de la
+   liste (AN-44 : l'ancien fond, presque identique, laissait croire qu'aucune ne l'était) */
 .choix-pays__option[data-actif='true'] {
-  background: var(--papier);
+  background: rgb(59 111 212 / 14%);
+  box-shadow: inset 3px 0 0 var(--bleu-vif);
 }
 
 .choix-pays__option[aria-selected='true'] {

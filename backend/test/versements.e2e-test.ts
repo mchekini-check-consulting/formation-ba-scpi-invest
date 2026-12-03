@@ -56,6 +56,12 @@ describe('versements programmés (e2e)', () => {
        values ($1, 'complete', now(), '{"nom": "Martin", "prenom": "Claire", "ville": "Paris"}')`,
       [id],
     );
+    // AN-01 : profil investisseur validé, exigé pour programmer un versement
+    await pool.query(
+      `insert into profil_investisseur (utilisateur_id, profil, score, reponses, version_questionnaire, valide_le)
+       values ($1, 'Équilibré', 42, '{}', 'v1', now())`,
+      [id],
+    );
     return { jeton: `Bearer ${compte.body.jeton}`, id };
   };
 

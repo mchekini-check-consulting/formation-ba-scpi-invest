@@ -61,7 +61,7 @@ describe('adresse avec suggestions', () => {
     expect(options()).toEqual([LILAS.libelle, ROSES.libelle]);
     fireEvent.mouseEnter(screen.getAllByRole('option')[1]);
     fireEvent.click(screen.getByRole('option', { name: LILAS.libelle }));
-    expect(choisir).toHaveBeenCalledWith(LILAS);
+    expect(choisir).toHaveBeenCalledWith({ ...LILAS, sansNumero: false });
     expect(champ().value).toBe('12 Rue des Lilas');
     expect(screen.queryByRole('listbox')).toBeNull();
   });
@@ -76,12 +76,35 @@ describe('adresse avec suggestions', () => {
     expect(champ().getAttribute('aria-activedescendant')).toMatch(/-1$/);
     touche('ArrowUp');
     touche('Enter');
-    expect(choisir).toHaveBeenCalledWith(LILAS);
+    expect(choisir).toHaveBeenCalledWith({ ...LILAS, sansNumero: false });
     await taper('12 rue des');
     touche('Escape');
     expect(screen.queryByRole('listbox')).toBeNull();
     touche('Enter'); // liste fermée : rien ne se passe
     expect(choisir).toHaveBeenCalledTimes(1);
+  });
+
+  it('AN-27 : voie proposée sans numéro, le numéro tapé est gardé', async () => {
+    const gare = {
+      libelle: 'Rue de la Gare 95360 Montmagny',
+      adresse: 'Rue de la Gare',
+      codePostal: '95360',
+      ville: 'Montmagny',
+    };
+    const choisir = vi.fn();
+    render(<Exemple chercher={vi.fn().mockResolvedValue([gare])} choisir={choisir} />);
+    await taper('1 place de la Gare Montmagny');
+    touche('Enter');
+    expect(choisir).toHaveBeenCalledWith({
+      ...gare,
+      adresse: '1 Rue de la Gare',
+      sansNumero: false,
+    });
+    expect(champ().value).toBe('1 Rue de la Gare');
+    await taper('rue de la gare montm'); // aucun numéro tapé : voie seule, numéro à demander
+    touche('Enter');
+    expect(choisir).toHaveBeenLastCalledWith({ ...gare, sansNumero: true });
+    expect(champ().value).toBe('Rue de la Gare');
   });
 
   it('sortie du champ : la liste se ferme, la saisie reste', async () => {

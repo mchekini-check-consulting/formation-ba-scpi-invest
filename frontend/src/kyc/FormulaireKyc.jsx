@@ -19,6 +19,7 @@ import {
   PAYS_INDICATIF,
   PAYS_RESIDENCE,
   reponsesAEnregistrer,
+  VOIE_SANS_NUMERO,
 } from './etapes.js';
 import { indicatifDe } from './indicatifs.js';
 import { paysParNom } from './pays.js';
@@ -161,10 +162,11 @@ function Saisie({
           id={commun.id}
           valeur={valeur}
           changer={changerValeur}
-          choisir={({ adresse, codePostal, ville }) => {
+          choisir={({ adresse, codePostal, ville, sansNumero }) => {
             changer('adresse', adresse);
             changer('codePostal', codePostal);
             changer('ville', ville);
+            changer(VOIE_SANS_NUMERO, sansNumero ? adresse : undefined); // AN-27
           }}
           actif={paysParNom(reponses.pays)?.code === 'fr'}
           chercher={chercherAdresses}

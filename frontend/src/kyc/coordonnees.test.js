@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  adresseChoisie,
+  erreurNumeroVoie,
+  MESSAGE_NUMERO_VOIE,
+  numeroDe,
   chiffresCodePostal,
   chiffresNationaux,
   codePostalValide,
@@ -66,5 +70,36 @@ describe('téléphone selon l’indicatif', () => {
     expect(telephoneValide('01.46.00.12.34', 'France')).toBe(false);
     expect(telephoneValide('+33 6 12 34 56 78', 'France')).toBe(false);
     expect(chiffresNationaux('06 12', 'France')).toBe('612');
+  });
+});
+
+describe('adresse : numéro de la voie (AN-27)', () => {
+  const gare = { libelle: 'Rue de la Gare 95360 Montmagny', adresse: 'Rue de la Gare' };
+
+  it('numéro en tête de l’adresse', () => {
+    expect(numeroDe('1 place de la Gare')).toBe('1');
+    expect(numeroDe(' 12 bis rue des Lilas')).toBe('12 bis');
+    expect(numeroDe('3B, chemin du Moulin')).toBe('3B');
+    expect(numeroDe('Rue du 8 Mai 1945')).toBeNull();
+    expect(numeroDe('1er étage')).toBeNull();
+    expect(numeroDe(undefined)).toBeNull();
+  });
+
+  it('voie sans numéro : numéro tapé ajouté, sinon numéro manquant signalé', () => {
+    expect(adresseChoisie(gare, '1 place de la Gare Montmagny')).toEqual({
+      ...gare,
+      adresse: '1 Rue de la Gare',
+      sansNumero: false,
+    });
+    expect(adresseChoisie(gare, 'rue de la gare')).toEqual({ ...gare, sansNumero: true });
+    const lilas = { adresse: '12 Rue des Lilas' };
+    expect(adresseChoisie(lilas, '7 rue des lilas')).toEqual({ ...lilas, sansNumero: false });
+  });
+
+  it('numéro exigé seulement pour une voie choisie sans numéro ; saisie libre acceptée', () => {
+    expect(erreurNumeroVoie('Rue de la Gare', 'Rue de la Gare')).toBe(MESSAGE_NUMERO_VOIE);
+    expect(erreurNumeroVoie('2 Rue de la Gare', 'Rue de la Gare')).toBeNull();
+    expect(erreurNumeroVoie('Lieu-dit Le Bourg', 'Rue de la Gare')).toBeNull();
+    expect(erreurNumeroVoie('Lieu-dit Le Bourg', undefined)).toBeNull();
   });
 });

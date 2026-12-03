@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ERREUR_SAISIE, KYC_NON_VALIDE, PRIX_INCONNU } from '../demandes/service.js';
+import { ERREUR_SAISIE, KYC_NON_VALIDE, PRIX_INCONNU, PROFIL_REQUIS } from '../demandes/service.js';
 import { HttpError } from '../logging/http-error.js';
 import { VERSEMENT_NON_DISPONIBLE } from './regles.js';
 import {
@@ -42,9 +42,10 @@ const SAISIE = {
   mandatAccepte: true,
 };
 
-function preparer(kyc = true, scpis = [IROKO, TRANSITIONS, COMETE]) {
+function preparer(kyc = true, scpis = [IROKO, TRANSITIONS, COMETE], profil = true) {
   const depot = {
     kycComplet: vi.fn().mockResolvedValue(kyc),
+    profilValide: vi.fn().mockResolvedValue(profil),
     scpis: vi.fn().mockResolvedValue(scpis),
     scpi: vi.fn(async (_u: string, id: number) => scpis.find((s) => s.id === id) ?? null),
     creer: vi.fn(async (_v, initial) => ({
@@ -196,7 +197,19 @@ describe('programmer un versement (US-17)', () => {
     });
     expect(await erreur(preparer(false).service.creer('u1', SAISIE))).toMatchObject({
       status: 403,
+      message: PROFIL_REQUIS,
     });
+  });
+
+  it('AN-01 : profil investisseur non validé : 403 « Profil investisseur requis », rien n’est créé', async () => {
+    const { service, depot } = preparer(true, undefined, false);
+    expect(await erreur(service.creer('u1', SAISIE))).toMatchObject({
+      status: 403,
+      message: PROFIL_REQUIS,
+    });
+    expect(depot.profilValide).toHaveBeenCalledWith('u1');
+    expect(depot.scpi).not.toHaveBeenCalled();
+    expect(depot.creer).not.toHaveBeenCalled();
   });
 
   it('numéro du versement : V-<id>', () => {

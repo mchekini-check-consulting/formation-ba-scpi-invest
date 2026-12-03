@@ -352,6 +352,88 @@ describe('Coordonnées : pays, adresse avec suggestions, code postal et téléph
     expect(screen.getByLabelText('Ville').value).toBe('Lyon');
   });
 
+  const attendreSuggestions = () =>
+    act(async () => {
+      await new Promise((fin) => setTimeout(fin, 300));
+    });
+  const GARE = {
+    libelle: 'Rue de la Gare 95360 Montmagny',
+    adresse: 'Rue de la Gare',
+    codePostal: '95360',
+    ville: 'Montmagny',
+  };
+
+  it('AN-27 : voie proposée sans numéro, numéro tapé gardé et enregistré', async () => {
+    const chercherAdresses = vi.fn().mockResolvedValue([GARE]);
+    const { enregistrer } = afficher({
+      etapeInitiale: 2,
+      reponsesInitiales: IDENTITE,
+      chercherAdresses,
+    });
+    saisir('Adresse postale', '1 place de la Gare Montmagny');
+    await attendreSuggestions();
+    fireEvent.click(screen.getByRole('option', { name: GARE.libelle }));
+    expect(screen.getByLabelText('Adresse postale').value).toBe('1 Rue de la Gare');
+    saisir('Téléphone', '06 12 34 56 78');
+    await cliquer('Suivant');
+    expect(enregistrer).toHaveBeenCalledWith(3, {
+      ...IDENTITE,
+      pays: 'France',
+      adresse: '1 Rue de la Gare',
+      codePostal: '95360',
+      ville: 'Montmagny',
+      telephone: '06 12 34 56 78',
+      indicatif: 'France',
+    });
+  });
+
+  it('AN-27 : voie proposée sans numéro et aucun numéro tapé : numéro demandé', async () => {
+    const chercherAdresses = vi.fn().mockResolvedValue([GARE]);
+    const { enregistrer } = afficher({
+      etapeInitiale: 2,
+      reponsesInitiales: IDENTITE,
+      chercherAdresses,
+    });
+    saisir('Adresse postale', 'rue de la gare montmagny');
+    await attendreSuggestions();
+    fireEvent.click(screen.getByRole('option', { name: GARE.libelle }));
+    saisir('Téléphone', '06 12 34 56 78');
+    await cliquer('Suivant');
+    expect(enregistrer).not.toHaveBeenCalled();
+    expect(document.getElementById('kyc-adresse-erreur').textContent).toBe(
+      'Indiquez le numéro de la voie',
+    );
+    saisir('Adresse postale', '7 Rue de la Gare');
+    await attendreSuggestions();
+    await cliquer('Suivant');
+    expect(enregistrer).toHaveBeenCalledWith(
+      3,
+      expect.objectContaining({ adresse: '7 Rue de la Gare' }),
+    );
+    expect(enregistrer.mock.calls[0][1]).not.toHaveProperty('voieAdresseSansNumero');
+  });
+
+  it('service des adresses en panne : adresse tapée acceptée telle quelle, « Suivant » libre', async () => {
+    const chercherAdresses = vi.fn().mockRejectedValue(new Error('délai dépassé'));
+    const { enregistrer } = afficher({
+      etapeInitiale: 2,
+      reponsesInitiales: IDENTITE,
+      chercherAdresses,
+    });
+    saisir('Adresse postale', 'Lieu-dit Le Bourg');
+    await attendreSuggestions();
+    expect(chercherAdresses).toHaveBeenCalled();
+    expect(screen.queryByRole('option')).toBeNull();
+    saisir('Code postal', '23000');
+    saisir('Ville', 'Guéret');
+    saisir('Téléphone', '06 12 34 56 78');
+    await cliquer('Suivant');
+    expect(enregistrer).toHaveBeenCalledWith(
+      3,
+      expect.objectContaining({ adresse: 'Lieu-dit Le Bourg', codePostal: '23000' }),
+    );
+  });
+
   it('code postal : chiffres seuls (France)', () => {
     afficher({ etapeInitiale: 2, reponsesInitiales: IDENTITE });
     saisir('Code postal', '69a0035');

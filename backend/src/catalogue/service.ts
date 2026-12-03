@@ -8,6 +8,7 @@ import {
   TRANCHES_CAPITALISATION,
   lireFiltres,
 } from './filtres.js';
+import { RECHERCHE_MIN } from './normalisation.js';
 import { type TriCatalogue, lireTri } from './tri.js';
 
 // US-08 : liste des SCPI du Catalogue. Une donnée non renseignée reste null (affichée
@@ -76,8 +77,9 @@ export type DepotCatalogue = {
   ): Promise<ScpiCatalogue[]>;
   valeursFiltres(anneeTaux: number): Promise<ValeursFiltres>;
   dateDernierImport(): Promise<Date | null>;
-  // SCPI dont le nom contient le texte recherché (majuscules ignorées) et qui satisfont les
-  // filtres (US-12), même carte et même tri que le Catalogue
+  // SCPI dont le nom ou la société de gestion contient le texte recherché (accents et
+  // majuscules ignorés, AN-12) et qui satisfont les filtres (US-12), même carte et même tri
+  // que le Catalogue
   rechercher(
     anneeTaux: number,
     texte: string,
@@ -143,7 +145,8 @@ export function creerCatalogueService(depot: DepotCatalogue, maintenant = () => 
 
   // Recherche d'une SCPI par son nom, combinée aux filtres et au tri du Catalogue (US-12)
   // 400 si q n'est pas un texte (absent ou répété dans l'adresse), si un filtre ou le tri
-  // est invalide ; aucune SCPI si le texte est vide
+  // est invalide ; aucune SCPI si le texte fait moins de RECHERCHE_MIN caractères (AN-12,
+  // même seuil que l'écran)
   async function rechercher(
     q: unknown,
     requete: Record<string, unknown> = {},
@@ -156,7 +159,7 @@ export function creerCatalogueService(depot: DepotCatalogue, maintenant = () => 
     const texte = q.trim();
     detaillerAction({ recherche: borner(texte), ...detailsCatalogue(filtres, tri) });
     const anneeTaux = anneeN1();
-    if (texte === '') {
+    if (texte.length < RECHERCHE_MIN) {
       detaillerAction({ resultats: 0 });
       return { scpis: [], anneeTaux };
     }

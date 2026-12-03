@@ -90,3 +90,32 @@ export function telephoneValide(numero, nomPays) {
     indicatifDe(nomPays).length + chiffres.length <= 15
   );
 }
+
+// Adresse : numéro de la voie (AN-27)
+export const MESSAGE_NUMERO_VOIE = 'Indiquez le numéro de la voie';
+
+// Numéro en tête d'une adresse (« 12 », « 12 bis », « 3B »), sinon null
+const NUMERO = /^\s*(\d+(?:\s?(?:bis|ter|quater)|[a-z])?)(?=[\s,]|$)/i;
+export function numeroDe(adresse) {
+  return NUMERO.exec(adresse ?? '')?.[1] ?? null;
+}
+
+// Suggestion choisie + texte tapé -> adresse à retenir. Une voie sans numéro (« Rue de la
+// Gare », que le service des adresses connaît sans ses numéros) reçoit le numéro tapé
+// (« 1 place de la Gare Montmagny » -> « 1 Rue de la Gare ») ; aucun numéro tapé :
+// sansNumero = vrai, l'écran demande le numéro au « Suivant ».
+export function adresseChoisie(suggestion, saisie) {
+  if (numeroDe(suggestion.adresse)) return { ...suggestion, sansNumero: false };
+  const numero = numeroDe(saisie);
+  return numero
+    ? { ...suggestion, adresse: `${numero} ${suggestion.adresse}`, sansNumero: false }
+    : { ...suggestion, sansNumero: true };
+}
+
+// Adresse prise dans les suggestions sur une voie sans numéro (voieChoisie), toujours sans
+// numéro : refusée. Saisie libre (service des adresses en panne, ou adresse réécrite) :
+// acceptée telle quelle, le service n'ayant rien pu confirmer.
+export function erreurNumeroVoie(adresse, voieChoisie) {
+  if (!voieChoisie || numeroDe(adresse)) return null;
+  return (adresse ?? '').includes(voieChoisie) ? MESSAGE_NUMERO_VOIE : null;
+}

@@ -1,10 +1,13 @@
 // Adresse postale avec suggestions (KYC, étape « Coordonnées », pays = France) : à partir
 // de 3 caractères, l'écran propose des adresses officielles (service national des adresses,
-// via le backend : route /adresses). Un choix remplit adresse, code postal et ville.
+// via le backend : route /adresses). Un choix remplit adresse, code postal et ville ; une
+// voie proposée sans numéro garde le numéro tapé (AN-27, coordonnees.js : adresseChoisie).
 // Modèle « combobox » des lecteurs d'écran : flèches haut et bas pour parcourir, Entrée
-// pour choisir, Échap pour fermer. Hors France, ou si le service ne répond pas : saisie libre.
+// pour choisir, Échap pour fermer. Hors France, ou si le service ne répond pas (erreur, ou
+// pas de réponse dans le délai : api.js) : saisie libre, acceptée telle quelle.
 import { useEffect, useId, useState } from 'react';
 import { attributsCombobox } from './combobox.js';
+import { adresseChoisie } from './coordonnees.js';
 import ListeSuggestions from './ListeSuggestions.jsx';
 
 const LONGUEUR_MIN = 3;
@@ -57,8 +60,9 @@ export default function ChampAdresse({
     setFerme(false);
   }
 
+  // Voie sans numéro dans les suggestions : le numéro tapé est gardé (AN-27)
   function retenir(suggestion) {
-    choisir(suggestion);
+    choisir(adresseChoisie(suggestion, valeur));
     setRecherche(null);
   }
 

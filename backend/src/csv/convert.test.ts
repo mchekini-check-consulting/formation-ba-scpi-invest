@@ -6,6 +6,7 @@ import {
   toBoolean,
   toFrequence,
   toInteger,
+  normaliserPays,
   toLocalisation,
   toNumber,
   toPaires,
@@ -203,6 +204,45 @@ describe('toLocalisation', () => {
 
   it('case vide -> liste vide', () => {
     expect(toLocalisation('', 'localisation')).toEqual([]);
+  });
+
+  it('AN-15 : écritures du Royaume-Uni réunies sous « Royaume-Uni »', () => {
+    expect(toLocalisation('France,70,Gde Bretagne,30', 'localisation')).toEqual([
+      { pays: 'France', pourcentage: 70 },
+      { pays: 'Royaume-Uni', pourcentage: 30 },
+    ]);
+    expect(toLocalisation('GdeBretagne,100', 'localisation')).toEqual([
+      { pays: 'Royaume-Uni', pourcentage: 100 },
+    ]);
+  });
+
+  it('AN-15 : même pays écrit deux fois dans une ligne -> une entrée, parts additionnées', () => {
+    expect(toLocalisation('Gde Bretagne,40.1,France,50,GdeBretagne,9.9', 'localisation')).toEqual([
+      { pays: 'Royaume-Uni', pourcentage: 50 },
+      { pays: 'France', pourcentage: 50 },
+    ]);
+  });
+});
+
+describe('normaliserPays (AN-15)', () => {
+  it.each([
+    'Gde Bretagne',
+    'GdeBretagne',
+    'gde bretagne',
+    'Gde. Bretagne',
+    'Grande-Bretagne',
+    'Grande Bretagne',
+    'Royaume-Uni',
+    'Royaume Uni',
+    ' ROYAUME-UNI ',
+  ])('%s -> Royaume-Uni', (libelle) => {
+    expect(normaliserPays(libelle)).toBe('Royaume-Uni');
+  });
+
+  it('autres pays : écrits tels quels, espaces autour retirés', () => {
+    expect(normaliserPays('France')).toBe('France');
+    expect(normaliserPays(' Pays-Bas ')).toBe('Pays-Bas');
+    expect(normaliserPays('Bretagne')).toBe('Bretagne');
   });
 });
 

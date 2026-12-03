@@ -12,7 +12,8 @@ import { loggable } from '../logging/service.js';
 //     correction US-11 : en nue-propriété ou usufruit, durée choisie parmi celles de la SCPI
 //     et prix de part après décote (demembrement.ts) ;
 //   - montant (payé) ≥ minimum à investir de la SCPI, sinon refus avec le message de l'écran ;
-//   - KYC validé (statut « complété ») : sinon refus 403, même si l'écran a été contourné.
+//   - KYC (statut « complété ») et profil investisseur validés : sinon refus 403
+//     « Profil investisseur requis » (AN-01), même si l'écran a été contourné.
 // Un investisseur ne lit que ses propres dossiers (sinon « Cette demande est introuvable. »).
 // Données personnelles : jamais dans les logs (loggable ne journalise ni les arguments ni
 // le retour ; les messages d'erreur ne reprennent que des données du catalogue).
@@ -94,6 +95,8 @@ export type Dossier = Omit<LigneDossier, keyof SuiviDossier | 'demandeLe'> & {
 export type DepotDemandes = {
   // true si le KYC de cet utilisateur est validé (statut « complete »)
   kycComplet(utilisateurId: string): Promise<boolean>;
+  // true si le profil investisseur de cet utilisateur est validé (US-05b, AN-01)
+  profilValide(utilisateurId: string): Promise<boolean>;
   // SCPI du catalogue ; null si elle n'existe pas (ou plus)
   conditions(scpiId: number): Promise<ConditionsScpi | null>;
   // Crée le dossier (statut demande_envoyee) et renvoie son identifiant
@@ -111,6 +114,21 @@ export const PRIX_INCONNU =
   'Le prix de part de cette SCPI n’est pas connu : la demande ne peut pas être enregistrée.';
 export const DEMANDE_INTROUVABLE = 'Cette demande est introuvable.';
 export const KYC_NON_VALIDE = 'Votre KYC doit être validé avant de pouvoir investir.';
+// AN-01 : aucune demande (dossier, versement) sans KYC ni profil investisseur validés
+export const PROFIL_REQUIS = 'Profil investisseur requis';
+
+type DepotInvestisseur = Pick<DepotDemandes, 'kycComplet' | 'profilValide'>;
+
+// AN-01 : KYC puis profil investisseur validés, sinon 403 « Profil investisseur requis »,
+// même si l'écran a été contourné (partagé avec les versements, versements/service.ts)
+export async function exigerProfilInvestisseur(
+  depot: DepotInvestisseur,
+  utilisateurId: string,
+): Promise<void> {
+  const qualifie =
+    (await depot.kycComplet(utilisateurId)) && (await depot.profilValide(utilisateurId));
+  if (!qualifie) throw new HttpError(403, PROFIL_REQUIS);
+}
 // Correction US-11
 export const DEMEMBREMENT_NON_PROPOSE =
   'Cette SCPI ne propose que la pleine propriété : la nue-propriété et l’usufruit ne sont pas disponibles.';
@@ -243,10 +261,11 @@ export function prixAPayer(
 // Couche service des demandes d'investissement (US-11)
 export function creerDemandesService(depot: DepotDemandes) {
   // 400 { message, erreurs: { <champ>: message } } si la saisie est invalide ou le minimum
-  // non atteint ; 403 si le KYC n'est pas validé ; 404 si la SCPI n'existe pas ; 422 si
-  // son prix de part est inconnu
+  // non atteint ; 403 « Profil investisseur requis » si le KYC ou le profil investisseur
+  // n'est pas validé (AN-01) ; 404 si la SCPI n'existe pas ; 422 si son prix de part est
+  // inconnu
   async function creer(utilisateurId: string, brut: Record<string, unknown>): Promise<Dossier> {
-    if (!(await depot.kycComplet(utilisateurId))) throw new HttpError(403, KYC_NON_VALIDE);
+    await exigerProfilInvestisseur(depot, utilisateurId);
     const resultat = verifier(brut);
     if ('erreurs' in resultat) {
       throw new HttpError(400, ERREUR_SAISIE, { erreurs: resultat.erreurs });
