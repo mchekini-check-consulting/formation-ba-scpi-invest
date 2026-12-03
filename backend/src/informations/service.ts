@@ -104,6 +104,17 @@ const LONGUEUR_MAX = 300;
 const CHAMPS_ADRESSE = ['adresse', 'codePostal', 'ville'];
 const CHAMPS_SITUATION = ['nom', 'situationFamiliale', 'profession', 'categorie', 'secteur'];
 
+// Téléphone enregistré en E.164 (AN-25) ; autre indicatif : gardé tel quel
+function coordonneesTelephone(saisi: string, indicatif: string): ReponsesKyc {
+  const telephone = telephoneE164(saisi, indicatif || undefined);
+  if (!telephone && (!indicatif || indicatif === PAYS_RESIDENCE)) {
+    throw new HttpError(400, MESSAGE_TELEPHONE);
+  }
+  const apres: ReponsesKyc = { telephone: telephone ?? saisi };
+  if (indicatif) apres.indicatif = indicatif;
+  return apres;
+}
+
 function objet(valeur: unknown): Record<string, unknown> {
   return typeof valeur === 'object' && valeur !== null && !Array.isArray(valeur)
     ? (valeur as Record<string, unknown>)
@@ -267,14 +278,7 @@ export function creerInformationsService(
     const nouvelEmail = texte(corps.email).toLowerCase();
     if (!TELEPHONE.test(saisi)) throw new HttpError(400, MESSAGE_TELEPHONE);
     if (!EMAIL.test(nouvelEmail)) throw new HttpError(400, MESSAGE_EMAIL);
-    const indicatif = texte(corps.indicatif);
-    // Téléphone enregistré en E.164 (AN-25) ; autre indicatif : gardé tel quel
-    const telephone = telephoneE164(saisi, indicatif || undefined);
-    if (!telephone && (!indicatif || indicatif === PAYS_RESIDENCE)) {
-      throw new HttpError(400, MESSAGE_TELEPHONE);
-    }
-    const apres: ReponsesKyc = { telephone: telephone ?? saisi };
-    if (indicatif) apres.indicatif = indicatif;
+    const apres = coordonneesTelephone(saisi, texte(corps.indicatif));
 
     // Ancien numéro comparé sous la même forme : « 06 12 34 56 78 » enregistré avant AN-25
     // n'est pas un changement s'il devient « +33612345678 »

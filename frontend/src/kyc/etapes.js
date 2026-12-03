@@ -345,20 +345,20 @@ function formatRefuse(champ, valeur) {
   return erreurTexte(champ, valeur) !== null;
 }
 
+// Réponse d'un champ à envoyer au backend (téléphone en E.164 : AN-25)
+function garderReponse(aGarder, champ, valeur) {
+  if (valeur === undefined || formatRefuse(champ, valeur)) return;
+  if (champ.nom !== 'email') {
+    aGarder[champ.nom] = champ.type === 'tel' ? telephoneE164(valeur, PAYS_INDICATIF) : valeur;
+  }
+  if (champ.indicatif) aGarder[champ.indicatif] = PAYS_INDICATIF;
+}
+
 export function reponsesAEnregistrer(reponses) {
   const aGarder = {};
   for (const etape of ETAPES) {
     for (const champ of champsVisibles(etape, reponses)) {
-      if (reponses[champ.nom] !== undefined && formatRefuse(champ, reponses[champ.nom])) continue;
-      if (champ.nom !== 'email' && reponses[champ.nom] !== undefined) {
-        aGarder[champ.nom] =
-          champ.type === 'tel'
-            ? telephoneE164(reponses[champ.nom], PAYS_INDICATIF)
-            : reponses[champ.nom];
-      }
-      if (champ.indicatif && reponses[champ.nom] !== undefined) {
-        aGarder[champ.indicatif] = PAYS_INDICATIF;
-      }
+      garderReponse(aGarder, champ, reponses[champ.nom]);
     }
   }
   return aGarder;

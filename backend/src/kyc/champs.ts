@@ -112,14 +112,17 @@ export function age(dateIso: string, le: Date): number {
   return ans;
 }
 
+// Champ obligatoire pour ces réponses (secteur facultatif selon la catégorie : AN-23)
+function obligatoire(champ: (typeof CHAMPS_KYC)[number], reponses: ReponsesKyc): boolean {
+  if (champ.facultatif) return false;
+  return !(champ.nom === 'secteur' && secteurFacultatif(reponses));
+}
+
 // Champs obligatoires vides ou invalides : rien ne doit manquer pour valider le KYC
 export function champsIncomplets(reponses: ReponsesKyc, le: Date): string[] {
-  const manquants: string[] = [];
-  for (const champ of CHAMPS_KYC) {
-    if (champ.facultatif) continue;
-    if (champ.nom === 'secteur' && secteurFacultatif(reponses)) continue; // AN-23
-    if (!rempli(reponses[champ.nom])) manquants.push(champ.nom);
-  }
+  const manquants = CHAMPS_KYC.filter(
+    (champ) => obligatoire(champ, reponses) && !rempli(reponses[champ.nom]),
+  ).map((champ) => champ.nom);
   // Champs au mauvais format (AN-22, AN-25), enregistrés avant ces contrôles
   for (const nom of Object.keys(erreursFormat(reponses))) {
     if (!manquants.includes(nom)) manquants.push(nom);
