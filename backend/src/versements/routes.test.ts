@@ -67,6 +67,14 @@ describe('routes des versements programmés (US-17, SCPI-265)', () => {
     expect(res.body).toMatchObject({ erreurs: { iban: 'IBAN invalide' } });
   });
 
+  it('AN-01 : POST /versements sans profil investisseur validé : 403', async () => {
+    const creer = vi.fn().mockRejectedValue(new HttpError(403, 'Profil investisseur requis'));
+    const { app } = application({ creer });
+    const res = await request(app).post('/versements').send(SAISIE);
+    expect(res.status).toBe(403);
+    expect(res.body.message).toBe('Profil investisseur requis');
+  });
+
   it('non connecté : 401', async () => {
     const contexte = vi.fn();
     const { app } = application({ contexte, creer: vi.fn() }, false);

@@ -58,6 +58,9 @@ export function BarreRecherche({ valeur, onChange }) {
   );
 }
 
+// AN-12 : même message quels que soient le texte tapé et les filtres actifs
+export const AUCUN_RESULTAT = 'Aucune SCPI ne correspond à votre recherche';
+
 // afficherCartes(resultats) : cartes des SCPI trouvées, les mêmes que dans le Catalogue
 // filtre : des filtres sont actifs (US-12), rappelé dans le nombre de résultats
 export function ResultatsRecherche({ recherche, effacer, afficherCartes, filtre = false }) {
@@ -82,7 +85,7 @@ export function ResultatsRecherche({ recherche, effacer, afficherCartes, filtre 
     return (
       <div className="catalogue__aucun">
         <p className="compte__texte" aria-live="polite">
-          Aucune SCPI ne correspond à « {texte} »{avecFiltres}.
+          {AUCUN_RESULTAT}
         </p>
         <button type="button" className="compte__bouton" onClick={effacer}>
           Effacer la recherche

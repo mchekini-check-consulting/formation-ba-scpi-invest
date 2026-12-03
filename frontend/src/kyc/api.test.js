@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErreurApi } from '../auth.js';
 import {
+  DELAI_SUGGESTIONS_MS,
   deposerPiece,
   enregistrerKyc,
   lireKyc,
@@ -40,6 +41,31 @@ describe('appels du KYC (US-04b)', () => {
     fetchMock.mockResolvedValue(reponse(200, { communes: ['Lyon'] }));
     expect(await suggererCommunes('69003')).toEqual(['Lyon']);
     expect(fetchMock.mock.calls[0][0]).toBe('/api/adresses/communes?codePostal=69003');
+  });
+
+  it('service des adresses qui ne répond plus : abandon après le délai (saisie libre)', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockReturnValue(new Promise(() => {})); // aucune réponse, jamais
+      const adresses = suggererAdresses('12 rue des lilas');
+      const communes = suggererCommunes('69003');
+      const echecs = [
+        expect(adresses).rejects.toThrow('délai dépassé'),
+        expect(communes).rejects.toThrow('délai dépassé'),
+      ];
+      await vi.advanceTimersByTimeAsync(DELAI_SUGGESTIONS_MS - 1);
+      await vi.advanceTimersByTimeAsync(1);
+      await Promise.all(echecs);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(DELAI_SUGGESTIONS_MS).toBeGreaterThanOrEqual(2000);
+    expect(DELAI_SUGGESTIONS_MS).toBeLessThanOrEqual(5000);
+  });
+
+  it('service des adresses en erreur : erreur transmise à l’écran (saisie libre)', async () => {
+    fetchMock.mockResolvedValue(reponse(503, { message: 'indisponible' }));
+    await expect(suggererAdresses('12 rue des lilas')).rejects.toBeInstanceOf(ErreurApi);
   });
 
   it('lireKyc : GET /connaissance-client avec la session', async () => {

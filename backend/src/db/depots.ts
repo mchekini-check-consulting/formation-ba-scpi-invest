@@ -8,6 +8,12 @@ import {
   SEUIL_PRINCIPAL,
   TRANCHES_CAPITALISATION,
 } from '../catalogue/filtres.js';
+import {
+  LETTRES_ACCENTUEES,
+  LETTRES_SANS_ACCENT,
+  LIGATURES,
+  normaliser,
+} from '../catalogue/normalisation.js';
 import type { DepotCatalogue, ScpiCatalogue, ValeursFiltres } from '../catalogue/service.js';
 import { type CritereTri, TRI_PAR_DEFAUT, type TriCatalogue } from '../catalogue/tri.js';
 import {
@@ -557,6 +563,17 @@ function cartesCatalogue(
     limit ${limite} offset ${decalage}`;
 }
 
+// AN-12 : colonne texte sans accents ni majuscules, comme normaliser() côté JS (sans
+// l'extension unaccent) : lettres accentuées -> translate(), ligatures -> replace(), lower()
+// en dernier
+function sansAccents(colonne: SQL): SQL {
+  let expression = sql`translate(${colonne}, ${LETTRES_ACCENTUEES}, ${LETTRES_SANS_ACCENT})`;
+  for (const [ligature, lettres] of LIGATURES) {
+    expression = sql`replace(${expression}, ${ligature}, ${lettres})`;
+  }
+  return sql`lower(${expression})`;
+}
+
 export function depotCatalogue(db: Db): DepotCatalogue {
   return {
     async compter(anneeTaux, filtres): Promise<number> {
@@ -628,12 +645,15 @@ export function depotCatalogue(db: Db): DepotCatalogue {
       return ligne?.fin ?? null;
     },
 
-    // Recherche d'une SCPI par son nom
-    // % et _ tapés par l'utilisateur sont cherchés tels quels (pas comme jokers de ilike)
-    // US-12 : nom qui contient le texte ET filtres actifs, dans l'ordre du tri choisi
+    // Recherche d'une SCPI par son nom ou sa société de gestion (AN-12), accents et
+    // majuscules ignorés des deux côtés (catalogue/normalisation.ts)
+    // % et _ tapés par l'utilisateur sont cherchés tels quels (pas comme jokers de like)
+    // US-12 : nom ou gérant qui contient le texte ET filtres actifs, dans l'ordre du tri choisi
     async rechercher(anneeTaux, texte, limite, filtres, tri): Promise<ScpiCatalogue[]> {
-      const motif = `%${texte.replace(/[\\%_]/g, '\\$&')}%`;
-      const conditions = sql`c.nom ilike ${motif} and ${conditionsFiltres(filtres)}`;
+      const motif = `%${normaliser(texte).replace(/[\\%_]/g, '\\$&')}%`;
+      const conditions = sql`(${sansAccents(sql`c.nom`)} like ${motif}
+        or ${sansAccents(sql`coalesce(c.gerant, '')`)} like ${motif})
+        and ${conditionsFiltres(filtres)}`;
       const resultat = await db.execute<ScpiCatalogue>(
         cartesCatalogue(anneeTaux, conditions, limite, 0, tri),
       );
@@ -893,6 +913,8 @@ export function depotDemandes(db: Db): DepotDemandes {
         .where(and(eq(kyc.utilisateurId, utilisateurId), eq(kyc.statut, 'complete')));
       return ligne !== undefined;
     },
+    // AN-01 : même règle que « valide » du formulaire investisseur (depotProfils)
+    profilValide: (utilisateurId) => depotProfils(db).existe(utilisateurId),
     async conditions(scpiId) {
       const resultat = await db.execute<ConditionsScpi>(sql`
         select c.id,
@@ -1533,6 +1555,7 @@ export function depotVersements(db: Db): DepotVersements {
   const demandes = depotDemandes(db);
   return {
     kycComplet: (utilisateurId) => demandes.kycComplet(utilisateurId),
+    profilValide: (utilisateurId) => demandes.profilValide(utilisateurId),
     async scpis(utilisateurId) {
       const { rows } = await db.execute<ScpiVersement>(
         sql`${SCPI_VERSEMENT(utilisateurId)} order by c.nom, c.id`,

@@ -7,7 +7,12 @@
 // téléphone filtrés à la frappe (coordonnees.js).
 // L'enregistrement, la reprise et la validation relèvent de l'US-04b (SCPI-37).
 
-import { codePostalValide, messageCodePostal, telephoneValide } from './coordonnees.js';
+import {
+  codePostalValide,
+  erreurNumeroVoie,
+  messageCodePostal,
+  telephoneValide,
+} from './coordonnees.js';
 import { indicatifDe } from './indicatifs.js';
 import { paysParNom } from './pays.js';
 
@@ -16,7 +21,9 @@ export { telephoneValide } from './coordonnees.js';
 export const MESSAGE_OBLIGATOIRE = 'Ce champ est obligatoire.';
 export const MESSAGE_MAJEUR = 'Vous devez être majeur pour ouvrir un compte.';
 export const MESSAGE_DATE = 'Merci de saisir une date de naissance valide.';
-export const MESSAGE_PAYS = 'Merci de choisir un pays dans la liste.';
+export const MESSAGE_PAYS = 'Choisissez un pays dans la liste.';
+// Nom de la voie choisie sans numéro dans les suggestions d'adresse (AN-27)
+export const VOIE_SANS_NUMERO = 'voieAdresseSansNumero';
 // Seuls les résidents en France peuvent investir : pays de l'adresse fixé, et résidence
 // fiscale « Autre pays » refusée (même règle côté backend, backend/src/kyc/champs.ts)
 export const PAYS_RESIDENCE = 'France';
@@ -280,6 +287,9 @@ const FORMATS = {
   date: (valeur, _reponses, aujourdhui) => erreurDateNaissance(valeur, aujourdhui),
   tel: (valeur) => (telephoneValide(valeur, PAYS_INDICATIF) ? null : MESSAGE_TELEPHONE),
   pays: (valeur) => (paysParNom(valeur) ? null : MESSAGE_PAYS),
+  // Voie choisie dans les suggestions sans numéro (AN-27) ; saisie libre acceptée.
+  // VOIE_SANS_NUMERO : réponse de l'écran seulement, jamais enregistrée (pas un champ)
+  adresse: (valeur, reponses) => erreurNumeroVoie(valeur, reponses[VOIE_SANS_NUMERO]),
   codePostal: (valeur, reponses) =>
     codePostalValide(valeur, reponses.pays) ? null : messageCodePostal(reponses.pays),
 };

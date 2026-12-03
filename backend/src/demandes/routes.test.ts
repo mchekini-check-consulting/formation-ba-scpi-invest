@@ -74,6 +74,18 @@ describe('routes des demandes d’investissement (US-11, SCPI-259)', () => {
       .expect(400, { erreurs: { nombreParts: message }, message });
   });
 
+  it('AN-01 : POST sans profil investisseur validé : 403 « Profil investisseur requis »', async () => {
+    const creer = vi.fn().mockRejectedValue(new HttpError(403, 'Profil investisseur requis'));
+    const { app } = application({ creer });
+
+    const res = await request(app)
+      .post('/demandes')
+      .set('Authorization', 'Bearer jeton')
+      .send({ scpiId: 6, nombreParts: 25, type: 'pleine_propriete' })
+      .expect(403);
+    expect(res.body.message).toBe('Profil investisseur requis');
+  });
+
   it('GET : dossier de l’investisseur connecté', async () => {
     const lire = vi.fn().mockResolvedValue(DOSSIER);
     const { app, lignes } = application({ lire });

@@ -16,5 +16,8 @@ describe('liste des pays (nationalité)', () => {
     expect(filtrerPays('etats').map((p) => p.nom)[0]).toMatch(/^État/);
     expect(filtrerPays('ital').map((p) => p.nom)).toEqual(['Italie']);
     expect(filtrerPays('zzz')).toEqual([]);
+    // nom tapé en entier : en premier, même si un autre nom commence pareil
+    expect(filtrerPays('guinee').map((p) => p.nom)[0]).toBe('Guinée');
+    expect(filtrerPays('Niger').map((p) => p.nom)[0]).toBe('Niger');
   });
 });

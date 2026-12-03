@@ -71,11 +71,35 @@ export function toPaires(value: string, colonne: string) {
   return paires;
 }
 
+// AN-15 : écritures du CSV d'un même pays -> nom unique, pour que le filtre Pays ne propose
+// pas deux fois le même pays (« Gde Bretagne », « GdeBretagne »). Clé de comparaison :
+// sans accents, majuscules, espaces, tirets ni points. Pays absent de la liste : écrit tel
+// quel (espaces autour retirés).
+const PAYS_CSV = new Map<string, string>([
+  ['gdebretagne', 'Royaume-Uni'],
+  ['grandebretagne', 'Royaume-Uni'],
+  ['royaumeuni', 'Royaume-Uni'],
+]);
+
+const clePays = (libelle: string) =>
+  libelle
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[\s.\-–]/g, '');
+
+export function normaliserPays(libelle: string): string {
+  return PAYS_CSV.get(clePays(libelle)) ?? libelle.trim();
+}
+
+// Deux écritures d'un même pays dans une ligne : une seule entrée, pourcentages additionnés
 export function toLocalisation(value: string, colonne: string) {
-  return toPaires(value, colonne).map(({ libelle, nombre }) => ({
-    pays: libelle,
-    pourcentage: nombre,
-  }));
+  const parPays = new Map<string, number>();
+  for (const { libelle, nombre } of toPaires(value, colonne)) {
+    const pays = normaliserPays(libelle);
+    parPays.set(pays, Math.round(((parPays.get(pays) ?? 0) + nombre) * 100) / 100);
+  }
+  return [...parPays].map(([pays, pourcentage]) => ({ pays, pourcentage }));
 }
 
 // Écritures du CSV (sans accents, singulier / pluriel, variantes) -> valeur de l'enum secteur

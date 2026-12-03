@@ -1,5 +1,6 @@
 import {
   ERREUR_SAISIE,
+  exigerProfilInvestisseur,
   KYC_NON_VALIDE,
   messageMinimum,
   numeroDossier,
@@ -17,7 +18,8 @@ import {
 
 // US-17 « Programmer un versement » (SCPI-265), écran /versements/nouveau, réservé à
 // l'investisseur connecté au KYC validé (comme « Investir » ; le KYC validé garantit la
-// résidence fiscale en France, C5) :
+// résidence fiscale en France, C5) ; la création exige en plus le profil investisseur
+// validé (AN-01) :
 //   - contexte : SCPI du catalogue (prix de part, minimum, versement programmé proposé ou
 //     non) et, pour chacune, si l'investisseur y a déjà un investissement actif (règle 3 :
 //     parcours présélectionné) ; date du premier prélèvement au plus tôt (règle 9) ;
@@ -53,6 +55,8 @@ export type InvestissementInitial = { nombreParts: number; montant: number };
 
 export type DepotVersements = {
   kycComplet(utilisateurId: string): Promise<boolean>;
+  // true si le profil investisseur est validé (AN-01)
+  profilValide(utilisateurId: string): Promise<boolean>;
   // SCPI du catalogue, par nom, avec la détention de l'investisseur
   scpis(utilisateurId: string): Promise<ScpiVersement[]>;
   // Une SCPI du catalogue ; null si elle n'existe pas (ou plus)
@@ -107,13 +111,14 @@ export function creerVersementsService(
   }
 
   // 400 { message, erreurs } : saisie invalide, SCPI sans versement programmé, minimum de
-  // l'investissement initial non atteint ; 403 KYC non validé ; 404 SCPI absente ;
-  // 422 prix de part inconnu
+  // l'investissement initial non atteint ; 403 « Profil investisseur requis » si le KYC ou
+  // le profil investisseur n'est pas validé (AN-01) ; 404 SCPI absente ; 422 prix de part
+  // inconnu
   async function creer(
     utilisateurId: string,
     brut: Record<string, unknown>,
   ): Promise<VersementCree> {
-    await exigerKyc(utilisateurId);
+    await exigerProfilInvestisseur(depot, utilisateurId);
     const resultat = verifier(brut, maintenant());
     if ('erreurs' in resultat) {
       throw new HttpError(400, ERREUR_SAISIE, { erreurs: resultat.erreurs });

@@ -56,22 +56,35 @@ export function creerAdressesService(
   base = process.env.GEOCODAGE_API_URL ?? 'https://data.geopf.fr/geocodage',
   baseCommunes = process.env.GEO_COMMUNES_API_URL ?? 'https://geo.api.gouv.fr',
 ) {
-  async function rechercher(recherche: unknown): Promise<Adresse[]> {
-    const saisie = texte(recherche).slice(0, LONGUEUR_MAX);
-    if (saisie.length < LONGUEUR_MIN) return [];
+  async function interroger(
+    saisie: string,
+    signal: AbortSignal,
+    type?: string,
+  ): Promise<Adresse[]> {
     const parametres = new URLSearchParams({
       q: saisie,
       index: 'address',
       autocomplete: '1',
       limit: String(NOMBRE_MAX),
+      ...(type ? { type } : {}),
     });
-    const reponse = await chercher(`${base}/search?${parametres}`, {
-      signal: AbortSignal.timeout(DELAI_MS),
-    });
+    const reponse = await chercher(`${base}/search?${parametres}`, { signal });
     if (!reponse.ok) {
       throw new Error(`Service des adresses : réponse ${reponse.status}`);
     }
     return lireSuggestions(await reponse.json());
+  }
+
+  // Adresses avec numéro d'abord (type « housenumber ») ; aucune : voies sans numéro
+  // (« Rue de la Gare 95360 Montmagny », dont les numéros ne sont pas tous connus du
+  // service) : l'écran y ajoute alors le numéro tapé (AN-27). Un seul délai pour les deux
+  // appels : 3 s au plus en tout.
+  async function rechercher(recherche: unknown): Promise<Adresse[]> {
+    const saisie = texte(recherche).slice(0, LONGUEUR_MAX);
+    if (saisie.length < LONGUEUR_MIN) return [];
+    const signal = AbortSignal.timeout(DELAI_MS);
+    const avecNumero = await interroger(saisie, signal, 'housenumber');
+    return avecNumero.length > 0 ? avecNumero : interroger(saisie, signal);
   }
 
   // Service indisponible : liste vide (et une ligne de log en erreur, via loggable)

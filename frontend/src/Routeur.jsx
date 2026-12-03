@@ -67,7 +67,15 @@ function PageConnexion() {
 
 // passer : raccourci de test du poste (outils/passerFormulaires.js) : KYC et formulaire
 // investisseur sautés, leurs adresses mènent au Catalogue (connexion toujours exigée)
-export default function Routeur({ passer = formulairesPassables() }) {
+// garde : réglages transmis à la garde des écrans connectés (tests : lectures simulées)
+export default function Routeur({ passer = formulairesPassables(), garde = {} }) {
+  // AN-01 : garde unique des écrans connectés (kyc/ExigerKycComplete.jsx) : KYC puis
+  // profil investisseur validés, sauf exigerProfil: false (formulaire investisseur)
+  const proteger = (ecran, { exigerProfil = true } = {}) => (
+    <ExigerKycComplete passer={passer} {...garde} exigerProfil={exigerProfil}>
+      {ecran}
+    </ExigerKycComplete>
+  );
   // Changement d'écran animé (<ViewTransition>, réglages dans index.css) : l'écran
   // quitté s'efface, le nouveau apparaît (sauf la fiche SCPI : navigation/transitions.js) ;
   // un écran par adresse (key)
@@ -103,137 +111,48 @@ export default function Routeur({ passer = formulairesPassables() }) {
           />
           {/* Ancienne adresse du KYC (favoris, liens déjà envoyés) */}
           <Route path="/kyc" element={<Navigate to="/connaissance-client" replace />} />
-          {/* Écrans de l'application : session et KYC validé exigés (US-04b) */}
+          {/* Écrans de l'application (AN-01) : session, KYC puis profil investisseur validés
+            exigés par une garde unique (proteger) ; le formulaire investisseur n'exige que le
+            KYC (sinon boucle) */}
           <Route
             path="/formulaire-investisseur"
             element={
               passer ? (
                 <Navigate to="/catalogue" replace />
               ) : (
-                <ExigerKycComplete>
-                  <FormulaireInvestisseur />
-                </ExigerKycComplete>
+                proteger(<FormulaireInvestisseur />, { exigerProfil: false })
               )
             }
           />
-          {/* Catalogue : profil investisseur validé exigé en plus (Catalogue.jsx, US-05b) */}
-          <Route
-            path="/catalogue"
-            element={
-              <ExigerKycComplete>
-                <Catalogue />
-              </ExigerKycComplete>
-            }
-          />
+          <Route path="/catalogue" element={proteger(<Catalogue />)} />
           {/* Fiche d'une SCPI (US-02), ouverte par « En savoir plus » du Catalogue */}
-          <Route
-            path="/catalogue/:id"
-            element={
-              <ExigerKycComplete>
-                <Fiche />
-              </ExigerKycComplete>
-            }
-          />
+          <Route path="/catalogue/:id" element={proteger(<Fiche />)} />
           {/* Demande d'investissement (US-11) : ouverte par « Investir » (Catalogue, Fiche,
             Comparateur), puis suivi du dossier créé */}
-          <Route
-            path="/investir/:id"
-            element={
-              <ExigerKycComplete>
-                <Investir />
-              </ExigerKycComplete>
-            }
-          />
-          <Route
-            path="/demandes/:id"
-            element={
-              <ExigerKycComplete>
-                <SuiviDemande />
-              </ExigerKycComplete>
-            }
-          />
+          <Route path="/investir/:id" element={proteger(<Investir />)} />
+          <Route path="/demandes/:id" element={proteger(<SuiviDemande />)} />
           {/* Comparateur (US-04) : SCPI pré-sélectionnées par ?scpi=<id>,<id>,<id> (C1) */}
-          <Route
-            path="/comparaison"
-            element={
-              <ExigerKycComplete>
-                <Comparateur />
-              </ExigerKycComplete>
-            }
-          />
+          <Route path="/comparaison" element={proteger(<Comparateur />)} />
           {/* Simulation (US-08) : lignes pré-remplies par ?scpi=<id>:<parts>,… (C1) */}
-          <Route
-            path="/simulation"
-            element={
-              <ExigerKycComplete>
-                <Simulation />
-              </ExigerKycComplete>
-            }
-          />
+          <Route path="/simulation" element={proteger(<Simulation />)} />
           {/* Mes simulations : simulations enregistrées depuis l'écran Simuler */}
-          <Route
-            path="/simulations"
-            element={
-              <ExigerKycComplete>
-                <MesSimulations />
-              </ExigerKycComplete>
-            }
-          />
+          <Route path="/simulations" element={proteger(<MesSimulations />)} />
           {/* Page Profil, en lecture seule : ouverte par les initiales de la sidebar */}
-          <Route
-            path="/profil"
-            element={
-              <ExigerKycComplete>
-                <Profil />
-              </ExigerKycComplete>
-            }
-          />
-          {/* Mise à jour du profil investisseur (US-05d), non bloquante */}
-          <Route
-            path={CHEMIN_MISE_A_JOUR}
-            element={
-              <ExigerKycComplete>
-                <MiseAJourProfil />
-              </ExigerKycComplete>
-            }
-          />
+          <Route path="/profil" element={proteger(<Profil />)} />
+          {/* Mise à jour du profil investisseur (US-05d), non bloquante : profil existant */}
+          <Route path={CHEMIN_MISE_A_JOUR} element={proteger(<MiseAJourProfil />)} />
           {/* Mes informations fiscales (US-06, SCPI-255) : « Infos fiscales » en bas du menu */}
-          <Route
-            path="/fiscalite"
-            element={
-              <ExigerKycComplete>
-                <InformationsFiscales />
-              </ExigerKycComplete>
-            }
-          />
+          <Route path="/fiscalite" element={proteger(<InformationsFiscales />)} />
           {/* Portefeuille (epic SCPI-247) : US-20 « Mes investissements » */}
-          <Route
-            path="/portefeuille"
-            element={
-              <ExigerKycComplete>
-                <Portefeuille />
-              </ExigerKycComplete>
-            }
-          />
+          <Route path="/portefeuille" element={proteger(<Portefeuille />)} />
           {/* US-17 : programmer un versement (C1 : ?scpi=<id> présélectionne la SCPI) */}
-          <Route
-            path="/versements/nouveau"
-            element={
-              <ExigerKycComplete>
-                <ProgrammerVersement />
-              </ExigerKycComplete>
-            }
-          />
+          <Route path="/versements/nouveau" element={proteger(<ProgrammerVersement />)} />
           {/* Écrans du sprint 2 pas encore développés (EN-03) */}
           {ECRANS_A_VENIR.map(({ chemin, titre, actif }) => (
             <Route
               key={chemin}
               path={chemin}
-              element={
-                <ExigerKycComplete>
-                  <PageBientot titre={titre} actif={actif} />
-                </ExigerKycComplete>
-              }
+              element={proteger(<PageBientot titre={titre} actif={actif} />)}
             />
           ))}
           <Route path="/indicateurs" element={<Indicateurs />} />

@@ -383,8 +383,34 @@ describe('Catalogue (e2e)', () => {
       anneeTaux: new Date().getFullYear() - 1,
     });
     expect(await noms('100%')).toEqual(['Epargne 100%']);
-    expect(await noms('%')).toEqual(['Epargne 100%']);
-    expect(await noms('_')).toEqual([]);
+    expect(await noms('0%')).toEqual(['Epargne 100%']);
+    expect(await noms('e_')).toEqual([]);
+    expect(await noms('introuvable')).toEqual([]);
+    // AN-12 : moins de 2 caractères -> aucune SCPI
+    expect(await noms('%')).toEqual([]);
+    expect(await noms('p')).toEqual([]);
+  });
+
+  it('AN-12 : recherche sur le nom et la société de gestion, accents et majuscules ignorés', async () => {
+    const db = createDb(pool);
+    await pool.query('delete from scpi_catalog');
+    await importScpis(
+      db,
+      lignes(
+        scpi('Upéka', '6', { Gerant: 'Corum' }),
+        scpi('Transitions Europe', '5', { Gerant: 'Arkéa REIM' }),
+        scpi('Cœur de Ville', '4', { Gerant: 'Sofidy' }),
+        scpi('Autre', '3', { Gerant: 'Atlas' }),
+      ),
+    );
+    const noms = async (q: string) => (await service.rechercher(q)).scpis.map((s) => s.nom);
+
+    expect(await noms('upeka')).toEqual(['Upéka']);
+    expect(await noms('UPÉKA')).toEqual(['Upéka']);
+    expect(await noms('arkea')).toEqual(['Transitions Europe']);
+    expect(await noms('ARKÉA reim')).toEqual(['Transitions Europe']);
+    expect(await noms('coeur')).toEqual(['Cœur de Ville']);
+    expect(await noms('sofidy')).toEqual(['Cœur de Ville']);
     expect(await noms('introuvable')).toEqual([]);
   });
 

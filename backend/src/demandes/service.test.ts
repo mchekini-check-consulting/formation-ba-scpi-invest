@@ -5,8 +5,8 @@ import {
   DEMEMBREMENT_NON_PROPOSE,
   DUREE_INVALIDE,
   ERREUR_SAISIE,
-  KYC_NON_VALIDE,
   PARTS_INVALIDES,
+  PROFIL_REQUIS,
   PRIX_INCONNU,
   SCPI_INTROUVABLE,
   TYPE_INVALIDE,
@@ -101,9 +101,11 @@ function depot(
   conditions: ConditionsScpi | null = SCPI,
   lu: LigneDossier | null = ligne(),
   kycComplet = true,
+  profilValide = true,
 ) {
   return {
     kycComplet: vi.fn().mockResolvedValue(kycComplet),
+    profilValide: vi.fn().mockResolvedValue(profilValide),
     conditions: vi.fn().mockResolvedValue(conditions),
     creer: vi.fn().mockResolvedValue(42),
     lire: vi.fn().mockResolvedValue(lu),
@@ -158,15 +160,28 @@ describe('règles de saisie (US-11, SCPI-259)', () => {
 });
 
 describe('créer une demande', () => {
-  it('KYC non validé : 403, rien n’est lu ni créé', async () => {
+  it('AN-01 : KYC non validé : 403 « Profil investisseur requis », rien n’est lu ni créé', async () => {
     const d = depot(SCPI, ligne(), false);
     const err = await erreurDe(
       creerDemandesService(d).creer('u1', { scpiId: 7, nombreParts: 5, type: 'pleine_propriete' }),
     );
 
     expect(err.status).toBe(403);
-    expect(err.message).toBe(KYC_NON_VALIDE);
+    expect(err.message).toBe(PROFIL_REQUIS);
     expect(d.kycComplet).toHaveBeenCalledWith('u1');
+    expect(d.conditions).not.toHaveBeenCalled();
+    expect(d.creer).not.toHaveBeenCalled();
+  });
+
+  it('AN-01 : KYC validé sans profil investisseur validé : 403, aucun dossier créé', async () => {
+    const d = depot(SCPI, ligne(), true, false);
+    const err = await erreurDe(
+      creerDemandesService(d).creer('u1', { scpiId: 6, nombreParts: 25, type: 'pleine_propriete' }),
+    );
+
+    expect(err.status).toBe(403);
+    expect(err.message).toBe(PROFIL_REQUIS);
+    expect(d.profilValide).toHaveBeenCalledWith('u1');
     expect(d.conditions).not.toHaveBeenCalled();
     expect(d.creer).not.toHaveBeenCalled();
   });
