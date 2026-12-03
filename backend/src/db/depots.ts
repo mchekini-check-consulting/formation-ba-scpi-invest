@@ -467,7 +467,8 @@ function conditionTranche(t: (typeof TRANCHES_CAPITALISATION)[number]): SQL {
   const parties = [sql`c.capitalisation is not null`];
   if (t.min !== null) parties.push(sql`c.capitalisation >= ${t.min}`);
   if (t.max !== null) parties.push(sql`c.capitalisation < ${t.max}`);
-  return sql`(${sql.join(parties, sql` and `)})`;
+  const et = sql` and `;
+  return sql`(${sql.join(parties, et)})`;
 }
 
 function conditionsFiltres(filtres: FiltresCatalogue): SQL {
@@ -585,9 +586,11 @@ function sansAccents(colonne: SQL): SQL {
 // US-12 : nom ou gérant qui contient le texte (accents et majuscules ignorés, % et _
 // cherchés tels quels) ET filtres actifs ; commun à la liste et au nombre de résultats
 function conditionsRecherche(texte: string, filtres: FiltresCatalogue): SQL {
-  const motif = `%${normaliser(texte).replace(/[\\%_]/g, '\\$&')}%`;
-  return sql`(${sansAccents(sql`c.nom`)} like ${motif}
-    or ${sansAccents(sql`coalesce(c.gerant, '')`)} like ${motif})
+  const echappe = normaliser(texte).replace(/[\\%_]/g, String.raw`\$&`);
+  const motif = `%${echappe}%`;
+  const nom = sansAccents(sql`c.nom`);
+  const gerant = sansAccents(sql`coalesce(c.gerant, '')`);
+  return sql`(${nom} like ${motif} or ${gerant} like ${motif})
     and ${conditionsFiltres(filtres)}`;
 }
 

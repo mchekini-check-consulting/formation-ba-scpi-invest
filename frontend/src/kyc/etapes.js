@@ -299,7 +299,8 @@ export function appliquerReponsesImposees(reponsesSaisies, avant = null) {
     return reponses.usPerson === 'Oui' ? reponses : { ...reponses, usPerson: 'Oui' };
   }
   if (avant && nationaliteAmericaine(avant)) {
-    const { usPerson: _efface, ...autres } = reponses;
+    const autres = { ...reponses };
+    delete autres.usPerson;
     return autres;
   }
   return reponses;

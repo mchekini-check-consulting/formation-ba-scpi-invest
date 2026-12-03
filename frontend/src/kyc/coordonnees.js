@@ -85,7 +85,7 @@ export function chiffresNationaux(numero, nomPays) {
 
 // Chiffres par paires depuis la fin (« 612345678 » -> « 6 12 34 56 78 »)
 function parPaires(chiffres) {
-  return chiffres.match(/^\d(?=(\d{2})*$)|\d{2}/g)?.join(' ') ?? '';
+  return chiffres.match(/(?:^\d(?=(?:\d{2})*$))|\d{2}/g)?.join(' ') ?? '';
 }
 
 // Numéro enregistré au format international E.164 (AN-25) : « 06 12 34 56 78 » ->

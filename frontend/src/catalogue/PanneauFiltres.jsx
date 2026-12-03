@@ -459,9 +459,7 @@ export function PanneauFiltres({ filtres, options, total, onChange, onFermer, re
             désactivé et « Réinitialiser les filtres » mis en avant (sans filtre actif,
             une recherche sans résultat ne bloque pas le panneau) */}
         {aucune && (
-          <p className="filtres__aucun" role="status">
-            Aucune SCPI ne correspond à vos critères
-          </p>
+          <output className="filtres__aucun">Aucune SCPI ne correspond à vos critères</output>
         )}
         <div className="filtres__bas">
           <button

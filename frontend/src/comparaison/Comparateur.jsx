@@ -320,9 +320,9 @@ export default function Comparateur({
                     />
                   )}
                 />
-                {LIGNES.map(({ libelle, valeur, sens, texte, detail }, n) => (
+                {LIGNES.map(({ libelle, valeur, sens, texte, detail }) => (
                   <Ligne
-                    key={n}
+                    key={typeof libelle === 'function' ? libelle.name : libelle}
                     libelle={typeof libelle === 'function' ? libelle(choisies) : libelle}
                     choisies={choisies}
                     valeurs={choisies.map((s) => (s && valeur ? valeur(s) : null))}

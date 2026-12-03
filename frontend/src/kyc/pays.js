@@ -259,14 +259,57 @@ export const PAYS = CODES.map((code) => ({ code, nom: noms.of(code.toUpperCase()
 // Gardés bien que non membres de l'ONU : Vatican, Palestine et Taïwan (État reconnu ou
 // passeport propre). 196 nationalités = 193 États membres de l'ONU + ces 3.
 export const TERRITOIRES = new Set([
-  ...['gf', 'pf', 'gp', 'mq', 'yt', 're', 'nc', 'pm', 'wf', 'bl', 'mf'], // France
-  ...['ai', 'bm', 'ky', 'fk', 'gi', 'gg', 'im', 'je', 'ms', 'pn', 'sh', 'tc', 'vg'], // R.-U.
-  ...['as', 'gu', 'mp', 'pr', 'vi'], // États-Unis
-  ...['aw', 'bq', 'cw', 'sx'], // Pays-Bas
-  ...['fo', 'gl'], // Danemark
-  ...['cx', 'cc', 'nf'], // Australie
-  ...['ck', 'nu', 'tk'], // Nouvelle-Zélande
-  ...['hk', 'mo'], // Chine
+  // France
+  'gf',
+  'pf',
+  'gp',
+  'mq',
+  'yt',
+  're',
+  'nc',
+  'pm',
+  'wf',
+  'bl',
+  'mf',
+  // Royaume-Uni
+  'ai',
+  'bm',
+  'ky',
+  'fk',
+  'gi',
+  'gg',
+  'im',
+  'je',
+  'ms',
+  'pn',
+  'sh',
+  'tc',
+  'vg',
+  // États-Unis
+  'as',
+  'gu',
+  'mp',
+  'pr',
+  'vi',
+  // Pays-Bas
+  'aw',
+  'bq',
+  'cw',
+  'sx',
+  // Danemark
+  'fo',
+  'gl',
+  // Australie
+  'cx',
+  'cc',
+  'nf',
+  // Nouvelle-Zélande
+  'ck',
+  'nu',
+  'tk',
+  // Chine
+  'hk',
+  'mo',
   'ax', // Finlande
   'sj', // Norvège
   'eh', // Sahara occidental : territoire non autonome

@@ -46,6 +46,12 @@ const CHAMPS_LIES = {
 };
 const idErreur = (nom) => `kyc-${nom}-erreur`;
 
+// Bouton principal : « Suivant », ou retour direct au récapitulatif après « Modifier »
+function libelleSuivant(envoi, modification) {
+  if (envoi) return 'Enregistrement…';
+  return modification ? 'Enregistrer et revenir au récapitulatif' : 'Suivant';
+}
+
 function descriptions(champ, erreur) {
   const ids = [];
   if (champ.aide) ids.push(`kyc-${champ.nom}-aide`);
@@ -536,9 +542,7 @@ export default function FormulaireKyc({
           {etape.titre}
         </h2>
         {aCompleter && (
-          <p className="compte__texte" role="status">
-            {MESSAGE_A_COMPLETER}
-          </p>
+          <output className="compte__texte kyc__a-completer">{MESSAGE_A_COMPLETER}</output>
         )}
         {alerte && (
           <p className="compte__alerte" role="alert">
@@ -588,11 +592,7 @@ export default function FormulaireKyc({
             </button>
           )}
           <button type="submit" className="compte__bouton" disabled={envoi || envoiPiece}>
-            {envoi
-              ? 'Enregistrement…'
-              : modification
-                ? 'Enregistrer et revenir au récapitulatif'
-                : 'Suivant'}
+            {libelleSuivant(envoi, modification)}
           </button>
         </div>
       </form>

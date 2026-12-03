@@ -1,4 +1,7 @@
 /* Formulaire KYC (US-04a) : complète compte.css (modèle « bleu éditorial ») */
+.kyc__a-completer {
+  display: block;
+}
 .kyc__intro {
   margin-bottom: 24px;
   font-size: 15px;

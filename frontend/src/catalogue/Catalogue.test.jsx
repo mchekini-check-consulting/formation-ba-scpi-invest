@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErreurApi } from '../auth.js';
 import Catalogue from './Catalogue.jsx';
@@ -794,10 +794,8 @@ describe('Catalogue : filtres (US-10a, US-10b, US-10c)', () => {
     reinitialiser.focus();
     fireEvent.keyDown(panneau(), { key: 'Tab' });
     expect(document.activeElement.getAttribute('aria-label')).toBe('Fermer les filtres');
-    await act(async () => {
-      fireEvent.click(reinitialiser);
-    });
-    expect(lister).toHaveBeenLastCalledWith(1, FILTRES_VIDES, TRI_PAR_DEFAUT);
+    fireEvent.click(reinitialiser);
+    await waitFor(() => expect(lister).toHaveBeenLastCalledWith(1, FILTRES_VIDES, TRI_PAR_DEFAUT));
     expect(within(panneau()).queryByRole('status')).toBeNull();
     expect(within(panneau()).getByRole('button', { name: 'Voir les 14 SCPI' }).disabled).toBe(
       false,
@@ -820,10 +818,8 @@ describe('Catalogue : filtres (US-10a, US-10b, US-10c)', () => {
         .getAllByRole('button')
         .map((b) => b.textContent.replaceAll(' ', ' ')),
     ).toEqual(['Aucun cashback', '5 %', 'Tous les cashbacks']);
-    await act(async () => {
-      fireEvent.click(within(cashback).getByRole('button', { name: 'Tous les cashbacks' }));
-    });
-    expect(screen.getByRole('list', { name: 'Filtres actifs' }).textContent).toContain(
+    fireEvent.click(within(cashback).getByRole('button', { name: 'Tous les cashbacks' }));
+    expect((await screen.findByRole('list', { name: 'Filtres actifs' })).textContent).toContain(
       'Tous les cashbacks',
     );
   });
