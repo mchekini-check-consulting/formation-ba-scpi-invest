@@ -133,9 +133,9 @@ function Messages({ resultat, type }) {
       );
     case 'partsTropNombreuses':
       return (
-        <p className="simulation__avertissement" role="status">
+        <output className="simulation__avertissement">
           Saisissez au plus {ENTIER.format(resultat.maximum)} parts
-        </p>
+        </output>
       );
     case 'nonCommunique':
       return (

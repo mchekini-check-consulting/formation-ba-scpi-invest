@@ -306,6 +306,7 @@
 }
 
 .simulation__avertissement {
+  display: block;
   margin: 10px 0 0;
   font-size: 13.5px;
   font-weight: 700;

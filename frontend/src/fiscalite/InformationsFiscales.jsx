@@ -364,9 +364,8 @@ export default function InformationsFiscales({
                 erreur={erreurs.parentIsole}
                 idErreur={idErreur('parentIsole')}
               >
-                <div
+                <fieldset
                   className="fiscalite__segments"
-                  role="group"
                   aria-labelledby={`${id}-parent-isole`}
                   aria-describedby={idErreur('parentIsole')}
                 >
@@ -381,7 +380,7 @@ export default function InformationsFiscales({
                       {libelle}
                     </button>
                   ))}
-                </div>
+                </fieldset>
               </Ligne>
             )}
 

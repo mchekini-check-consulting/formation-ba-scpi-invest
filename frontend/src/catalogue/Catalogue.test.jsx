@@ -607,13 +607,13 @@ describe('Catalogue : filtres (US-10a, US-10b, US-10c)', () => {
     });
     minimum.focus();
     // Flèche droite : le navigateur change la valeur (événement change), sans souris
-    await act(async () => {
-      fireEvent.change(minimum, { target: { value: '3' } });
-    });
-    expect(lister).toHaveBeenLastCalledWith(
-      1,
-      { ...FILTRES_VIDES, taux: { min: 3, max: null } },
-      TRI_PAR_DEFAUT,
+    fireEvent.change(minimum, { target: { value: '3' } });
+    await waitFor(() =>
+      expect(lister).toHaveBeenLastCalledWith(
+        1,
+        { ...FILTRES_VIDES, taux: { min: 3, max: null } },
+        TRI_PAR_DEFAUT,
+      ),
     );
     // Sortie du curseur sans glisser : pas de nouvel appel inutile
     const appels = lister.mock.calls.length;
