@@ -54,7 +54,7 @@ const texte = () => document.body.textContent.replace(/[  ]/g, ' ');
 const champ = () => screen.getByLabelText('Nombre de parts');
 const bouton = () => screen.getByRole('button', { name: /Valider ma demande/ });
 const saisir = (valeur) => fireEvent.change(champ(), { target: { value: valeur } });
-// Ligne du récapitulatif (les frais figurent aussi dans les chiffres clés)
+// Ligne du récapitulatif (les frais figurent aussi dans les pastilles du bandeau)
 const ligne = (libelle) =>
   within(screen.getByRole('region', { name: 'Récapitulatif' }))
     .getByText(libelle, { selector: 'dt' })
@@ -68,16 +68,43 @@ describe('écran Investir (US-11)', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'Investir dans SCPI Exemple' }),
     ).toBeTruthy();
-    for (const attendu of [
-      'Société de gestion · Gestion Exemple',
-      '200 €',
-      'en 2026',
-      '1 000 €',
-      'soit 5 parts',
-      '10,00 %',
-    ]) {
-      expect(texte()).toContain(attendu);
-    }
+    expect(texte()).toContain('Société de gestion · Gestion Exemple');
+    // Maquette « en-têtes homogènes » : rappel de la SCPI en pastilles du bandeau
+    const pastilles = within(screen.getByRole('list', { name: 'Résumé' }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent.replace(/\s/g, ' '));
+    expect(pastilles).toEqual([
+      'Demande de souscription',
+      'Prix de part 200 €',
+      'Minimum 1 000 € · 5 parts',
+      'Frais de souscription 10,00 %',
+    ]);
+    // Décision PO : plus de cartes de chiffres clés dans le corps
+    expect(document.querySelector('.fiche__chiffres')).toBeNull();
+    expect(texte()).toContain('Montant de votre demande');
+  });
+
+  it('bandeau : prix et minimum non communiqués, minimum sans nombre de parts', async () => {
+    await afficher({
+      lire: vi
+        .fn()
+        .mockResolvedValue({ ...FICHE, gerant: null, prixPart: null, minimumParts: null }),
+    });
+    const pastilles = within(screen.getByRole('list', { name: 'Résumé' }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent.replace(/\s/g, ' '));
+    expect(pastilles[1]).toBe('Prix de part Non communiqué');
+    expect(pastilles[2]).toBe('Minimum 1 000 €');
+  });
+
+  it('bandeau : « Simuler cet investissement » et « Comparer » avec cette SCPI', async () => {
+    await afficher();
+    expect(
+      screen.getByRole('link', { name: 'Simuler cet investissement' }).getAttribute('href'),
+    ).toBe('/simulation?scpi=7:1');
+    expect(screen.getByRole('link', { name: 'Comparer' }).getAttribute('href')).toBe(
+      '/comparaison?scpi=7',
+    );
   });
 
   it('ouverture : minimum proposé, pleine propriété par défaut, récapitulatif rempli', async () => {

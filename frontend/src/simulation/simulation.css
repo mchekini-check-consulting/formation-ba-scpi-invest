@@ -1002,10 +1002,29 @@
 }
 
 /* Maquette de l'écran d'accueil : sous-titre, cadre « Ma fiscalité », résultat vide */
-.simulation__intro {
-  margin: -6px 0 0;
-  font-size: 15px;
-  color: var(--encre-douce);
+/* Fil d'Ariane du bandeau (sur-titre, EnteteSimulation.jsx) : lisible sur le fond bleu.
+   Sélecteurs renforcés : « .compte a:not(.logo) » (compte.css) l'emporterait sinon. */
+.compte .bandeau-page .entete-simulation__ariane a {
+  color: #fff;
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 45%);
+  text-underline-offset: 3px;
+}
+
+.compte .bandeau-page .entete-simulation__ariane a:hover {
+  color: #fff;
+  text-decoration-color: #fff;
+}
+
+.compte .bandeau-page .entete-simulation__ariane a:focus-visible {
+  outline: 2px solid #5eead4;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* « Mes simulations (N) » : icône marque-page devant le libellé */
+.entete-simulation__bouton {
+  gap: 8px;
 }
 
 .simulation__aide--saisie {

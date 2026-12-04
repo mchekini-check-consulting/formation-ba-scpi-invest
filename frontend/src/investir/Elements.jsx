@@ -1,7 +1,6 @@
-// Éléments communs aux écrans « Investir » et « Suivi de ma demande » (US-11) : icônes et
-// bandeau bleu, sur le modèle de la Fiche (classes de fiche/fiche.css).
-import { LienInterne } from '../MiseEnPage.jsx';
-import { formaterEuros, NON_COMMUNIQUE } from '../utils/format.js';
+// Éléments communs aux écrans « Investir » et « Suivi de ma demande » (US-11) : icônes, sur
+// le modèle de la Fiche (classes de fiche/fiche.css). Le bandeau bleu est le composant
+// commun navigation/BandeauPage.jsx (maquettes « en-têtes homogènes »).
 
 // Icônes décoratives (traits), mêmes dessins que la Fiche
 const ICONES = {
@@ -9,12 +8,6 @@ const ICONES = {
     <>
       <path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z" />
       <circle cx="7.5" cy="7.5" r="1.2" />
-    </>
-  ),
-  minimum: (
-    <>
-      <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
-      <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
     </>
   ),
   capitalisation: (
@@ -97,47 +90,5 @@ export function Icone({ nom }) {
     >
       {ICONES[nom]}
     </svg>
-  );
-}
-
-// Bandeau bleu : retour, société de gestion, titre de la page (h1), pastille, et à droite
-// le montant de la demande (à la place du taux de distribution de la Fiche)
-export function Bandeau({ retour, gerant, titre, pastille, pastilleClasse, montant }) {
-  return (
-    <header className="fiche__bandeau">
-      <LienInterne to={retour.to} className="fiche__retour">
-        <span className="fiche__retour-fleche" aria-hidden="true">
-          ←
-        </span>
-        {retour.libelle}
-      </LienInterne>
-      <div className="fiche__identite">
-        <div className="fiche__nom">
-          <p className="fiche__gerant">
-            Société de gestion · <strong>{gerant ?? NON_COMMUNIQUE}</strong>
-          </p>
-          <h1 id="titre-page" className="fiche__titre">
-            {titre}
-          </h1>
-          <ul className="fiche__pastilles">
-            <li className={pastilleClasse}>{pastille}</li>
-          </ul>
-        </div>
-        <div className="fiche__taux investir__total">
-          <svg
-            className="fiche__cercles"
-            viewBox="0 0 400 400"
-            aria-hidden="true"
-            focusable="false"
-          >
-            <circle cx="200" cy="200" r="190" />
-            <circle cx="200" cy="200" r="140" />
-            <circle cx="200" cy="200" r="90" />
-          </svg>
-          <p>Montant de votre demande</p>
-          <p className="fiche__taux-valeur">{formaterEuros(montant)}</p>
-        </div>
-      </div>
-    </header>
   );
 }

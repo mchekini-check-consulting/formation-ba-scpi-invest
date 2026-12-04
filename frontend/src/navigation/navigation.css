@@ -30,10 +30,11 @@
 }
 
 .application__contenu {
-  --marge-x: 48px;
+  --marge-x: 14px;
 
   flex: 1;
-  padding: 40px var(--marge-x);
+  padding: 0;
+  padding-right: var(--marge-x);
   min-width: 0;
 }
 
@@ -43,10 +44,34 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  margin: -16px calc(-1 * var(--marge-x)) 20px;
+  /* Contenu sans marge à gauche ni en haut : l'en-tête ne déborde qu'à droite */
+  margin: 0 calc(-1 * var(--marge-x)) 20px 0;
   padding: 16px var(--marge-x) 14px;
   border-bottom: 1px solid var(--ligne);
   background: var(--papier);
+}
+
+/* Bandeau commun (BandeauPage, fiche, portefeuille) et ses outils : figés en haut de
+   l'écran, le contenu passe dessous */
+.application__haut {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin-right: calc(-1 * var(--marge-x));
+  padding-right: var(--marge-x);
+  background: var(--papier);
+}
+
+.application__haut .fiche__bandeau {
+  margin-bottom: 0;
+}
+
+.application__outils {
+  padding: 12px 0 12px 14px;
+}
+
+.application__haut + * {
+  margin-top: 14px;
 }
 
 .application__titre {
@@ -410,6 +435,10 @@
     --marge-x: 20px;
 
     padding: 28px var(--marge-x);
+  }
+
+  .application__entete {
+    margin: -16px calc(-1 * var(--marge-x)) 20px;
   }
 }
 

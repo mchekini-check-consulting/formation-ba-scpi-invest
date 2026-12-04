@@ -1,7 +1,8 @@
 // Écran « Investir » (US-11, SCPI-259), à l'adresse /investir/<id de la SCPI> : ouvert par
 // les boutons « Investir » du Catalogue, de la Fiche et du Comparateur. Maquette validée
-// par le BA, sur le modèle de la Fiche (bandeau bleu, chiffres clés, cartes) :
-//   - rappel de la SCPI : société de gestion, prix de part, minimum, frais de souscription ;
+// par le BA, sur le modèle de la Fiche (bandeau bleu commun, cartes) :
+//   - rappel de la SCPI dans le bandeau : société de gestion, prix de part, minimum, frais de
+//     souscription (pastilles), « Simuler cet investissement » et « Comparer » ;
 //   - nombre de parts (chiffres seulement), jauge du minimum, type d'investissement ;
 //   - correction US-11 : en nue-propriété ou usufruit, durée du démembrement parmi celles de
 //     la SCPI et prix de part après décote ; types démembrés grisés si la SCPI n'en propose pas ;
@@ -13,7 +14,9 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { deconnecter } from '../auth.js';
 import { lireFiche } from '../fiche/api.js';
+import { liens } from '../fiche/donnees.js';
 import { LienInterne } from '../MiseEnPage.jsx';
+import BandeauPage from '../navigation/BandeauPage.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
 import { formaterEuros, formaterTaux, NON_COMMUNIQUE } from '../utils/format.js';
 import { pluriel } from '../utils/pluriel.js';
@@ -32,7 +35,7 @@ import {
   TYPES,
   typePropose,
 } from './demande.js';
-import { Bandeau, Icone } from './Elements.jsx';
+import { Icone } from './Elements.jsx';
 import '../fiche/fiche.css';
 import './investir.css';
 
@@ -40,45 +43,43 @@ function naviguer(url) {
   window.location.assign(url);
 }
 
-// couleur : celle d'un chiffre clé de la Fiche (fiche.css)
-function Chiffre({ icone, couleur = icone, libelle, valeur, detail }) {
+// Bandeau commun (maquette « en-têtes homogènes ») : rappel de la SCPI en pastilles (prix de
+// part, minimum, frais : décision PO, plus de cartes de chiffres clés dans le corps), montant
+// de la demande à droite, « Simuler » et « Comparer » vers les mêmes adresses que la Fiche
+function BandeauInvestir({ fiche, montant }) {
+  const adresses = liens(fiche);
+  const minimum = fiche.minimumParts
+    ? `Minimum ${formaterEuros(fiche.minimum)} · ${pluriel(fiche.minimumParts, 'part')}`
+    : `Minimum ${formaterEuros(fiche.minimum)}`;
   return (
-    <div className={`fiche__chiffre fiche__chiffre--${couleur}`}>
-      <span className="fiche__chiffre-icone">
-        <Icone nom={icone} />
-      </span>
-      <div>
-        <dt>{libelle}</dt>
-        <dd className="fiche__chiffre-valeur">{valeur}</dd>
-        {detail && <dd className="fiche__chiffre-detail">{detail}</dd>}
-      </div>
-    </div>
-  );
-}
-
-function Rappel({ fiche }) {
-  return (
-    <dl className="fiche__chiffres investir__chiffres" aria-label="Rappel de la SCPI">
-      <Chiffre
-        icone="prix"
-        libelle="Prix de part"
-        valeur={fiche.prixPart ? formaterEuros(fiche.prixPart.valeur) : NON_COMMUNIQUE}
-        detail={fiche.prixPart ? `en ${fiche.prixPart.annee}` : null}
-      />
-      <Chiffre
-        icone="minimum"
-        libelle="Minimum à investir"
-        valeur={formaterEuros(fiche.minimum)}
-        detail={fiche.minimumParts ? `soit ${pluriel(fiche.minimumParts, 'part')}` : null}
-      />
-      <Chiffre
-        icone="souscription"
-        couleur="delai"
-        libelle="Frais de souscription"
-        valeur={formaterTaux(fiche.fraisSouscription)}
-        detail="du montant investi"
-      />
-    </dl>
+    <BandeauPage
+      retour={{ to: `/catalogue/${fiche.id}`, libelle: 'Retour à la fiche' }}
+      surtitre={
+        <>
+          Société de gestion · <strong>{fiche.gerant ?? NON_COMMUNIQUE}</strong>
+        </>
+      }
+      titre={`Investir dans ${fiche.nom}`}
+      pastilles={[
+        { libelle: 'Demande de souscription' },
+        {
+          libelle: `Prix de part ${fiche.prixPart ? formaterEuros(fiche.prixPart.valeur) : NON_COMMUNIQUE}`,
+        },
+        { libelle: minimum },
+        { libelle: `Frais de souscription ${formaterTaux(fiche.fraisSouscription)}` },
+      ]}
+      chiffre={{ libelle: 'Montant de votre demande', valeur: formaterEuros(montant) }}
+      actions={
+        <>
+          <LienInterne to={adresses.simuler} className="fiche__bouton">
+            Simuler cet investissement
+          </LienInterne>
+          <LienInterne to={adresses.comparer} className="fiche__bouton">
+            Comparer
+          </LienInterne>
+        </>
+      }
+    />
   );
 }
 
@@ -302,15 +303,8 @@ function Saisie({ fiche, envoyer, page }) {
   }
 
   return page(
-    <Bandeau
-      retour={{ to: `/catalogue/${fiche.id}`, libelle: 'Retour à la fiche' }}
-      gerant={fiche.gerant}
-      titre={`Investir dans ${fiche.nom}`}
-      pastille="Demande de souscription"
-      montant={evaluation.montant}
-    />,
+    <BandeauInvestir fiche={fiche} montant={evaluation.montant} />,
     <div className="fiche investir">
-      <Rappel fiche={fiche} />
       <div className="investir__colonnes">
         <section className="fiche__carte-blanche investir__demande" aria-labelledby="demande">
           <h2 id="demande" className="fiche__titre-section">

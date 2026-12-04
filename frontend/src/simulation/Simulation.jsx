@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { deconnecter } from '../auth.js';
 import { chargerMonde as chargerMondeParDefaut } from '../fiche/carte.js';
+import { formaterPart } from '../fiche/donnees.js';
 import PageApplication from '../navigation/PageApplication.jsx';
 import { absent, formaterEuros, formaterTaux, NON_COMMUNIQUE } from '../utils/format.js';
 import ListeAvecRecherche from '../utils/ListeAvecRecherche.jsx';
@@ -546,6 +547,20 @@ export default function Simulation({
     revenusNetsAn: net ? net.annuel : null,
     duree,
   };
+  // Pastilles du bandeau : durée de placement (la plus longue) et, sans informations
+  // fiscales, le taux d'imposition choisi dans « Ma fiscalité » (dernière estimation reçue)
+  const fiscalite = estimation?.donnees;
+  const pastilles = [
+    ...(duree > 0 ? [{ libelle: `Durée de placement : ${ans(duree)}` }] : []),
+    ...(fiscalite && !fiscalite.avecInformations
+      ? [
+          {
+            libelle: `Taux d’imposition estimé : ${formaterPart(taux ?? fiscalite.tauxParDefaut)}`,
+          },
+        ]
+      : []),
+  ];
+
   async function enregistrer(saisie, mode) {
     await enregistrement.enregistrer(
       { ...saisie, lignes: lignesAEnregistrer(lignes), ...resultatEnregistre },
@@ -556,7 +571,6 @@ export default function Simulation({
 
   return (
     <PageApplication
-      titre="Simuler"
       actif="simulation"
       seDeconnecter={quitter}
       chargerIdentite={chargerIdentite}
@@ -564,6 +578,7 @@ export default function Simulation({
         <EnteteSimulation
           ouverte={ouverte}
           nombre={enregistrement.nombre}
+          pastilles={pastilles}
           peutEnregistrer={lignesOk.length > 0}
           ouvrirFenetre={() => setFenetre(true)}
           bouton={boutonEnregistrer}
@@ -590,9 +605,6 @@ export default function Simulation({
         !alerte && <p className="compte__texte">Chargement…</p>
       ) : (
         <div className="simulation__page">
-          <p className="simulation__intro">
-            Estimez les revenus d’un investissement en SCPI, avant et après impôt.
-          </p>
           <div className="simulation">
             <section className="simulation__saisie" aria-labelledby="simulation-lignes">
               <h2 id="simulation-lignes" className="simulation__titre">

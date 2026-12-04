@@ -1,44 +1,39 @@
 /* Comparateur (US-04) : couleurs de compte.css (variables de .compte) */
 
-/* À droite, au-dessus du tableau : « Vider la sélection » puis le montant à investir */
-.comparateur__outils {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 14px;
-  margin-bottom: 16px;
-}
-
-/* Avertissement (à gauche, toute la place restante) et montant (à droite), alignés en bas */
+/* Figés sous le bandeau, sur une ligne (maquette « en-têtes homogènes ») : avertissement
+   à gauche (toute la place restante), montant à droite ; la mention dessous, à droite.
+   Quand l'avertissement disparaît, le montant ne bouge pas. */
 .comparateur__ligne {
-  align-self: stretch;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: flex-end;
-  gap: 14px;
+  gap: 6px 12px;
 }
 
-/* Encadré du montant : libellé et champ */
+/* Pilule du montant : libellé puis champ, sur la même ligne */
 .comparateur__montant {
   flex: none;
-  width: min(100%, 270px);
-  padding: 12px 14px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  max-width: 100%;
+  padding: 5px 6px 5px 18px;
   border: 1px solid var(--bordure);
-  border-radius: var(--r-m);
+  border-radius: 999px;
   background: #fff;
 }
 
 .comparateur__montant label {
-  display: block;
-  margin-bottom: 6px;
-  text-align: right;
+  font-size: 13.5px;
   font-weight: 700;
 }
 
-/* Mention sous le champ du montant */
+/* Mention sous le montant, alignée à droite */
 .comparateur__aide {
-  margin: 6px 0 0;
+  flex-basis: 100%;
+  margin: 0;
   text-align: right;
   font-size: 12.5px;
   color: var(--texte-secondaire);
@@ -50,11 +45,12 @@
 }
 
 .comparateur__montant input {
-  width: 100%;
-  min-height: 44px;
-  padding: 0 40px 0 12px;
+  width: 220px;
+  max-width: 100%;
+  min-height: 38px;
+  padding: 0 40px 0 14px;
   border: 1px solid var(--bordure-champ);
-  border-radius: 14px;
+  border-radius: 999px;
   background: #fff;
   font: inherit;
 }
@@ -90,28 +86,16 @@
   stroke-linecap: round;
 }
 
-.comparateur__vider {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid var(--bordure);
-  border-radius: var(--r-m);
-  background: #fff;
-  color: var(--texte);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-/* Même hauteur que le champ du montant */
+/* Même hauteur que la pilule du montant */
 .comparateur__info {
-  flex: 1 1 280px;
+  flex: 1 1 260px;
   display: flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 50px;
   margin: 0;
-  padding: 0 14px;
+  padding: 0 16px;
   text-align: left;
-  border-radius: var(--r-m);
+  border-radius: 999px;
   background: var(--bleu-ciel);
   color: var(--bleu);
 }

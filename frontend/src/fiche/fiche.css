@@ -32,10 +32,13 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   gap: 12px;
+  /* Hauteur commune à tous les écrans (en-têtes homogènes) : contenu calé en bas */
+  min-height: 176px;
   margin-bottom: 14px;
   padding: 14px 24px 18px;
-  border-radius: 22px;
+  border-radius: 0 0 20px 20px;
   background: linear-gradient(180deg, #193071 0%, #162c65 100%);
   box-shadow: 0 12px 28px rgb(22 44 101 / 28%);
   color: #fff;
@@ -44,7 +47,7 @@
 .fiche__cercles {
   position: absolute;
   top: 50%;
-  left: 58%;
+  left: 88%;
   width: 400px;
   height: 400px;
   transform: translate(-50%, -66%);
@@ -55,7 +58,7 @@
   pointer-events: none;
 }
 
-.compte a.fiche__retour {
+.compte .fiche__bandeau a.fiche__retour {
   position: relative;
   align-self: flex-start;
   display: inline-flex;
@@ -85,7 +88,7 @@
   line-height: 1;
 }
 
-.compte a.fiche__retour:hover {
+.compte .fiche__bandeau a.fiche__retour:hover {
   background: #fff;
   color: #0f1f45;
 }
@@ -179,7 +182,7 @@
   gap: 10px;
 }
 
-.compte a.fiche__bouton {
+.compte .fiche__bandeau :is(a, button).fiche__bouton {
   display: inline-flex;
   align-items: center;
   min-height: 34px;
@@ -188,17 +191,27 @@
   border-radius: 999px;
   font-size: 13px;
   font-weight: 600;
+  background: transparent;
+  font-family: inherit;
   color: #fff;
   text-decoration: none;
+  cursor: pointer;
 }
 
-.compte a.fiche__bouton:hover {
+.compte .fiche__bandeau :is(a, button).fiche__bouton:hover {
   border-color: #fff;
   background: #fff;
   color: #0f1f45;
 }
 
-.compte a.fiche__bouton--principal {
+.compte .fiche__bandeau :is(a, button).fiche__bouton:disabled,
+.compte .fiche__bandeau :is(a, button).fiche__bouton[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.compte .fiche__bandeau :is(a, button).fiche__bouton--principal {
   padding: 0 18px;
   border: 0;
   background: linear-gradient(90deg, #5eead4, #38bdf8);
@@ -206,8 +219,21 @@
   font-weight: 700;
 }
 
-.compte a.fiche__bouton--principal:hover {
+.compte .fiche__bandeau :is(a, button).fiche__bouton--principal:hover {
   background: linear-gradient(90deg, #7af0de, #5cc8fa);
+}
+
+/* Sous-titre du bandeau commun (navigation/BandeauPage.jsx) */
+.bandeau-page__soustitre {
+  font-size: 13.5px;
+  color: var(--texte-sur-nuit);
+}
+
+/* Pastille de statut mise en avant (suivi de demande…) */
+.fiche__pastilles li.fiche__pastille--statut {
+  background: #5eead4;
+  color: #0f1f45;
+  font-weight: 700;
 }
 
 /* --- Chiffres clés ------------------------------------------------------- */

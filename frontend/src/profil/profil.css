@@ -1,10 +1,5 @@
 /* Page Profil (maquette C) : carte d'identité à gauche, détail à droite. Couleurs et
    rayons de index.css. */
-.profil__sous-titre {
-  margin: 0 0 28px;
-  color: var(--encre-douce);
-}
-
 .profil__colonnes {
   display: grid;
   grid-template-columns: 320px minmax(0, 1fr);
@@ -20,9 +15,8 @@
 }
 
 /* Carte d'identité */
+/* Plus de carte collante : elle passerait sous le bandeau, lui-même figé en haut */
 .profil__identite {
-  position: sticky;
-  top: 24px;
   border: 0;
   background: var(--nuit);
   color: #fff;
@@ -115,40 +109,6 @@
 }
 
 .compte .profil__a-completer a {
-  color: var(--ocre);
-}
-
-.profil__statuts {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 22px 0 0;
-  padding-top: 18px;
-  border-top: 1px solid rgb(255 255 255 / 15%);
-  font-size: 13px;
-  text-align: left;
-}
-
-.profil__statut {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.profil__statut dt {
-  color: var(--texte-sur-nuit);
-}
-
-.profil__statut dd {
-  margin: 0;
-  font-weight: 700;
-}
-
-.profil__ok {
-  color: #8fe0b7;
-}
-
-.profil__attente {
   color: var(--ocre);
 }
 
@@ -247,10 +207,6 @@
   .profil__colonnes {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .profil__identite {
-    position: static;
-  }
 }
 
 @media (max-width: 600px) {
@@ -259,53 +215,7 @@
   }
 }
 
-/* US-05d : « Mettre à jour mon profil », bouton clair sous le profil (maquette A) ;
-   en bleu quand un rappel est affiché (profil de plus de 24 mois ou questionnaire modifié) */
-.compte .profil__identite a.profil__mise-a-jour {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  margin-top: 18px;
-  padding: 0 18px;
-  border-radius: 999px;
-  background: #fff;
-  color: var(--nuit);
-  font-size: 14px;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.compte .profil__identite a.profil__mise-a-jour:hover {
-  background: var(--bleu-ciel);
-}
-
-.compte .profil__identite a.profil__mise-a-jour:focus-visible {
-  outline: 3px solid var(--bleu-pied);
-  outline-offset: 3px;
-}
-
-.compte .profil__identite a.profil__mise-a-jour--rappel {
-  background: var(--bleu-vif);
-  color: #fff;
-}
-
-.compte .profil__identite a.profil__mise-a-jour--rappel:hover {
-  background: var(--bleu);
-}
-
-.profil__mise-a-jour svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
+/* US-05d : rappel de mise à jour du profil (« Mettre à jour mon profil » est dans le bandeau) */
 .profil__rappel {
   margin: 14px 0 0;
   padding: 10px 12px;
@@ -455,30 +365,23 @@
   }
 }
 
-/* Mise à jour pas encore possible (une par 24 heures) : bouton grisé et explication */
-.compte .profil__identite button.profil__mise-a-jour {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  margin-top: 18px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 25%);
-  color: rgb(255 255 255 / 75%);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: not-allowed;
+/* Bandeau commun (BandeauPage) : statut à compléter / à mettre à jour, profil pas encore
+   défini en chiffre clé, explication de la mise à jour pas encore possible (une par 24 h) */
+.fiche__pastilles li.profil__a-faire {
+  background: rgb(246 197 140 / 22%);
+  color: #fde7c9;
+}
+
+.fiche__taux-valeur .profil__chiffre-vide {
+  font-size: 20px;
+  color: #c9d6f2;
 }
 
 .profil__attente-mise-a-jour {
-  margin: 10px 0 0;
+  flex-basis: 100%;
+  max-width: 420px;
+  margin: 0;
   color: var(--texte-sur-nuit);
   font-size: 12.5px;
   line-height: 1.45;
-  text-align: left;
 }

@@ -7,6 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { deconnecter } from '../auth.js';
 import { formaterCapitalisation } from '../catalogue/format.js';
 import { LienInterne } from '../MiseEnPage.jsx';
+import BandeauPage from '../navigation/BandeauPage.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
 import {
   absent,
@@ -16,7 +17,7 @@ import {
   NON_COMMUNIQUE,
 } from '../utils/format.js';
 import ListeAvecRecherche from '../utils/ListeAvecRecherche.jsx';
-import { pluriel } from '../utils/pluriel.js';
+import { accord, pluriel } from '../utils/pluriel.js';
 import { lireComparables } from './api.js';
 import {
   EMPLACEMENTS,
@@ -213,12 +214,74 @@ export default function Comparateur({
   const remplirMinimum = () =>
     setSaisie(String(montantMinimalCommun(choisies.filter(Boolean)) ?? ''));
 
+  // Montant à investir et avertissement « au moins 2 SCPI » : figés sous le bandeau.
+  // L'avertissement à gauche, le montant à droite, sur la même ligne : quand
+  // l'avertissement disparaît, rien ne bouge.
+  const outils = scpis && (
+    <div className="comparateur__ligne">
+      {nombre < 2 && (
+        <p className="comparateur__info">Choisissez au moins 2 SCPI pour les comparer.</p>
+      )}
+      <div className="comparateur__montant">
+        <label htmlFor="comparateur-montant">Montant que je souhaite investir (€)</label>
+        <div className="comparateur__saisie">
+          <input
+            ref={champMontant}
+            id="comparateur-montant"
+            inputMode="numeric"
+            placeholder="Exemple : 10000 €"
+            aria-describedby="comparateur-montant-aide"
+            value={saisie}
+            onChange={(e) => setSaisie(e.target.value.replace(/\D/g, ''))}
+          />
+          {saisie && (
+            <button
+              type="button"
+              className="comparateur__effacer"
+              aria-label="Effacer le montant"
+              title="Effacer le montant"
+              onClick={() => {
+                setSaisie('');
+                champMontant.current.focus();
+              }}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          )}
+        </div>
+      </div>
+      <p id="comparateur-montant-aide" className="comparateur__aide">
+        Le même montant est appliqué à chaque SCPI, converti en nombre entier de parts.
+      </p>
+    </div>
+  );
+
   return (
     <PageApplication
-      titre="Comparer"
       actif="comparaison"
       seDeconnecter={quitter}
       chargerIdentite={chargerIdentite}
+      bandeau={
+        <BandeauPage
+          titre="Comparer"
+          soustitre="Mettez jusqu’à 3 SCPI côte à côte pour un même montant investi."
+          pastilles={
+            scpis
+              ? [{ libelle: `${nombre} / ${EMPLACEMENTS} SCPI ${accord(nombre, 'choisie')}` }]
+              : []
+          }
+          actions={
+            scpis && (
+              <button type="button" className="fiche__bouton" onClick={() => choisir(VIDE)}>
+                Vider la sélection
+              </button>
+            )
+          }
+        />
+      }
+      entete={outils}
     >
       {alerte && (
         <p className="compte__alerte" role="alert">
@@ -229,53 +292,6 @@ export default function Comparateur({
         !alerte && <p className="compte__texte">Chargement…</p>
       ) : (
         <>
-          {/* Au-dessus du tableau : « Vider la sélection » à droite ; dessous, le montant à
-              droite et l'avertissement à sa gauche, sur la même ligne : quand il disparaît,
-              rien ne bouge */}
-          <div className="comparateur__outils">
-            <button type="button" className="comparateur__vider" onClick={() => choisir(VIDE)}>
-              Vider la sélection
-            </button>
-            <div className="comparateur__ligne">
-              {nombre < 2 && (
-                <p className="comparateur__info">Choisissez au moins 2 SCPI pour les comparer.</p>
-              )}
-              <div className="comparateur__montant">
-                <label htmlFor="comparateur-montant">Montant que je souhaite investir (€)</label>
-                <div className="comparateur__saisie">
-                  <input
-                    ref={champMontant}
-                    id="comparateur-montant"
-                    inputMode="numeric"
-                    placeholder="Exemple : 10000 €"
-                    aria-describedby="comparateur-montant-aide"
-                    value={saisie}
-                    onChange={(e) => setSaisie(e.target.value.replace(/\D/g, ''))}
-                  />
-                  {saisie && (
-                    <button
-                      type="button"
-                      className="comparateur__effacer"
-                      aria-label="Effacer le montant"
-                      title="Effacer le montant"
-                      onClick={() => {
-                        setSaisie('');
-                        champMontant.current.focus();
-                      }}
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M6 6l12 12M18 6L6 18" />
-                      </svg>
-                    </button>
-                  )}
-                </div>
-                <p id="comparateur-montant-aide" className="comparateur__aide">
-                  Le même montant est appliqué à chaque SCPI, converti en nombre entier de parts.
-                </p>
-              </div>
-            </div>
-          </div>
-
           <div className="comparateur__defilement">
             <table className="comparateur__tableau">
               <thead>

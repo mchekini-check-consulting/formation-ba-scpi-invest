@@ -75,7 +75,17 @@ describe('écran « Mes simulations »', () => {
   it('tableau : nom, SCPI, note, montant, revenus nets, durée, date, plus récentes d’abord', async () => {
     await afficher();
     expect(screen.getByRole('heading', { level: 1, name: 'Mes simulations' })).toBeTruthy();
-    expect(texte()).toContain('2 simulations enregistrées.');
+    const bandeau = document.querySelector('.application__haut .bandeau-page');
+    expect(texte(bandeau)).toContain('Ouvrez-en une pour la modifier ou la recalculer.');
+    expect(
+      within(within(bandeau).getByRole('list', { name: 'Résumé' }))
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['2 simulations enregistrées']);
+    // Recherche et tri figés sous le bandeau
+    const outils = document.querySelector('.application__haut .application__outils');
+    expect(within(outils).getByRole('searchbox')).toBeTruthy();
+    expect(within(outils).getByLabelText('Trier')).toBeTruthy();
     expect(lignes().map((tr) => within(tr).getAllByRole('link')[0].textContent)).toEqual([
       'Projet',
       'Retraite',
@@ -102,8 +112,16 @@ describe('écran « Mes simulations »', () => {
       '/simulation?simulation=7',
       '/simulation?simulation=7',
     ]);
-    expect(screen.getByRole('link', { name: '+ Nouvelle simulation' }).getAttribute('href')).toBe(
-      '/simulation?nouvelle',
+    const nouvelle = screen.getByRole('link', { name: '+ Nouvelle simulation' });
+    expect(nouvelle.getAttribute('href')).toBe('/simulation?nouvelle');
+    expect(nouvelle.className).toBe('fiche__bouton');
+    expect(nouvelle.closest('.bandeau-page')).toBeTruthy();
+  });
+
+  it('une seule simulation : pastille au singulier', async () => {
+    await afficher({ api: { lister: vi.fn().mockResolvedValue([RETRAITE]) } });
+    expect(screen.getByRole('list', { name: 'Résumé' }).textContent).toBe(
+      '1 simulation enregistrée',
     );
   });
 
@@ -228,6 +246,11 @@ describe('écran « Mes simulations »', () => {
     ).toEqual(['Simulez', 'Enregistrez', 'Retrouvez-la ici']);
     expect(screen.queryByRole('searchbox')).toBeNull();
     expect(screen.queryByRole('table')).toBeNull();
+    // Bandeau : sous-titre seul, ni pastille ni action
+    const bandeau = document.querySelector('.bandeau-page');
+    expect(bandeau.querySelector('.fiche__pastilles')).toBeNull();
+    expect(bandeau.querySelector('.fiche__actions')).toBeNull();
+    expect(document.querySelector('.application__outils')).toBeNull();
   });
 
   it('liste indisponible ; noms des SCPI indisponibles ; session perdue', async () => {

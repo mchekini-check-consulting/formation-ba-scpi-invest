@@ -46,8 +46,30 @@ const bouton = (nom) => screen.getByRole('button', { name: nom });
 const enfants = () =>
   within(screen.getByRole('group', { name: 'Enfants à charge' })).getByText(/^\d+$/);
 const erreurDe = (element) => document.getElementById(element.getAttribute('aria-describedby'));
-const recap = () => screen.getByRole('complementary', { name: 'Votre foyer fiscal' });
-const valeurRecap = (libelle) => texte(within(recap()).getByText(libelle).nextElementSibling);
+// Bandeau : pastilles du résumé (informations enregistrées) et chiffre clé (parts)
+const bandeau = () => screen.getByRole('heading', { level: 1 }).closest('header');
+const pastilles = () =>
+  within(bandeau())
+    .queryAllByRole('listitem')
+    .map((li) => texte(li));
+const parts = () => {
+  const libelle = within(bandeau()).queryByText('Parts de quotient familial');
+  return libelle ? libelle.nextElementSibling.textContent : null;
+};
+// Estimation avec informations fiscales : foyer à 11 %, 30 % avec les revenus de SCPI
+const AVEC_INFORMATIONS = {
+  avecInformations: true,
+  foyer: { parts: 1, tmi: 11, impotFoyer: 1903, tauxMoyen: 6.58 },
+  avecScpi: { tmi: 30, tauxMoyen: 7, depassement: { plafond: 29579, montant: 401 } },
+  lignes: [{ scpiId: 2 }],
+  revenus: 1000,
+  impotRevenuFrance: 60,
+  impotRevenuEtranger: 134.56,
+  prelevementsSociaux: 34.4,
+  impot: 228.96,
+  net: 771.04,
+  periode: { debut: '2026-12-01', fin: '2027-11-30' },
+};
 
 function saisir(valeur) {
   fireEvent.change(revenu(), { target: { value: valeur } });
@@ -69,16 +91,119 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
     expect(entree.getAttribute('aria-current')).toBe('page');
   });
 
-  it('jamais renseignées : formulaire vide, récapitulatif sans valeur, pas de « Effacer »', async () => {
+  it('bandeau : sous-titre, plus de carte « Votre foyer fiscal »', async () => {
+    await afficher();
+    expect(within(bandeau()).getByText(/Elles servent uniquement à estimer l’impôt/)).toBeTruthy();
+    expect(screen.queryByText('Votre foyer fiscal')).toBeNull();
+    expect(screen.queryByRole('complementary')).toBeNull();
+  });
+
+  it('jamais renseignées : formulaire vide, « Non renseignées », pas de chiffre ni « Effacer »', async () => {
     await afficher();
     expect(revenu().value).toBe('');
     expect(bouton('Seul').getAttribute('aria-pressed')).toBe('false');
     expect(bouton('En couple').getAttribute('aria-pressed')).toBe('false');
     expect(enfants().textContent).toBe('0');
     expect(bouton('Un enfant de moins').disabled).toBe(true);
-    expect(valeurRecap('Revenu net imposable')).toBe('—');
-    expect(valeurRecap('Situation')).toBe('—');
+    expect(pastilles()).toEqual(['Non renseignées']);
+    expect(parts()).toBeNull();
     expect(screen.queryByRole('button', { name: 'Effacer mes informations' })).toBeNull();
+  });
+
+  it('chargement en cours ou impossible : bandeau sans résumé', async () => {
+    await afficher({ lire: () => new Promise(() => {}) });
+    expect(pastilles()).toEqual([]);
+    expect(parts()).toBeNull();
+    cleanup();
+    await afficher({ lire: vi.fn().mockRejectedValue(new Error('réseau')) });
+    expect(pastilles()).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Effacer mes informations' })).toBeNull();
+  });
+
+  it('bandeau : situation, enfants, parent isolé, TMI, taux moyen et parts enregistrés', async () => {
+    await afficher({
+      lire: vi.fn().mockResolvedValue({ ...ENREGISTREES, nombreEnfants: 1, parentIsole: true }),
+      estimer: vi.fn().mockResolvedValue(AVEC_INFORMATIONS),
+    });
+    expect(pastilles()).toEqual([
+      'Seul',
+      '1 enfant à charge',
+      'Parent isolé',
+      'TMI 11 % → 30 %',
+      'Taux moyen 7,00 %',
+    ]);
+    expect(parts()).toBe('2');
+    // Effacer : le bouton contour du bandeau
+    expect(
+      within(bandeau()).getByRole('button', { name: 'Effacer mes informations' }),
+    ).toBeTruthy();
+  });
+
+  it('bandeau : TMI sans changement de tranche, taux moyen du foyer sans revenus de SCPI', async () => {
+    await afficher({
+      lire: vi
+        .fn()
+        .mockResolvedValue({ ...ENREGISTREES, situationFamiliale: 'couple', nombreEnfants: 3 }),
+      estimer: vi.fn().mockResolvedValue({
+        ...AVEC_INFORMATIONS,
+        foyer: { parts: 4, tmi: 11, impotFoyer: 500, tauxMoyen: 1.5 },
+        avecScpi: null,
+      }),
+    });
+    expect(pastilles()).toEqual([
+      'En couple',
+      '3 enfants à charge',
+      'TMI 11 %',
+      'Taux moyen 1,50 %',
+    ]);
+    expect(parts()).toBe('4');
+  });
+
+  it('bandeau : TMI et taux moyen retirés pendant le recalcul après « Enregistrer » (AN-48)', async () => {
+    let terminer;
+    const estimer = vi
+      .fn()
+      .mockResolvedValueOnce(AVEC_INFORMATIONS)
+      .mockReturnValue(new Promise((resolve) => (terminer = resolve)));
+    await afficher({ lire: vi.fn().mockResolvedValue(ENREGISTREES), estimer });
+    expect(pastilles()).toEqual([
+      'Seul',
+      '0 enfant à charge',
+      'TMI 11 % → 30 %',
+      'Taux moyen 7,00 %',
+    ]);
+    await cliquer('En couple');
+    await cliquer('Enregistrer');
+    // Estimation de l'ancienne situation : plus affichée tant que le recalcul n'est pas fini
+    expect(pastilles()).toEqual(['En couple', '0 enfant à charge']);
+    await act(async () =>
+      terminer({
+        ...AVEC_INFORMATIONS,
+        foyer: { parts: 2, tmi: 0, impotFoyer: 0, tauxMoyen: 0 },
+        avecScpi: { tmi: 11, tauxMoyen: 1.2, depassement: null },
+      }),
+    );
+    expect(pastilles()).toEqual([
+      'En couple',
+      '0 enfant à charge',
+      'TMI 0 % → 11 %',
+      'Taux moyen 1,20 %',
+    ]);
+  });
+
+  it('bandeau : TMI et taux moyen retirés pendant le recalcul après « Effacer »', async () => {
+    let terminer;
+    const estimer = vi
+      .fn()
+      .mockResolvedValueOnce(AVEC_INFORMATIONS)
+      .mockReturnValue(new Promise((resolve) => (terminer = resolve)));
+    await afficher({ lire: vi.fn().mockResolvedValue(ENREGISTREES), estimer });
+    expect(pastilles()).toContain('TMI 11 % → 30 %');
+    await cliquer('Effacer mes informations');
+    await cliquer('Effacer');
+    expect(pastilles()).toEqual(['Non renseignées']);
+    await act(async () => terminer(SANS_REVENU));
+    expect(pastilles()).toEqual(['Non renseignées']);
   });
 
   it('enregistrer : 40 000 €, Seul, 0 enfant -> message de confirmation', async () => {
@@ -108,7 +233,7 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
     expect(bouton('Effacer mes informations')).toBeTruthy();
   });
 
-  it('récapitulatif : valeurs enregistrées seulement, pas la saisie en cours (AN-48)', async () => {
+  it('bandeau : valeurs enregistrées seulement, pas la saisie en cours (AN-48)', async () => {
     await afficher();
     saisir('90000');
     fireEvent.blur(revenu());
@@ -116,40 +241,37 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
     await cliquer('En couple');
     for (let i = 0; i < 3; i++) await cliquer('Un enfant de plus');
     expect(enfants().textContent).toBe('3');
-    // Rien d'enregistré : la synthèse reste vide
-    expect(valeurRecap('Revenu net imposable')).toBe('—');
-    expect(valeurRecap('Situation')).toBe('—');
+    // Rien d'enregistré : le résumé reste vide
+    expect(pastilles()).toEqual(['Non renseignées']);
+    expect(parts()).toBeNull();
 
     await cliquer('Enregistrer');
-    expect(valeurRecap('Revenu net imposable')).toBe('90 000 €');
-    expect(valeurRecap('Situation')).toBe('En couple');
-    expect(valeurRecap('Enfants à charge')).toBe('3');
-    expect(within(recap()).getByText('4')).toBeTruthy();
-    expect(within(recap()).getByText('parts de quotient familial')).toBeTruthy();
+    expect(pastilles()).toEqual(['En couple', '3 enfants à charge']);
+    expect(parts()).toBe('4');
 
-    // Nouvelle saisie non enregistrée : synthèse inchangée
+    // Nouvelle saisie non enregistrée : résumé inchangé
     await cliquer('Un enfant de moins');
     await cliquer('Seul');
     expect(enfants().textContent).toBe('2');
-    expect(valeurRecap('Situation')).toBe('En couple');
-    expect(valeurRecap('Enfants à charge')).toBe('3');
+    expect(pastilles()).toEqual(['En couple', '3 enfants à charge']);
+    expect(parts()).toBe('4');
   });
 
-  it('effacer, ressaisir sans enregistrer : synthèse vide (AN-48)', async () => {
+  it('effacer, ressaisir sans enregistrer : résumé vide (AN-48)', async () => {
     await afficher({ lire: vi.fn().mockResolvedValue(ENREGISTREES) });
-    expect(valeurRecap('Revenu net imposable')).toBe('40 000 €');
-    expect(within(recap()).getByText('part de quotient familial')).toBeTruthy();
+    expect(pastilles()).toEqual(['Seul', '0 enfant à charge']);
+    expect(parts()).toBe('1');
     await cliquer('Effacer mes informations');
     await cliquer('Effacer');
-    expect(valeurRecap('Revenu net imposable')).toBe('—');
+    expect(pastilles()).toEqual(['Non renseignées']);
+    expect(parts()).toBeNull();
 
     saisir('55000');
     await cliquer('Seul');
-    expect(valeurRecap('Revenu net imposable')).toBe('—');
-    expect(valeurRecap('Situation')).toBe('—');
+    expect(pastilles()).toEqual(['Non renseignées']);
   });
 
-  it('enregistrement en échec : la synthèse garde les valeurs enregistrées (AN-48)', async () => {
+  it('enregistrement en échec : le résumé garde les valeurs enregistrées (AN-48)', async () => {
     await afficher({
       lire: vi.fn().mockResolvedValue(ENREGISTREES),
       enregistrer: vi.fn().mockRejectedValue(new ErreurApi(503, 'Service indisponible.')),
@@ -158,18 +280,18 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
     await cliquer('En couple');
     await cliquer('Enregistrer');
     expect(screen.getByRole('alert').textContent).toBe('Service indisponible.');
-    expect(valeurRecap('Revenu net imposable')).toBe('40 000 €');
-    expect(valeurRecap('Situation')).toBe('Seul');
+    expect(pastilles()).toEqual(['Seul', '0 enfant à charge']);
   });
 
-  it('synthèse alimentée par la réponse du backend, pas par la saisie (AN-48)', async () => {
+  it('résumé alimenté par la réponse du backend, pas par la saisie (AN-48)', async () => {
     await afficher({
-      enregistrer: vi.fn().mockResolvedValue({ ...ENREGISTREES, revenuNetImposable: 41000 }),
+      enregistrer: vi.fn().mockResolvedValue({ ...ENREGISTREES, situationFamiliale: 'couple' }),
     });
     saisir('40000');
     await cliquer('Seul');
     await cliquer('Enregistrer');
-    expect(valeurRecap('Revenu net imposable')).toBe('41 000 €');
+    expect(pastilles()).toEqual(['En couple', '0 enfant à charge']);
+    expect(parts()).toBe('2');
   });
 
   it('parent isolé : question posée seulement seul avec enfant, + 0,5 part (AN-34)', async () => {
@@ -196,9 +318,8 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
       nombreEnfants: 1,
       parentIsole: true,
     });
-    expect(valeurRecap('Parent isolé')).toBe('Oui');
-    expect(within(recap()).getByText('2')).toBeTruthy();
-    expect(within(recap()).getByText('parts de quotient familial')).toBeTruthy();
+    expect(pastilles()).toEqual(['Seul', '1 enfant à charge', 'Parent isolé']);
+    expect(parts()).toBe('2');
 
     // En couple : question masquée, réponse oubliée
     await cliquer('En couple');
@@ -212,7 +333,8 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
       lire: vi.fn().mockResolvedValue({ ...ENREGISTREES, nombreEnfants: 2, parentIsole: false }),
     });
     expect(bouton('Non').getAttribute('aria-pressed')).toBe('true');
-    expect(valeurRecap('Parent isolé')).toBe('Non');
+    expect(pastilles()).toEqual(['Seul', '2 enfants à charge']);
+    expect(parts()).toBe('2');
   });
 
   it('parent isolé sans réponse puis question masquée : erreur oubliée (AN-34)', async () => {
