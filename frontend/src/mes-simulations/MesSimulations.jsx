@@ -12,6 +12,7 @@ import Confirmation from '../navigation/Confirmation.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
 import { lireSimulables } from '../simulation/api.js';
 import { formaterEuros, formaterMontantCalcule } from '../utils/format.js';
+import { pluriel } from '../utils/pluriel.js';
 import { API_SIMULATIONS } from './api.js';
 import EtatVide from './EtatVide.jsx';
 import Fenetre from './Fenetre.jsx';
@@ -34,7 +35,7 @@ export const MENTION =
 
 const ouvrir = (simulation) => `/simulation?simulation=${simulation.id}`;
 const libelleNombre = (n) =>
-  `${n} simulation${n > 1 ? 's' : ''} enregistrée${n > 1 ? 's' : ''}. Ouvrez-en une pour la modifier ou la recalculer.`;
+  `${pluriel(n, 'simulation enregistrée', 'simulations enregistrées')}. Ouvrez-en une pour la modifier ou la recalculer.`;
 
 function naviguer(url) {
   window.location.assign(url);

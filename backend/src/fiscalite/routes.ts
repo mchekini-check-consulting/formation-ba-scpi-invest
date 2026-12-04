@@ -5,8 +5,9 @@ import type { FiscaliteService } from './service.js';
 // Couche contrôleur des informations fiscales (US-06, SCPI-255), réservée à
 // l'investisseur connecté (KYC non exigé) :
 //   GET    /informations-fiscales  -> { revenuNetImposable, situationFamiliale,
-//                                       nombreEnfants } ou null si aucune
-//   PUT    /informations-fiscales  { revenuNetImposable, situationFamiliale, nombreEnfants }
+//                                       nombreEnfants, parentIsole } ou null si aucune
+//   PUT    /informations-fiscales  { revenuNetImposable, situationFamiliale, nombreEnfants,
+//                                    parentIsole? }
 //                                  -> les informations enregistrées ; 400 { message,
 //                                     erreurs: { <champ>: message } } si saisie incomplète
 //   DELETE /informations-fiscales  « Effacer mes informations » -> 204

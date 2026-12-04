@@ -876,6 +876,7 @@ export function depotFiscalite(db: Db): DepotFiscalite {
           revenuNetImposable: informationFiscale.revenuNetImposable,
           situationFamiliale: informationFiscale.situationFamiliale,
           nombreEnfants: informationFiscale.nombreEnfants,
+          parentIsole: informationFiscale.parentIsole,
         })
         .from(informationFiscale)
         .where(eq(informationFiscale.utilisateurId, utilisateurId));

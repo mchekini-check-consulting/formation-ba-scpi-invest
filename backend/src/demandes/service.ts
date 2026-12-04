@@ -89,6 +89,10 @@ export type Dossier = Omit<LigneDossier, keyof SuiviDossier | 'demandeLe'> & {
   accuseReceptionLe: string | null;
   motifRefus: string | null;
   paiement: Paiement | null;
+  // AN-50 : date d'acceptation par la SCPI (AAAA-MM-JJ), lue dans la référence de virement
+  // (SIP-<code SCPI>-<AAAAMMJJ, heure de Paris>-<6 caractères>, fixée à l'acceptation) ;
+  // null si le dossier n'est pas accepté ou si la référence ne la donne pas
+  accepteeLe: string | null;
   jouissanceLe: string | null;
 };
 
@@ -206,6 +210,19 @@ export function idDepuisNumero(numero: unknown): number | null {
   return lu ? Number(lu[1]) : null;
 }
 
+// AN-50 : date d'acceptation contenue dans la référence de virement, ou null
+const DATE_DANS_REFERENCE = /^SIP-[A-Z0-9]+-(\d{4})(\d{2})(\d{2})-/;
+const STATUTS_ACCEPTES: ReadonlySet<StatutDossier> = new Set([
+  'acceptee_attente_paiement',
+  'investissement_actif',
+]);
+
+export function dateAcceptation(ligne: Pick<LigneDossier, 'statut' | 'referenceVirement'>) {
+  if (!STATUTS_ACCEPTES.has(ligne.statut)) return null;
+  const lu = DATE_DANS_REFERENCE.exec(ligne.referenceVirement ?? '');
+  return lu ? `${lu[1]}-${lu[2]}-${lu[3]}` : null;
+}
+
 export function versDossier(ligne: LigneDossier): Dossier {
   const {
     accuseReceptionLe,
@@ -231,6 +248,7 @@ export function versDossier(ligne: LigneDossier): Dossier {
             reference: referenceVirement,
           }
         : null,
+    accepteeLe: dateAcceptation(ligne),
     jouissanceLe: ligne.statut === 'investissement_actif' ? jouissanceLe : null,
   };
 }

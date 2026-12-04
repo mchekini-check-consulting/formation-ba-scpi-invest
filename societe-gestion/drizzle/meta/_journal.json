@@ -29,6 +29,13 @@
       "when": 1796237494738,
       "tag": "0003_prelevements_revenus",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796416266746,
+      "tag": "0004_accuse_envoye",
+      "breakpoints": true
     }
   ]
 }

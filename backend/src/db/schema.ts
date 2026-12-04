@@ -263,6 +263,9 @@ export const informationFiscale = pgTable('information_fiscale', {
   revenuNetImposable: bigint('revenu_net_imposable', { mode: 'number' }).notNull(),
   situationFamiliale: text('situation_familiale').notNull(), // seul, couple
   nombreEnfants: integer('nombre_enfants').notNull(),
+  // AN-34 : parent isolé (case T, vit seul avec ses enfants) : + 0,5 part. Vrai seulement
+  // pour une personne seule avec au moins un enfant.
+  parentIsole: boolean('parent_isole').notNull().default(false),
   misAJourLe: horodatage('mis_a_jour_le').notNull().defaultNow(),
 });
 

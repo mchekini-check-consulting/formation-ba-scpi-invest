@@ -1,7 +1,8 @@
 // Filtres du Catalogue : barre des filtres actifs (US-10c) et panneau des filtres
 // (US-10a, US-10b). Le panneau s'ouvre par-dessus la liste, défile verticalement, et se
 // ferme par « Fermer », « Voir les SCPI », Échap ou un clic à côté. Chaque changement est
-// appliqué tout de suite à la liste ; un curseur l'est quand on le relâche.
+// appliqué tout de suite à la liste ; un curseur l'est à chaque cran au clavier, et quand
+// on le relâche à la souris (AN-45).
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import './filtres.css';
@@ -28,6 +29,7 @@ import {
   tousLesCashbacks,
   valeursVisibles,
 } from './filtres.js';
+import { pluriel } from '../utils/pluriel.js';
 import { libelleVoir } from './format.js';
 
 const PRECISION = 1e-9;
@@ -61,23 +63,38 @@ export function CurseurPlage({ titre, unite, pas, plage, bornes, anneeTaux, onCh
   }
   const titreComplet = anneeTaux ? `${titre} ${anneeTaux}` : titre;
 
-  function valider() {
+  // Poignée tenue à la souris (ou au doigt) : le filtre attend qu'on la relâche, pour ne
+  // pas relancer la recherche à chaque cran traversé
+  const glisse = useRef(false);
+
+  function valider(valeurs = brouillon) {
+    glisse.current = false;
     onChange({
-      min: brouillon.min <= ext.min + PRECISION ? null : brouillon.min,
-      max: brouillon.max >= ext.max - PRECISION ? null : brouillon.max,
+      min: valeurs.min <= ext.min + PRECISION ? null : valeurs.min,
+      max: valeurs.max >= ext.max - PRECISION ? null : valeurs.max,
     });
   }
 
   function deplacer(borne, valeur) {
     // Valeur ramenée sur le cran le plus proche (évite 3,0000000004 %)
     const v = arrondir(Number(valeur), pas);
-    setBrouillon((b) =>
-      borne === 'min' ? { ...b, min: Math.min(v, b.max) } : { ...b, max: Math.max(v, b.min) },
-    );
+    const b = brouillon;
+    const suivant =
+      borne === 'min' ? { ...b, min: Math.min(v, b.max) } : { ...b, max: Math.max(v, b.min) };
+    setBrouillon(suivant);
+    // AN-45 : au clavier (flèches, Début, Fin…), le filtre s'applique dès le changement
+    if (!glisse.current) valider(suivant);
   }
 
   const position = (v) => (ext.max === ext.min ? 0 : ((v - ext.min) / (ext.max - ext.min)) * 100);
-  const evenements = { onPointerUp: valider, onKeyUp: valider, onBlur: valider };
+  const evenements = {
+    onPointerDown: () => {
+      glisse.current = true;
+    },
+    onPointerUp: () => valider(),
+    onPointerCancel: () => valider(),
+    onBlur: () => glisse.current && valider(),
+  };
 
   return (
     <fieldset className="filtres__groupe">
@@ -496,7 +513,7 @@ export function BoutonFiltres({ filtres, options, onOuvrir, refBouton, ouvert })
       className="barre-filtres__bouton"
       aria-haspopup="dialog"
       aria-expanded={ouvert}
-      aria-label={actifs > 0 ? `Filtres, ${actifs} actifs` : undefined}
+      aria-label={actifs > 0 ? `Filtres, ${pluriel(actifs, 'actif')}` : undefined}
       onClick={onOuvrir}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

@@ -1,3 +1,4 @@
+import type { AccuseEnvoye, DepotAccuses, MessageAccuse } from '../kafka/accuses.js';
 import type { DossierRecu } from '../kafka/boite.js';
 import type { DecisionEnvoyee, DepotDecisions, MessageDecision } from '../kafka/decisions.js';
 import type {
@@ -7,6 +8,36 @@ import type {
 } from '../kafka/prelevements.js';
 import type { DepotRevenus, MessageDistribution, RevenuEnvoye } from '../kafka/revenus.js';
 import type { DepotVirements, VirementRecu } from '../kafka/virements.js';
+
+// AN-46 : dépôt des accusés en mémoire, même comportement que depotAccuses (base) : pour
+// les tests unitaires, sans PostgreSQL
+export function depotAccusesMemoire(maintenant = () => new Date()): DepotAccuses {
+  // plus récent d'abord
+  const lignes: { message: MessageAccuse; envoyeLe: Date }[] = [];
+  return {
+    async enregistrer(message) {
+      if (lignes.some((l) => l.message.idMessage === message.idMessage)) return;
+      lignes.unshift({ message, envoyeLe: maintenant() });
+    },
+    async dernier(idDossier) {
+      return lignes.find((l) => l.message.idDossier === idDossier)?.message ?? null;
+    },
+    async parDossier() {
+      const resultat: Record<string, AccuseEnvoye> = {};
+      for (const { message, envoyeLe } of lignes) {
+        resultat[message.idDossier] ??= {
+          idMessage: message.idMessage,
+          dateReception: message.dateReception ?? null,
+          envoyeLe: envoyeLe.toISOString(),
+        };
+      }
+      return resultat;
+    },
+    async vider() {
+      return lignes.splice(0).length;
+    },
+  };
+}
 
 // Dépôt des décisions en mémoire, même comportement que depotDecisions (base) : pour les
 // tests unitaires, sans PostgreSQL

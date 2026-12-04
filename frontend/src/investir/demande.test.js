@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  aujourdhuiParis,
   chiffresSeulement,
   consignesProchaineEtape,
   etapesFrise,
@@ -97,6 +98,10 @@ describe('règles de saisie de l’écran Investir (US-11)', () => {
     expect(libelleStatut('autre')).toBe('autre');
     expect(formaterDate('2026-11-24T10:00:00.000Z')).toBe('24/11/2026');
     expect(espaces(messageMinimum(FICHE))).toContain('1 000 €, soit 5 parts');
+    // AN-47 : Mistral Sélection, minimum 180 € = 1 part -> singulier
+    expect(espaces(messageMinimum({ prixPart: { valeur: 180 }, minimum: 180 }))).toContain(
+      '180 €, soit 1 part.',
+    );
   });
 });
 
@@ -123,6 +128,60 @@ describe('frise du suivi (US-16, règle 2)', () => {
 
   it('statut inconnu : toutes les étapes à venir', () => {
     expect(etapesFrise('autre').every((e) => e.etat === 'a_venir')).toBe(true);
+  });
+
+  it('AN-46 : décision sans accusé de réception, « Demande reçue » n’est pas franchie', () => {
+    const ids = (dossier) => etapesFrise(dossier).map((e) => e.id);
+    expect(ids({ statut: 'refusee', accuseReceptionLe: null })).toEqual([
+      'demande_envoyee',
+      'refusee',
+    ]);
+    expect(ids({ statut: 'refusee', accuseReceptionLe: '2026-11-25T09:00:00Z' })).toEqual([
+      'demande_envoyee',
+      'demande_recue',
+      'refusee',
+    ]);
+    expect(ids({ statut: 'acceptee_attente_paiement', accuseReceptionLe: null })).toEqual([
+      'demande_envoyee',
+      'acceptee_attente_paiement',
+      'investissement_actif',
+    ]);
+    // Pas encore décidé : « Demande reçue » reste une étape à venir
+    expect(ids({ statut: 'demande_envoyee', accuseReceptionLe: null })).toHaveLength(4);
+  });
+});
+
+describe('AN-50 : date d’entrée en jouissance passée ou à venir', () => {
+  const actif = (jouissanceLe) => ({ statut: 'investissement_actif', jouissanceLe });
+
+  it('libellé du statut actif', () => {
+    expect(STATUTS.investissement_actif).toBe('Paiement reçu, investissement actif');
+  });
+
+  it('jouissance à venir : « à partir du … »', () => {
+    expect(consignesProchaineEtape(actif('2027-04-01'), '2026-12-04')[0]).toContain(
+      'à partir du 01/04/2027',
+    );
+  });
+
+  it('jouissance passée ou du jour : « depuis le … »', () => {
+    expect(consignesProchaineEtape(actif('2026-12-01'), '2026-12-04')[0]).toContain(
+      'depuis le 01/12/2026',
+    );
+    expect(consignesProchaineEtape(actif('2026-12-04'), '2026-12-04')[0]).toContain(
+      'depuis le 04/12/2026',
+    );
+  });
+
+  it('jouissance inconnue : texte général ; autres statuts inchangés', () => {
+    expect(consignesProchaineEtape(actif(null), '2026-12-04')[0]).toBe(
+      'Vos parts sont à votre nom depuis la date d’entrée en jouissance.',
+    );
+    expect(consignesProchaineEtape({ statut: 'refusee' })).toHaveLength(3);
+  });
+
+  it('jour d’aujourd’hui à Paris (AAAA-MM-JJ)', () => {
+    expect(aujourdhuiParis(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01-01');
   });
 });
 

@@ -45,7 +45,8 @@ export async function envoyerAccuse(
 // US-14 : la SCPI envoie sa décision sur un dossier à SCPI Invest
 //   POST /decisions { idDossier, variante: acceptee | refusee | doublon | invalide,
 //                     libelleMotif, dateJouissance? } -> 201 { message } ; US-18 : date de
-//                     jouissance imposée à l'acceptation (vide : calculée au paiement)
+//                     jouissance imposée à l'acceptation (vide : calculée au paiement) ;
+//                     AN-46 : 409 sans accusé de réception envoyé, 400 refus sans motif
 export async function envoyerDecision(
   idDossier,
   variante,
@@ -124,7 +125,7 @@ export async function antidaterDossier(numero, date, hostname = location.hostnam
 // vident leurs demandes, l'un après l'autre :
 //   backend             POST /outils/donnees-test/remise-a-zero -> { dossiers, messagesTraites }
 //   banque-investisseur POST /remise-a-zero -> { virements, mouvements }
-//   societe-gestion     POST /remise-a-zero -> { decisions, virements, prelevements,
+//   societe-gestion     POST /remise-a-zero -> { accuses, decisions, virements, prelevements,
 //                                                revenus, messagesBoite, mandats, kafka }
 // Arrêt à la première étape en échec : les étapes déjà faites restent faites.
 export const ETAPES_REMISE_A_ZERO = [

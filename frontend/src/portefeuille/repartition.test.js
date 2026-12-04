@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  AUCUNE_DONNEE,
-  chiffresCles,
-  ECHELLE_PAYS,
-  repartitionPortefeuille,
-} from './repartition.js';
+import { AUCUNE_DONNEE, chiffresCles, repartitionPortefeuille } from './repartition.js';
 
 const scpi = (scpiNom, montantInvesti, pays = [], secteurs = []) => ({
   scpiNom,
@@ -68,7 +63,7 @@ describe('repartitionPortefeuille (US-22)', () => {
     const { parts } = repartitionPortefeuille([scpi('Alpha', 1000, pays)], 'pays');
     expect(parts).toHaveLength(9);
     expect(parts.map((p) => p.nom).slice(0, 8)).toEqual(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
-    expect(parts.at(-1)).toMatchObject({ nom: 'Autres', iso: null });
+    expect(parts.at(-1)).toMatchObject({ nom: 'Autres', couleur: '#b4b9c6' });
     expect(parts.reduce((s, p) => s + p.part, 0)).toBeCloseTo(100);
   });
 
@@ -85,16 +80,17 @@ describe('repartitionPortefeuille (US-22)', () => {
     expect(AUCUNE_DONNEE).toBe('Aucune donnée');
   });
 
-  it('pays : code ISO pour la carte et couleur selon la part, comme la fiche', () => {
+  it('AN-50 : pays en camembert, une couleur différente par pays', () => {
     const scpis = [
       scpi('Alpha', 1000, [
         { pays: 'France', pourcentage: 94 },
-        { pays: 'Espagne', pourcentage: 6 },
+        { pays: 'Espagne', pourcentage: 3 },
+        { pays: 'Italie', pourcentage: 3 },
       ]),
     ];
-    const [france, espagne] = repartitionPortefeuille(scpis, 'pays').parts;
-    expect(france).toMatchObject({ iso: 250, couleur: '#5b2ee6' });
-    expect(espagne).toMatchObject({ iso: 724, couleur: '#1fb5d1' });
+    const [france, espagne, italie] = repartitionPortefeuille(scpis, 'pays').parts;
+    expect(new Set([france.couleur, espagne.couleur, italie.couleur]).size).toBe(3);
+    expect(france.iso).toBeUndefined();
   });
 
   it('secteurs : une couleur différente par part, « Autres » en gris', () => {
@@ -156,14 +152,5 @@ describe('chiffresCles (US-22, maquette H)', () => {
     const autres = [scpi('Delta', 1000, [{ pays: 'Autres', pourcentage: 100 }])];
     expect(calculer(autres).premierPays).toBeNull();
     expect(calculer(autres).horsFrance).toEqual({ part: 100, montant: 1000 });
-  });
-
-  it('échelle des couleurs de la carte, de la plus foncée à la plus claire', () => {
-    expect(ECHELLE_PAYS.map((e) => e.couleur)).toEqual([
-      '#5b2ee6',
-      '#3d6ef0',
-      '#1fb5d1',
-      '#6fdcbf',
-    ]);
   });
 });

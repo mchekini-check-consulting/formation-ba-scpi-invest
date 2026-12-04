@@ -8,6 +8,7 @@ import {
   formaterRevenu,
   lireInformationsFiscales,
   nombreParts,
+  parentIsolePossible,
   verifier,
   versFormulaire,
 } from './informations.js';
@@ -17,7 +18,51 @@ const SAISIE = { revenuNetImposable: '40000', situationFamiliale: 'seul', nombre
 describe('règles de saisie (US-06, SCPI-255)', () => {
   it('saisie complète : nombres convertis, espaces de milliers acceptés', () => {
     expect(verifier({ ...SAISIE, revenuNetImposable: ' 40 000 ' })).toEqual({
-      informations: { revenuNetImposable: 40000, situationFamiliale: 'seul', nombreEnfants: 0 },
+      informations: {
+        revenuNetImposable: 40000,
+        situationFamiliale: 'seul',
+        nombreEnfants: 0,
+        parentIsole: false,
+      },
+    });
+  });
+
+  describe('parent isolé (AN-34)', () => {
+    const SEUL_1 = { ...SAISIE, nombreEnfants: '1' };
+
+    it('question posée seulement seul avec au moins un enfant', () => {
+      expect(parentIsolePossible('seul', 1)).toBe(true);
+      expect(parentIsolePossible('seul', '2')).toBe(true);
+      expect(parentIsolePossible('seul', 0)).toBe(false);
+      expect(parentIsolePossible('couple', 2)).toBe(false);
+      expect(parentIsolePossible('', 1)).toBe(false);
+    });
+
+    it('réponse obligatoire quand la question est posée', () => {
+      expect(verifier({ ...SEUL_1, parentIsole: '' })).toEqual({
+        erreurs: { parentIsole: CHAMP_OBLIGATOIRE },
+      });
+      expect(verifier({ ...SEUL_1, parentIsole: 'oui' }).informations.parentIsole).toBe(true);
+      expect(verifier({ ...SEUL_1, parentIsole: 'non' }).informations.parentIsole).toBe(false);
+    });
+
+    it('question sans objet : réponse ignorée', () => {
+      expect(verifier({ ...SAISIE, parentIsole: 'oui' }).informations.parentIsole).toBe(false);
+    });
+
+    it('versFormulaire : oui / non si la question est posée, vide sinon', () => {
+      const lu = { revenuNetImposable: 1, situationFamiliale: 'seul', nombreEnfants: 1 };
+      expect(versFormulaire({ ...lu, parentIsole: true }).parentIsole).toBe('oui');
+      expect(versFormulaire({ ...lu, parentIsole: false }).parentIsole).toBe('non');
+      expect(versFormulaire({ ...lu, nombreEnfants: 0, parentIsole: true }).parentIsole).toBe('');
+    });
+
+    it('nombreParts : + 0,5 part pour un parent isolé', () => {
+      expect(nombreParts('seul', 1, true)).toBe(2);
+      expect(nombreParts('seul', 1, false)).toBe(1.5);
+      expect(nombreParts('seul', 3, true)).toBe(3.5);
+      expect(nombreParts('seul', 0, true)).toBe(1);
+      expect(nombreParts('couple', 1, true)).toBe(2.5);
     });
   });
 

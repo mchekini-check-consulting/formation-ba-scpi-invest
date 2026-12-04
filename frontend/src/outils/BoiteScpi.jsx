@@ -3,7 +3,8 @@
 // (topic scpi.souscription.dossier.v1, US-12), tels que la société de gestion simulée
 // (backend societe-gestion) les lit dans Kafka. « Accusé de réception » (US-13) renvoie
 // l'accusé à SCPI Invest ; « Accepter » et « Refuser » (US-14) lui envoient la décision
-// (refus avec un motif facultatif). Chacun a deux variantes pour tester les règles C3 :
+// (AN-46 : seulement après l'accusé de réception, et refus avec un motif obligatoire).
+// Chacun a deux variantes pour tester les règles C3 :
 // doublon, message invalide.
 // US-18 : mandats de versement programmé reçus et boutons de prélèvement (MandatsScpi.jsx),
 // versement des revenus aux placements (RevenusScpi.jsx).
@@ -129,6 +130,8 @@ function Boite({ lire, envoyer, decider, prelever, verser, antidater, remettre }
   // US-14 : décisions déjà envoyées, par numéro de dossier (plus récente d'abord)
   const decisions = requete.data?.decisions ?? {};
   const decisionsDe = (m) => decisions[m.message?.idDossier] ?? [];
+  // AN-46 : dernier accusé de réception envoyé, par numéro de dossier
+  const accuses = requete.data?.accuses ?? {};
   const virements = requete.data?.virements ?? [];
   const filtres = useMemo(() => {
     const texte = recherche.trim().toUpperCase();
@@ -244,6 +247,7 @@ function Boite({ lire, envoyer, decider, prelever, verser, antidater, remettre }
                   key={cle(ouvert)}
                   m={ouvert}
                   decisions={decisionsDe(ouvert)}
+                  accuse={accuses[ouvert.message?.idDossier]}
                   virement={virements.find(
                     (v) => v.statut === 'rapproche' && v.idDossier === ouvert.message?.idDossier,
                   )}
@@ -660,7 +664,7 @@ function nomScpi(msg) {
   return msg.nomSCPI ? `${msg.nomSCPI} (${msg.codeSCPI})` : `SCPI ${msg.codeSCPI}`;
 }
 
-function Lecture({ m, decisions, virement, envoyer, decider, antidater }) {
+function Lecture({ m, decisions, accuse, virement, envoyer, decider, antidater }) {
   // Maquette A : détails de l'investisseur (KYC, justificatifs) repliés par défaut
   const [details, setDetails] = useState(false);
   const [dates, setDates] = useState({ depot: '', reception: '', jouissance: '' });
@@ -669,6 +673,8 @@ function Lecture({ m, decisions, virement, envoyer, decider, antidater }) {
   const [refus, setRefus] = useState(null);
   const msg = m.message;
   const idDossier = typeof msg?.idDossier === 'string' ? msg.idDossier : null;
+  // AN-46 : ni acceptation ni refus avant l'accusé de réception
+  const sansAccuse = Boolean(idDossier) && !accuse;
   const client = useQueryClient();
   const envoi = useMutation({
     mutationFn: ({ quoi, variante, motif }) => {
@@ -680,17 +686,18 @@ function Lecture({ m, decisions, virement, envoyer, decider, antidater }) {
       const jouissance = variante === 'acceptee' ? dates.jouissance : '';
       return decider(idDossier, variante, motif, jouissance);
     },
-    // Décision envoyée : la boîte est relue pour afficher la décision sur le dossier
-    onSuccess: (_message, { quoi }) => {
-      if (quoi === 'decision')
+    // Décision ou accusé envoyé : la boîte est relue pour afficher la décision sur le
+    // dossier, ou ouvrir la décision après l'accusé (AN-46)
+    onSuccess: (_message, { quoi, variante }) => {
+      if (quoi === 'decision' || variante === 'normal')
         void client.invalidateQueries({ queryKey: ['outils', 'boite-scpi'] });
     },
   });
-  const bouton = (quoi, variante, libelle, classe) => (
+  const bouton = (quoi, variante, libelle, classe, bloque = false) => (
     <button
       type="button"
       className={`btn ${classe}`}
-      disabled={!idDossier || envoi.isPending}
+      disabled={!idDossier || envoi.isPending || bloque}
       onClick={() => envoi.mutate({ quoi, variante })}
     >
       {libelle}
@@ -698,6 +705,7 @@ function Lecture({ m, decisions, virement, envoyer, decider, antidater }) {
   );
   const envoyerRefus = (e) => {
     e.preventDefault();
+    if (!refus.trim()) return;
     envoi.mutate({ quoi: 'decision', variante: 'refusee', motif: refus });
     setRefus(null);
   };
@@ -737,11 +745,12 @@ function Lecture({ m, decisions, virement, envoyer, decider, antidater }) {
             'acceptee',
             dates.jouissance ? `Accepter — jouissance ${jour(dates.jouissance)}` : 'Accepter',
             'btn--vert',
+            sansAccuse,
           )}
           <button
             type="button"
             className="btn btn--rouge"
-            disabled={!idDossier || envoi.isPending}
+            disabled={!idDossier || envoi.isPending || sansAccuse}
             aria-expanded={refus !== null}
             onClick={() => setRefus((r) => (r === null ? '' : null))}
           >
@@ -749,18 +758,29 @@ function Lecture({ m, decisions, virement, envoyer, decider, antidater }) {
           </button>
         </div>
       </div>
+      {sansAccuse && (
+        <p className="boite-scpi__aide" role="note">
+          Envoyez d’abord l’accusé de réception : la SCPI ne peut ni accepter ni refuser une demande
+          sans accusé de réception.
+        </p>
+      )}
       {refus !== null && (
         <form className="boite-scpi__refus" onSubmit={envoyerRefus}>
           <label>
-            <span>Motif du refus (facultatif)</span>
+            <span>Motif du refus (obligatoire)</span>
             <input
               value={refus}
               maxLength={200}
-              placeholder="Ex. : Dossier KYC incomplet — vide : refus sans motif"
+              required
+              placeholder="Ex. : Dossier KYC incomplet"
               onChange={(e) => setRefus(e.target.value)}
             />
           </label>
-          <button type="submit" className="btn btn--rouge" disabled={envoi.isPending}>
+          <button
+            type="submit"
+            className="btn btn--rouge"
+            disabled={envoi.isPending || !refus.trim()}
+          >
             Envoyer le refus
           </button>
           <button type="button" className="btn btn--lien" onClick={() => setRefus(null)}>

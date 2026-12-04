@@ -5,7 +5,8 @@ import { loggable } from '../logging/service.js';
 // l'investisseur connecté, pour une estimation calculée sur ses données réelles (US-07).
 //   - trois champs obligatoires : revenu net imposable annuel du foyer (euros, entier
 //     ≥ 0, sans plafond), situation familiale (seul, en couple), nombre d'enfants à
-//     charge (entier ≥ 0) ;
+//     charge (entier ≥ 0) ; plus, pour une personne seule avec enfant(s), « parent isolé »
+//     (AN-34, booléen) ;
 //   - « Enregistrer » remplace les valeurs précédentes ; « Effacer mes informations »
 //     les supprime : l'investisseur redevient « sans informations fiscales » ;
 //   - indépendantes du KYC (sa situation familiale n'est pas reprise).
@@ -15,11 +16,20 @@ import { loggable } from '../logging/service.js';
 export const SITUATIONS_FAMILIALES = ['seul', 'couple'] as const;
 export type SituationFamiliale = (typeof SITUATIONS_FAMILIALES)[number];
 
+// parentIsole (AN-34) : « Vivez-vous seul(e) avec vos enfants ? » (case T, + 0,5 part),
+// posée seulement à une personne seule avec au moins un enfant ; toujours renvoyé par le
+// service (false sinon), facultatif pour les appelants qui construisent leur foyer.
 export type InformationsFiscales = {
   revenuNetImposable: number;
   situationFamiliale: SituationFamiliale;
   nombreEnfants: number;
+  parentIsole?: boolean;
 };
+
+// La question « parent isolé » s'applique-t-elle à ce foyer ?
+export function parentIsolePossible(situationFamiliale: string, nombreEnfants: number): boolean {
+  return situationFamiliale === 'seul' && nombreEnfants >= 1;
+}
 
 export type DepotFiscalite = {
   // Informations de l'utilisateur ; null s'il n'en a pas
@@ -32,6 +42,7 @@ export type DepotFiscalite = {
 export const CHAMP_OBLIGATOIRE = 'Ce champ est obligatoire.';
 export const ENTIER_INVALIDE = 'Saisissez un nombre entier positif ou nul.';
 export const SITUATION_INVALIDE = 'Choisissez « Seul » ou « En couple ».';
+export const PARENT_ISOLE_INVALIDE = 'Répondez « Oui » ou « Non ».';
 export const ERREUR_SAISIE = 'Merci de corriger les champs signalés.';
 
 type Champ = keyof InformationsFiscales;
@@ -70,12 +81,19 @@ export function verifier(
     erreurs.situationFamiliale = SITUATION_INVALIDE;
   }
   const nombreEnfants = entier('nombreEnfants');
+  // Parent isolé : booléen facultatif (absent = non) ; ignoré (false) si la question ne
+  // s'applique pas, pour ne jamais garder un « oui » après passage en couple ou à 0 enfant
+  const parentIsole = saisie.parentIsole;
+  if (!vide(parentIsole) && typeof parentIsole !== 'boolean') {
+    erreurs.parentIsole = PARENT_ISOLE_INVALIDE;
+  }
   if (Object.keys(erreurs).length > 0) return { erreurs };
   return {
     informations: {
       revenuNetImposable,
       situationFamiliale: situation as SituationFamiliale,
       nombreEnfants,
+      parentIsole: parentIsolePossible(situation as string, nombreEnfants) && parentIsole === true,
     },
   };
 }

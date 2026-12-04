@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  depotAccusesMemoire,
   depotDecisionsMemoire,
   depotPrelevementsMemoire,
   depotRevenusMemoire,
@@ -9,6 +10,8 @@ import { creerBoite } from './kafka/boite.js';
 import { creerRemiseAZero } from './remise-a-zero.js';
 
 async function preparer(purger: (() => Promise<Record<string, number>>) | null) {
+  const accuses = depotAccusesMemoire();
+  await accuses.enregistrer({ idMessage: 'a-1', idDossier: 'BS-2026-000001' });
   const decisions = depotDecisionsMemoire();
   await decisions.enregistrer({ idMessage: 'd-1', idDossier: 'BS-2026-000001' });
   await decisions.enregistrer({ idMessage: 'd-2', idDossier: 'BS-2026-000002' });
@@ -50,6 +53,7 @@ async function preparer(purger: (() => Promise<Record<string, number>>) | null) 
   mandats.ajouter({ partition: 0, offset: 0, valeur: '{"idMessage":"m"}' });
   mandats.ajouter({ partition: 0, offset: 1, valeur: '{"idMessage":"n"}' });
   const remise = creerRemiseAZero({
+    accuses,
     decisions,
     virements,
     prelevements,
@@ -58,14 +62,16 @@ async function preparer(purger: (() => Promise<Record<string, number>>) | null) 
     mandats,
     purger,
   });
-  return { remise, decisions, virements, prelevements, revenus, boite, mandats };
+  return { remise, accuses, decisions, virements, prelevements, revenus, boite, mandats };
 }
 
 describe('remise à zéro des données de test de la SCPI', () => {
   it('base, boîte et messages Kafka effacés', async () => {
     const purger = vi.fn().mockResolvedValue({ 'scpi.souscription.dossier.v1': 1 });
-    const { remise, decisions, virements, prelevements, boite, mandats } = await preparer(purger);
+    const { remise, accuses, decisions, virements, prelevements, boite, mandats } =
+      await preparer(purger);
     expect(await remise.remettreAZero()).toEqual({
+      accuses: 1,
       decisions: 2,
       virements: 1,
       prelevements: 1,
@@ -74,6 +80,7 @@ describe('remise à zéro des données de test de la SCPI', () => {
       mandats: 2,
       kafka: { active: true, messagesEffaces: { 'scpi.souscription.dossier.v1': 1 } },
     });
+    expect(await accuses.parDossier()).toEqual({});
     expect(await decisions.parDossier()).toEqual({});
     expect(await virements.liste()).toEqual([]);
     expect(await prelevements.parVersement()).toEqual({});

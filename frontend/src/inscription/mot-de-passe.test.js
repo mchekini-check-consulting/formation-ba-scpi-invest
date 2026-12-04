@@ -21,6 +21,11 @@ describe('reglesNonRespectees', () => {
     expect(reglesNonRespectees('Tr0pBien!Choisijd', 'jd@exemple.fr')).toEqual([]);
     expect(reglesNonRespectees('Azerty123456!')).toEqual(['courant']);
   });
+
+  it('AN-29 : règles de format avant la liste des mots courants', () => {
+    expect(reglesNonRespectees('abc')).toEqual(['longueur', 'majuscule', 'chiffre', 'special']);
+    expect(reglesNonRespectees('azerty')).not.toContain('courant');
+  });
 });
 
 describe('emailValide', () => {

@@ -160,7 +160,6 @@ export default function Portefeuille({
   allerA = naviguer,
   chargerIdentite,
   estimerNet = partNette,
-  chargerMonde,
   aujourdHui: jourFixe,
 }) {
   const [etat, setEtat] = useState({ scpis: null, erreur: '' });
@@ -275,7 +274,7 @@ export default function Portefeuille({
           {recus.revenus?.length > 0 && (
             <MesRevenusRecus revenus={recus.revenus} total={recus.total} />
           )}
-          {affichees.length > 0 && <MaRepartition scpis={affichees} chargerMonde={chargerMonde} />}
+          {affichees.length > 0 && <MaRepartition scpis={affichees} />}
           {affichees.length > 0 && (
             <MesRevenus
               scpis={affichees}

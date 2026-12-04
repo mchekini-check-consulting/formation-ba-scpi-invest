@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { depotAccusesMemoire } from '../db/depot-memoire.js';
 import { creerEnvoiAccuses, ErreurEnvoi, KAFKA_DESACTIVE, producteurKafka } from './accuses.js';
 
 const TOPIC = 'scpi.souscription.accuse-reception.v1';
@@ -7,13 +8,15 @@ const MAINTENANT = new Date('2026-11-18T09:15:00Z');
 function preparer() {
   const publier = vi.fn().mockResolvedValue(undefined);
   let n = 0;
+  const depot = depotAccusesMemoire(() => MAINTENANT);
   const envoi = creerEnvoiAccuses(
     publier,
     TOPIC,
+    depot,
     () => MAINTENANT,
     () => `id-${++n}`,
   );
-  return { publier, envoi };
+  return { publier, envoi, depot };
 }
 
 describe('envoi des accusés de réception par la SCPI simulée (US-13)', () => {
@@ -60,10 +63,52 @@ describe('envoi des accusés de réception par la SCPI simulée (US-13)', () => 
   });
 
   it('sans Kafka : 503', async () => {
-    const envoi = creerEnvoiAccuses(null, TOPIC);
+    const envoi = creerEnvoiAccuses(null, TOPIC, depotAccusesMemoire());
     const erreur = await envoi.envoyer('BS-2026-000001', 'normal').catch((e: unknown) => e);
     expect(erreur).toBeInstanceOf(ErreurEnvoi);
     expect(erreur).toMatchObject({ status: 503, message: KAFKA_DESACTIVE });
+  });
+
+  it('AN-46 : accusé normal gardé (décision possible), doublon et invalide non retenus', async () => {
+    const { envoi, depot } = preparer();
+    expect(await envoi.historique()).toEqual({});
+    await envoi.envoyer('BS-2026-000002', 'invalide');
+    expect(await depot.dernier('BS-2026-000002')).toBeNull();
+    const premier = await envoi.envoyer('BS-2026-001041', 'normal', '2026-01-20');
+    await envoi.envoyer('BS-2026-001041', 'doublon');
+    const second = await envoi.envoyer('BS-2026-001041', 'normal');
+    expect(await depot.dernier('BS-2026-001041')).toEqual(second);
+    expect(await envoi.historique()).toEqual({
+      'BS-2026-001041': {
+        idMessage: second.idMessage,
+        dateReception: '2026-11-18T09:15:00.000Z',
+        envoyeLe: MAINTENANT.toISOString(),
+      },
+    });
+    expect(premier.idMessage).not.toBe(second.idMessage);
+    expect(await depot.vider()).toBe(2);
+    expect(await envoi.historique()).toEqual({});
+  });
+
+  it('AN-46 : publication en échec : accusé non retenu', async () => {
+    const { publier, envoi, depot } = preparer();
+    publier.mockRejectedValueOnce(new Error('Kafka indisponible'));
+    await expect(envoi.envoyer('BS-2026-001041', 'normal')).rejects.toThrow('Kafka indisponible');
+    expect(await depot.dernier('BS-2026-001041')).toBeNull();
+  });
+
+  it('dépôt en mémoire : un idMessage enregistré une fois ; accusé sans date', async () => {
+    const depot = depotAccusesMemoire(() => MAINTENANT);
+    await depot.enregistrer({ idMessage: 'a-1', idDossier: 'BS-2026-000001' });
+    await depot.enregistrer({ idMessage: 'a-1', idDossier: 'BS-2026-000001' });
+    expect(await depot.parDossier()).toEqual({
+      'BS-2026-000001': {
+        idMessage: 'a-1',
+        dateReception: null,
+        envoyeLe: MAINTENANT.toISOString(),
+      },
+    });
+    expect(await depot.vider()).toBe(1);
   });
 
   it('producteur : null sans configuration', () => {

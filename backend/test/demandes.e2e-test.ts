@@ -115,6 +115,7 @@ describe('demandes d’investissement (e2e)', () => {
       statut: 'demande_envoyee',
       demandeLe: expect.any(String),
       accuseReceptionLe: null,
+      accepteeLe: null,
       motifRefus: null,
       paiement: null,
       jouissanceLe: null,

@@ -5,7 +5,11 @@ import { initiales, lireIdentite } from './identite.js';
 import PageApplication from './PageApplication.jsx';
 import Sidebar from './Sidebar.jsx';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
 
 // Écran de test avec la sidebar ; l'adresse courante est affichée pour vérifier la navigation
 function Adresse() {
@@ -95,6 +99,38 @@ describe('Sidebar de navigation (US-06)', () => {
     expect(fleche.getAttribute('aria-label')).toBe('Replier le menu');
     fireEvent.click(fleche);
     expect(menu().classList.contains('sidebar--deplie')).toBe(false);
+  });
+
+  it('barre dépliée : reste dépliée sur l’écran suivant (nouvelle sidebar)', () => {
+    afficher();
+    fireEvent.click(within(menu()).getByRole('button', { name: 'Déplier le menu' }));
+    cleanup();
+    afficher('/comparaison');
+    expect(menu().classList.contains('sidebar--deplie')).toBe(true);
+    expect(within(menu()).getByRole('button', { name: 'Replier le menu' })).toBeTruthy();
+  });
+
+  it('barre repliée : reste repliée sur l’écran suivant', () => {
+    localStorage.setItem('scpi-invest.sidebar-deplie', '1');
+    afficher();
+    expect(menu().classList.contains('sidebar--deplie')).toBe(true);
+    fireEvent.click(within(menu()).getByRole('button', { name: 'Replier le menu' }));
+    cleanup();
+    afficher('/simulation');
+    expect(menu().classList.contains('sidebar--deplie')).toBe(false);
+  });
+
+  it('stockage indisponible : barre repliée, dépliable quand même', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('bloqué');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('bloqué');
+    });
+    afficher();
+    expect(menu().classList.contains('sidebar--deplie')).toBe(false);
+    fireEvent.click(within(menu()).getByRole('button', { name: 'Déplier le menu' }));
+    expect(menu().classList.contains('sidebar--deplie')).toBe(true);
   });
 
   it('infobulle du libellé sur les entrées, barre repliée', () => {

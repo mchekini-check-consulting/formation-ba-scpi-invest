@@ -725,4 +725,21 @@ describe('Simulation : revenus après fiscalité et graphiques (US-09)', () => {
     fireEvent.keyDown(parts(), { key: 'ArrowDown' });
     expect(parts().value).toBe('1');
   });
+
+  it('AN-35 : au plus 100 000 parts, message sous la ligne et flèche du haut bloquée', async () => {
+    await afficher('/simulation?scpi=1');
+    const parts = () => champ(1, 'Nombre de parts');
+    const fleche = (nom) => within(lignes()[0]).getByRole('button', { name: nom });
+    saisirParts(1, '9999999');
+    expect(within(lignes()[0]).getByRole('status').textContent).toMatch(
+      /^Saisissez au plus 100\s000 parts$/u,
+    );
+    expect(parts().getAttribute('aria-invalid')).toBe('true');
+    saisirParts(1, '100000');
+    expect(within(lignes()[0]).queryByText(/Saisissez au plus/u)).toBeNull();
+    expect(parts().getAttribute('aria-invalid')).toBeNull();
+    expect(fleche('Ajouter une part').disabled).toBe(true);
+    fireEvent.keyDown(parts(), { key: 'ArrowUp' });
+    expect(parts().value).toBe('100000');
+  });
 });

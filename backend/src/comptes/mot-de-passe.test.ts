@@ -36,6 +36,16 @@ describe('reglesNonRespectees', () => {
     expect(reglesNonRespectees('Azerty123456!')).toEqual([REGLES.courant]);
     expect(reglesNonRespectees('MotDePasse2026#')).toEqual([REGLES.courant]);
   });
+
+  it('AN-29 : règles de format signalées avant la liste des mots courants', () => {
+    expect(reglesNonRespectees('abc')).toEqual([
+      REGLES.longueur,
+      REGLES.majuscule,
+      REGLES.chiffre,
+      REGLES.special,
+    ]);
+    expect(reglesNonRespectees('azerty')).not.toContain(REGLES.courant);
+  });
 });
 
 describe('emailValide', () => {

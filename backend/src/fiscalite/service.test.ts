@@ -4,13 +4,19 @@ import {
   CHAMP_OBLIGATOIRE,
   ENTIER_INVALIDE,
   ERREUR_SAISIE,
+  PARENT_ISOLE_INVALIDE,
   SITUATION_INVALIDE,
   creerFiscaliteService,
   verifier,
   type DepotFiscalite,
 } from './service.js';
 
-const SAISIE = { revenuNetImposable: 40000, situationFamiliale: 'seul', nombreEnfants: 0 };
+const SAISIE = {
+  revenuNetImposable: 40000,
+  situationFamiliale: 'seul',
+  nombreEnfants: 0,
+  parentIsole: false,
+};
 
 function depot(lu: Awaited<ReturnType<DepotFiscalite['lire']>> = null) {
   return {
@@ -29,7 +35,12 @@ describe('verifier : règles de saisie (US-06, SCPI-255)', () => {
     expect(
       verifier({ revenuNetImposable: ' 90000 ', situationFamiliale: 'couple', nombreEnfants: '3' }),
     ).toEqual({
-      informations: { revenuNetImposable: 90000, situationFamiliale: 'couple', nombreEnfants: 3 },
+      informations: {
+        revenuNetImposable: 90000,
+        situationFamiliale: 'couple',
+        nombreEnfants: 3,
+        parentIsole: false,
+      },
     });
   });
 
@@ -68,6 +79,35 @@ describe('verifier : règles de saisie (US-06, SCPI-255)', () => {
   it('situation familiale autre que seul / couple refusée (valeurs du KYC comprises)', () => {
     expect(verifier({ ...SAISIE, situationFamiliale: 'Marié(e)' })).toEqual({
       erreurs: { situationFamiliale: SITUATION_INVALIDE },
+    });
+  });
+
+  describe('parent isolé (AN-34, case T)', () => {
+    const SEUL_1_ENFANT = { ...SAISIE, nombreEnfants: 1 };
+
+    it('seul avec enfant : réponse gardée, absente = non', () => {
+      expect(verifier({ ...SEUL_1_ENFANT, parentIsole: true })).toEqual({
+        informations: { ...SEUL_1_ENFANT, parentIsole: true },
+      });
+      const { parentIsole: _, ...sansReponse } = SEUL_1_ENFANT;
+      expect(verifier(sansReponse)).toEqual({
+        informations: { ...SEUL_1_ENFANT, parentIsole: false },
+      });
+    });
+
+    it('question sans objet (en couple, ou sans enfant) : « oui » ignoré', () => {
+      expect(verifier({ ...SAISIE, parentIsole: true })).toEqual({ informations: SAISIE });
+      expect(
+        verifier({ ...SAISIE, situationFamiliale: 'couple', nombreEnfants: 2, parentIsole: true }),
+      ).toEqual({
+        informations: { ...SAISIE, situationFamiliale: 'couple', nombreEnfants: 2 },
+      });
+    });
+
+    it.each(['oui', 1, 'true'])('valeur non booléenne (%s) refusée', (valeur) => {
+      expect(verifier({ ...SEUL_1_ENFANT, parentIsole: valeur })).toEqual({
+        erreurs: { parentIsole: PARENT_ISOLE_INVALIDE },
+      });
     });
   });
 });

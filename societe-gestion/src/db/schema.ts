@@ -14,6 +14,23 @@ import {
   unique,
 } from 'drizzle-orm/pg-core';
 
+// AN-46 : accusés de réception envoyés par la SCPI simulée à SCPI Invest (variante
+// « normal » seulement), une ligne par envoi. La SCPI n'accepte ni ne refuse un dossier
+// sans accusé envoyé ; sert aussi à la variante « doublon » (renvoi à l'identique du dernier
+// accusé du dossier). Gardés en base : ils survivent à un redémarrage du simulateur.
+// message = le message publié tel quel (aucune donnée de l'investisseur).
+export const accuseEnvoye = pgTable(
+  'accuse_envoye',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    idDossier: text('id_dossier').notNull(),
+    idMessage: text('id_message').notNull().unique(),
+    message: jsonb('message').notNull(),
+    envoyeLe: timestamp('envoye_le', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('accuse_envoye_id_dossier_idx').on(t.idDossier)],
+);
+
 // US-14 (SCPI-262) : décisions envoyées par la SCPI simulée à SCPI Invest (acceptée,
 // refusée), une ligne par envoi. Sert à l'écran de test (dossier déjà décidé) et à la
 // variante « doublon » (renvoi à l'identique de la dernière décision du dossier). Les

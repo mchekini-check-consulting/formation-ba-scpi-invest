@@ -16,6 +16,7 @@ import { lireFiche } from '../fiche/api.js';
 import { LienInterne } from '../MiseEnPage.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
 import { formaterEuros, formaterTaux, NON_COMMUNIQUE } from '../utils/format.js';
+import { pluriel } from '../utils/pluriel.js';
 import { creerDemande } from './api.js';
 import {
   chiffresSeulement,
@@ -68,7 +69,7 @@ function Rappel({ fiche }) {
         icone="minimum"
         libelle="Minimum à investir"
         valeur={formaterEuros(fiche.minimum)}
-        detail={fiche.minimumParts ? `soit ${fiche.minimumParts} parts` : null}
+        detail={fiche.minimumParts ? `soit ${pluriel(fiche.minimumParts, 'part')}` : null}
       />
       <Chiffre
         icone="souscription"
@@ -88,7 +89,7 @@ function Jauge({ fiche, evaluation }) {
       <p>
         <span>
           Minimum à investir : <strong>{formaterEuros(fiche.minimum)}</strong>
-          {fiche.minimumParts ? `, soit ${fiche.minimumParts} parts` : ''}
+          {fiche.minimumParts ? `, soit ${pluriel(fiche.minimumParts, 'part')}` : ''}
         </span>
         <strong
           className={evaluation.minimumAtteint ? 'investir__atteint' : 'investir__atteint--non'}

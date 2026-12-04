@@ -12,11 +12,13 @@ import { chargerMonde as chargerMondeParDefaut } from '../fiche/carte.js';
 import PageApplication from '../navigation/PageApplication.jsx';
 import { absent, formaterEuros, formaterTaux, NON_COMMUNIQUE } from '../utils/format.js';
 import ListeAvecRecherche from '../utils/ListeAvecRecherche.jsx';
+import { pluriel } from '../utils/pluriel.js';
 import { estimerFiscalite, lireSimulables } from './api.js';
 import {
   DUREE_MAX,
   DUREE_MIN,
   NUE_PROPRIETE,
+  PARTS_MAX,
   PLEINE_PROPRIETE,
   USUFRUIT,
   apresFiscalite,
@@ -53,9 +55,11 @@ export { MENTION } from './Resultat.jsx';
 const ATTENTE_ESTIMATION = 300;
 
 const DUREES = Array.from({ length: DUREE_MAX - DUREE_MIN + 1 }, (_, i) => DUREE_MIN + i);
-const ans = (n) => `${n} an${n > 1 ? 's' : ''}`;
+const ans = (n) => pluriel(n, 'an');
 
-const parts = (n) => `${n} part${n > 1 ? 's' : ''}`;
+const parts = (n) => pluriel(n, 'part');
+
+const ENTIER = new Intl.NumberFormat('fr-FR');
 
 // Décote = réduction par rapport au prix en pleine propriété : celle du référentiel en
 // nue-propriété, son complément en usufruit
@@ -127,6 +131,12 @@ function Messages({ resultat, type }) {
           Saisissez un nombre entier de parts, au moins 1
         </p>
       );
+    case 'partsTropNombreuses':
+      return (
+        <output className="simulation__avertissement">
+          Saisissez au plus {ENTIER.format(resultat.maximum)} parts
+        </output>
+      );
     case 'nonCommunique':
       return (
         <p className="simulation__avertissement" role="status">
@@ -156,8 +166,11 @@ function Messages({ resultat, type }) {
 
 // Nombre de parts : saisie libre (chiffres seulement) ou flèches pour ajouter / retirer une
 // part (décision BA). Vide par défaut ; la flèche du bas s'arrête à 1.
-function ChampParts({ id, actif, parts, changer }) {
+// AN-35 : au plus PARTS_MAX parts ; au-delà, champ signalé invalide et message sous la ligne,
+// la flèche du haut s'arrête au plafond.
+function ChampParts({ id, actif, parts, changer, invalide }) {
   const nombre = Number(parts) || 0;
+  const plus = () => String(Math.min(PARTS_MAX, nombre + 1));
   return (
     <div className="simulation__compteur">
       <input
@@ -165,12 +178,13 @@ function ChampParts({ id, actif, parts, changer }) {
         inputMode="numeric"
         disabled={!actif}
         placeholder="—"
+        aria-invalid={invalide || undefined}
         value={actif ? parts : ''}
         onChange={(e) => changer(e.target.value.replace(/\D/g, ''))}
         onKeyDown={(e) => {
           if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault();
-            changer(String(e.key === 'ArrowUp' ? nombre + 1 : Math.max(1, nombre - 1)));
+            changer(e.key === 'ArrowUp' ? plus() : String(Math.max(1, nombre - 1)));
           }
         }}
       />
@@ -178,8 +192,8 @@ function ChampParts({ id, actif, parts, changer }) {
         <button
           type="button"
           aria-label="Ajouter une part"
-          disabled={!actif}
-          onClick={() => changer(String(nombre + 1))}
+          disabled={!actif || nombre >= PARTS_MAX}
+          onClick={() => changer(plus())}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 15l6-6 6 6" />
@@ -227,6 +241,7 @@ function LigneSimulation({ numero, ligne, scpi, scpis, resultat, changer, retire
             id={`${id}-parts`}
             actif={Boolean(scpi)}
             parts={ligne.parts}
+            invalide={['partsInvalides', 'partsTropNombreuses'].includes(resultat.etat)}
             changer={(valeur) => changer({ ...ligne, parts: valeur })}
           />
         </div>

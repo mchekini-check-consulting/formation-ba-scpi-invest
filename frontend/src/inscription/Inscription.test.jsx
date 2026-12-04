@@ -106,6 +106,8 @@ describe('Inscription', () => {
       [...regles.querySelectorAll('li')].find((li) => li.textContent.includes(libelle));
     expect(regle('Au moins 12 caractères').className).toBe('regle regle--ko');
     expect(regle('Au moins une minuscule').className).toBe('regle regle--ok');
+    // AN-29 : « abc » est courant mais ne respecte pas les règles de format
+    expect(texte()).not.toContain('Ce mot de passe est trop courant');
 
     saisir('Mot de passe', 'Tr0p Bien!Choisi');
     expect(texte()).toContain('Le mot de passe ne doit pas contenir d’espace');

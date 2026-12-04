@@ -1,3 +1,4 @@
+import type { DepotAccuses } from './kafka/accuses.js';
 import type { Boite } from './kafka/boite.js';
 import type { DepotDecisions } from './kafka/decisions.js';
 import type { DepotPrelevements } from './kafka/prelevements.js';
@@ -6,7 +7,7 @@ import type { DepotVirements } from './kafka/virements.js';
 import { nomErreur } from './logging/logger.js';
 
 // Outil de test « Remettre à zéro les données de test » (dev et poste, écran « Boîte de la
-// SCPI ») : la SCPI simulée efface ses décisions envoyées, ses virements reçus et (US-18)
+// SCPI ») : la SCPI simulée efface ses accusés (AN-46) et décisions envoyés, ses virements reçus et (US-18)
 // ses prélèvements et revenus envoyés, vide sa boîte de réception et ses mandats (mémoire) et efface
 // les messages Kafka du parcours de souscription et des versements programmés
 // (kafka/purge.ts). Kafka désactivé : seules la base et la mémoire sont vidées. Échec de
@@ -18,6 +19,7 @@ export type ResultatKafka =
   | { active: true; erreur: string };
 
 export type RemiseAZero = {
+  accuses: number;
   decisions: number;
   virements: number;
   prelevements: number;
@@ -28,6 +30,7 @@ export type RemiseAZero = {
 };
 
 export function creerRemiseAZero(dependances: {
+  accuses: Pick<DepotAccuses, 'vider'>;
   decisions: Pick<DepotDecisions, 'vider'>;
   virements: Pick<DepotVirements, 'vider'>;
   prelevements: Pick<DepotPrelevements, 'vider'>;
@@ -37,7 +40,8 @@ export function creerRemiseAZero(dependances: {
   // Effacement des messages Kafka ; null sans Kafka
   purger: (() => Promise<Record<string, number>>) | null;
 }) {
-  const { decisions, virements, prelevements, revenus, boite, mandats, purger } = dependances;
+  const { accuses, decisions, virements, prelevements, revenus, boite, mandats, purger } =
+    dependances;
 
   async function effacerKafka(): Promise<ResultatKafka> {
     if (!purger) return { active: false };
@@ -52,6 +56,7 @@ export function creerRemiseAZero(dependances: {
   return {
     async remettreAZero(): Promise<RemiseAZero> {
       const resultat = {
+        accuses: await accuses.vider(),
         decisions: await decisions.vider(),
         virements: await virements.vider(),
         prelevements: await prelevements.vider(),

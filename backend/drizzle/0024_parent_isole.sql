@@ -1,0 +1,1 @@
+ALTER TABLE "information_fiscale" ADD COLUMN "parent_isole" boolean DEFAULT false NOT NULL;

@@ -169,6 +169,13 @@
       "when": 1796250851007,
       "tag": "0023_sour_silverclaw",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796416357366,
+      "tag": "0024_parent_isole",
+      "breakpoints": true
     }
   ]
 }

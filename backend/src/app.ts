@@ -1,6 +1,6 @@
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import type { Logger } from 'pino';
-import { errorHandler, requestLogger } from './logging/controller.js';
+import { errorHandler, notFoundHandler, requestLogger } from './logging/controller.js';
 import { logger } from './logging/logger.js';
 
 // Vérifie que la base répond (select 1) ; injectée pour les tests unitaires
@@ -40,6 +40,8 @@ export function createApp(ping: Ping, log: Logger = logger, modules: Modules = {
     app.use(routeur);
   }
 
+  // Route inconnue puis erreurs : toujours une réponse JSON neutre (AN-37)
+  app.use(notFoundHandler());
   app.use(errorHandler(log));
   return app;
 }

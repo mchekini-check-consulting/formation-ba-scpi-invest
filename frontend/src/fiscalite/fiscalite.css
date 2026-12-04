@@ -144,6 +144,13 @@
   background: var(--sable);
 }
 
+/* Groupe de boutons en <fieldset> : sans la marge, la bordure ni la largeur minimale du navigateur */
+fieldset.fiscalite__segments {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+}
+
 .fiscalite__segments button {
   min-height: 46px;
   padding: 0 18px;

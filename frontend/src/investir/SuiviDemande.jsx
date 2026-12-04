@@ -17,7 +17,9 @@ import { formaterEuros, NON_COMMUNIQUE } from '../utils/format.js';
 import { lireDemande } from './api.js';
 import {
   AUCUNE_ACTION,
+  aujourdhuiParis,
   consignesProchaineEtape,
+  DEMANDE_TRANSMISE,
   etapesFrise,
   formaterDate,
   libelleStatut,
@@ -39,10 +41,12 @@ function copierTexte(texte) {
 
 const ETATS_ETAPE = { franchie: 'Franchie', en_cours: 'Étape en cours', a_venir: 'À venir' };
 
-// Date connue d'une étape franchie : demande (envoyée), accusé de réception (reçue)
+// Date connue d'une étape franchie : demande (envoyée), accusé de réception (reçue),
+// acceptation par la SCPI (AN-50)
 function dateEtape(id, dossier) {
   if (id === 'demande_envoyee') return dossier.demandeLe;
   if (id === 'demande_recue') return dossier.accuseReceptionLe;
+  if (id === 'acceptee_attente_paiement') return dossier.accepteeLe;
   return null;
 }
 
@@ -56,7 +60,7 @@ function Frise({ dossier }) {
         Avancement de ma demande
       </h2>
       <ol className="investir__frise">
-        {etapesFrise(dossier.statut).map((etape) => {
+        {etapesFrise(dossier).map((etape) => {
           const date = etape.etat === 'franchie' ? dateEtape(etape.id, dossier) : null;
           return (
             <li
@@ -104,13 +108,14 @@ function Entete({ id, icone, ton, surtitre, titre }) {
   );
 }
 
-function ProchaineEtape({ statut }) {
+function ProchaineEtape({ dossier, aujourdHui }) {
+  const { statut } = dossier;
   return (
     <section className="suivi__carte" aria-labelledby="prochaine-etape">
       <Entete id="prochaine-etape" icone="suite" ton="violet" titre="Prochaine étape" />
       <p className="suivi__texte">{texteProchaineEtape(statut)}</p>
       <ol className="suivi__consignes">
-        {consignesProchaineEtape(statut).map((consigne, i) => (
+        {consignesProchaineEtape(dossier, aujourdHui).map((consigne, i) => (
           <li key={consigne}>
             <span className="suivi__numero" aria-hidden="true">
               {i + 1}
@@ -293,9 +298,7 @@ function CarteStatut({ dossier, copier }) {
         ton: 'bleu',
         surtitre: 'Où en est votre demande',
         titre:
-          dossier.statut === 'demande_envoyee'
-            ? 'Votre demande a été transmise'
-            : libelleStatut(dossier.statut),
+          dossier.statut === 'demande_envoyee' ? DEMANDE_TRANSMISE : libelleStatut(dossier.statut),
       });
       corps = (
         <>
@@ -363,6 +366,8 @@ export default function SuiviDemande({
   allerA = naviguer,
   chargerIdentite,
   copier = copierTexte,
+  // Jour de référence (AAAA-MM-JJ, heure de Paris) : jouissance passée ou à venir (AN-50)
+  aujourdHui = aujourdhuiParis(),
 }) {
   const { id } = useParams();
   const [etat, setEtat] = useState({ id: null, dossier: null, erreur: '' });
@@ -420,7 +425,7 @@ export default function SuiviDemande({
         <div className="fiche investir">
           <Frise dossier={dossier} />
           <div className="suivi__cartes">
-            <ProchaineEtape statut={dossier.statut} />
+            <ProchaineEtape dossier={dossier} aujourdHui={aujourdHui} />
             <CarteStatut dossier={dossier} copier={copier} />
             <Dossier dossier={dossier} />
           </div>

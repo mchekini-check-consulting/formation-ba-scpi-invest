@@ -5,11 +5,12 @@ import { captureLogs } from '../logging/capture.js';
 import { creerEnvoiAccuses } from './accuses.js';
 import { creerBoite } from './boite.js';
 import {
+  depotAccusesMemoire,
   depotDecisionsMemoire,
   depotPrelevementsMemoire,
   depotRevenusMemoire,
 } from '../db/depot-memoire.js';
-import { creerEnvoiDecisions } from './decisions.js';
+import { creerEnvoiDecisions, MOTIF_OBLIGATOIRE, SANS_ACCUSE } from './decisions.js';
 import { creerEnvoiPrelevements } from './prelevements.js';
 import { creerVersementRevenus } from './revenus.js';
 import { routesBoite } from './routes.js';
@@ -101,6 +102,7 @@ const VIREMENT: VirementRecu = {
 };
 
 const REMISE = {
+  accuses: 2,
   decisions: 2,
   virements: 1,
   prelevements: 4,
@@ -123,16 +125,47 @@ describe('POST /remise-a-zero (dev)', () => {
 });
 
 const publier = vi.fn().mockResolvedValue(undefined);
-const envoi = creerEnvoiAccuses(publier, 'scpi.souscription.accuse-reception.v1');
+const accusesEnvoyes = depotAccusesMemoire();
+const envoi = creerEnvoiAccuses(publier, 'scpi.souscription.accuse-reception.v1', accusesEnvoyes);
 const decisions = creerEnvoiDecisions(
   publier,
   'scpi.souscription.decision.v1',
   depotDecisionsMemoire(),
   () => null,
+  accusesEnvoyes,
 );
+// AN-46 : la décision suppose l'accusé de réception du dossier déjà envoyé
+const accuser = (idDossier: string) =>
+  request(application())
+    .post('/accuses')
+    .set('Host', DEV)
+    .send({ idDossier, variante: 'normal' })
+    .expect(201);
 
 describe('POST /decisions (US-14, dev)', () => {
-  it('refus avec motif : 201 avec le message publié', async () => {
+  it('AN-46 : refus sans accusé de réception : 409 avec le message, rien publié', async () => {
+    publier.mockClear();
+    const res = await request(application())
+      .post('/decisions')
+      .set('Host', DEV)
+      .send({ idDossier: 'BS-2026-000004', variante: 'refusee', libelleMotif: 'KYC incomplet' })
+      .expect(409);
+    expect(res.body.message).toBe(SANS_ACCUSE);
+    expect(publier).not.toHaveBeenCalled();
+  });
+
+  it('AN-46 : refus sans motif : 400 avec le message', async () => {
+    await accuser('BS-2026-000005');
+    const res = await request(application())
+      .post('/decisions')
+      .set('Host', DEV)
+      .send({ idDossier: 'BS-2026-000005', variante: 'refusee', libelleMotif: '  ' })
+      .expect(400);
+    expect(res.body.message).toBe(MOTIF_OBLIGATOIRE);
+  });
+
+  it('refus avec motif après l’accusé : 201 avec le message publié', async () => {
+    await accuser('BS-2026-000001');
     const res = await request(application())
       .post('/decisions')
       .set('Host', DEV)
@@ -160,6 +193,7 @@ describe('POST /decisions (US-14, dev)', () => {
   });
 
   it('acceptation d’un dossier absent de la boîte : 409 avec le message', async () => {
+    await accuser('BS-2026-000003');
     const res = await request(application())
       .post('/decisions')
       .set('Host', DEV)
@@ -187,6 +221,16 @@ describe('POST /decisions (US-14, dev)', () => {
 });
 
 describe('POST /accuses (US-13, dev)', () => {
+  it('AN-46 : accusé envoyé, affiché par GET /messages', async () => {
+    const res = await accuser('BS-2026-000006');
+    const boite = await request(application()).get('/messages').set('Host', DEV).expect(200);
+    expect(boite.body.accuses['BS-2026-000006']).toEqual({
+      idMessage: res.body.message.idMessage,
+      dateReception: res.body.message.dateReception,
+      envoyeLe: expect.any(String),
+    });
+  });
+
   it('envoie l’accusé : 201 avec le message publié', async () => {
     const res = await request(application())
       .post('/accuses')
@@ -240,6 +284,7 @@ describe('GET /messages (boîte de réception, dev)', () => {
         kafka: ETAT,
         compteurs: { lus: 1, doublons: 0, invalides: 0 },
         messages: [{ cle: 'BS-2026-000001', message: { idDossier: 'BS-2026-000001' } }],
+        accuses: expect.any(Object),
         virements: [VIREMENT],
         mandats: [expect.objectContaining({ idVersement: 'V-2002', codeScpi: 'TREU' })],
         prelevements: { 'V-2002': { prochaineEcheance: '2026-12-05', envoyes: [] } },

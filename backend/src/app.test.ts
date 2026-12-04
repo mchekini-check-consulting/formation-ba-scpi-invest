@@ -29,4 +29,9 @@ describe('app', () => {
     const res = await request(createApp(ping, captureLogs().log)).get('/health').expect(503);
     expect(res.body).toEqual({ status: 'ko' });
   });
+
+  it('route inconnue : 404 JSON neutre (AN-37)', async () => {
+    const res = await request(createApp(vi.fn(), captureLogs().log)).get('/demandes').expect(404);
+    expect(res.body).toEqual({ message: 'introuvable' });
+  });
 });

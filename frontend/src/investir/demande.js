@@ -1,6 +1,7 @@
 // Règles de l'écran « Investir » (US-11, SCPI-259), refaites par le backend
 // (backend/src/demandes/service.ts) : l'écran ne fait que guider la saisie.
 import { formaterEuros } from '../utils/format.js';
+import { pluriel } from '../utils/pluriel.js';
 
 export const TYPES = [
   {
@@ -23,7 +24,8 @@ export const STATUTS = {
   demande_recue: 'Demande reçue',
   acceptee_attente_paiement: 'Acceptée, en attente de paiement',
   refusee: 'Refusée',
-  investissement_actif: 'Investissement actif',
+  // AN-50 : libellé du statut C2
+  investissement_actif: 'Paiement reçu, investissement actif',
 };
 
 export const PARTS_INVALIDES = 'Saisissez un nombre entier de parts supérieur à 0.';
@@ -58,7 +60,7 @@ export const typePropose = (fiche, type) =>
   type === 'pleine_propriete' || dureesProposees(fiche).length > 0;
 
 // « 1 an », « 10 ans »
-export const libelleDuree = (duree) => `${duree} ${duree > 1 ? 'ans' : 'an'}`;
+export const libelleDuree = (duree) => pluriel(duree, 'an');
 
 // Prix d'une part pour le type et la durée choisis ; null s'il n'est pas connu
 export function prixPartChoisi(fiche, type = 'pleine_propriete', duree = null) {
@@ -97,7 +99,7 @@ export function evaluer(parts, fiche, type = 'pleine_propriete', duree = null) {
 // prix : prix d'une part payé (après décote en nue-propriété ou en usufruit)
 export function messageMinimum(fiche, prix = fiche.prixPart?.valeur) {
   const parts = prix > 0 ? Math.ceil(fiche.minimum / prix) : fiche.minimumParts;
-  return `Le minimum à investir pour cette SCPI est de ${formaterEuros(fiche.minimum)}, soit ${parts} parts.`;
+  return `Le minimum à investir pour cette SCPI est de ${formaterEuros(fiche.minimum)}, soit ${pluriel(parts, 'part')}.`;
 }
 
 // Nombre de parts proposé à l'ouverture : celui du minimum (1 sans minimum connu)
@@ -109,6 +111,8 @@ export function partsInitiales(fiche) {
 export function formaterDate(iso) {
   return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris' }).format(new Date(iso));
 }
+
+const PARTS_A_VOTRE_NOM = 'Vos parts sont à votre nom depuis la date d’entrée en jouissance.';
 
 // US-16 (SCPI-264), règle 2 : étapes du parcours C2, dans l'ordre. Un dossier refusé
 // s'arrête à « Refusée », juste après « Demande reçue ».
@@ -122,8 +126,17 @@ const PARCOURS_REFUSE = ['demande_envoyee', 'demande_recue', 'refusee'];
 
 // Frise du suivi : chaque étape avec son état, franchie, en_cours (le statut du dossier)
 // ou a_venir. Statut inconnu : toutes les étapes à venir.
-export function etapesFrise(statut) {
-  const etapes = statut === 'refusee' ? PARCOURS_REFUSE : PARCOURS;
+// AN-46 : la frise ne montre que les étapes réellement franchies. Un dossier décidé sans
+// accusé de réception (décision reçue sur « Demande envoyée ») passe directement de
+// « Demande envoyée » à sa décision : « Demande reçue » n'y figure pas.
+// dossier : { statut, accuseReceptionLe } (ou le statut seul, avec accusé supposé)
+export function etapesFrise(dossier) {
+  const { statut, accuseReceptionLe } =
+    typeof dossier === 'string' ? { statut: dossier, accuseReceptionLe: true } : dossier;
+  const parcours = statut === 'refusee' ? PARCOURS_REFUSE : PARCOURS;
+  const sansAccuse =
+    !accuseReceptionLe && parcours.indexOf(statut) > parcours.indexOf('demande_recue');
+  const etapes = sansAccuse ? parcours.filter((id) => id !== 'demande_recue') : parcours;
   const courante = etapes.indexOf(statut);
   return etapes.map((id, i) => {
     let etat = 'a_venir';
@@ -172,14 +185,37 @@ export const PROCHAINE_ETAPE = {
   },
   investissement_actif: {
     texte: 'Cette demande est terminée : il n’y a plus rien à faire.',
-    consignes: [
-      'Vos parts sont à votre nom depuis la date d’entrée en jouissance.',
-      'Vous pouvez investir dans une autre SCPI du catalogue.',
-    ],
+    consignes: [PARTS_A_VOTRE_NOM, 'Vous pouvez investir dans une autre SCPI du catalogue.'],
   },
 };
 
 export const texteProchaineEtape = (statut) => PROCHAINE_ETAPE[statut]?.texte ?? '';
-export const consignesProchaineEtape = (statut) => PROCHAINE_ETAPE[statut]?.consignes ?? [];
+
+// Jour d'aujourd'hui à Paris, AAAA-MM-JJ
+export const aujourdhuiParis = (maintenant = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(maintenant);
+
+// AN-50 : la date d'entrée en jouissance peut être future (paiement reçu avant elle)
+function partsAVotreNom(jouissanceLe, aujourdhui) {
+  if (!jouissanceLe) return PARTS_A_VOTRE_NOM;
+  const date = formaterDate(jouissanceLe);
+  return jouissanceLe > aujourdhui
+    ? `Vos parts entrent en jouissance à partir du ${date} : elles produiront des revenus à partir de cette date.`
+    : `Vos parts sont à votre nom depuis le ${date}, date d’entrée en jouissance.`;
+}
+
+// dossier : { statut, jouissanceLe } (ou le statut seul) ; aujourdhui : AAAA-MM-JJ
+export function consignesProchaineEtape(dossier, aujourdhui = aujourdhuiParis()) {
+  const { statut, jouissanceLe } = typeof dossier === 'string' ? { statut: dossier } : dossier;
+  const consignes = PROCHAINE_ETAPE[statut]?.consignes ?? [];
+  if (statut !== 'investissement_actif') return consignes;
+  return consignes.map((c) =>
+    c === PARTS_A_VOTRE_NOM ? partsAVotreNom(jouissanceLe, aujourdhui) : c,
+  );
+}
 
 export const AUCUNE_ACTION = 'Aucune action de votre part n’est nécessaire pour le moment.';
+
+// SCPI-259 RG6 (AN-40) : message de la demande envoyée, mot pour mot
+export const DEMANDE_TRANSMISE =
+  'Votre demande a été transmise à la SCPI. Vous serez informé par mail de sa décision.';
