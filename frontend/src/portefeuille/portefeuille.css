@@ -18,11 +18,6 @@
   }
 }
 
-/* US-19 (demande du BA) : bandeau plus haut que celui de la Fiche */
-.portefeuille__bandeau {
-  padding-block: 40px 48px;
-}
-
 .portefeuille__bandeau .fiche__identite {
   align-items: center;
 }

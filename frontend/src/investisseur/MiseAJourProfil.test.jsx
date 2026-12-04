@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErreurApi } from '../auth.js';
 import MiseAJourProfil from './MiseAJourProfil.jsx';
@@ -35,12 +35,16 @@ async function afficher({
   valider = vi.fn().mockResolvedValue({ profil: 'prudent', avertissements: ['horizon'] }),
   allerA = vi.fn(),
   seDeconnecter = vi.fn().mockResolvedValue(undefined),
+  lireProfilActuel = vi
+    .fn()
+    .mockResolvedValue({ profil: 'equilibre', valideLe: '2026-12-01T09:30:00.000Z' }),
 } = {}) {
   await act(async () => {
     render(
       <MiseAJourProfil
         lire={lire}
         valider={valider}
+        lireProfilActuel={lireProfilActuel}
         allerA={allerA}
         seDeconnecter={seDeconnecter}
         chargerIdentite={IDENTITE}
@@ -51,6 +55,12 @@ async function afficher({
 }
 
 const texte = () => document.body.textContent;
+const bandeau = () => screen.getByRole('heading', { level: 1 }).closest('header');
+// Chiffre clé « Étape k / N » du bandeau ; null s'il n'est pas affiché
+const etapeDuBandeau = () => {
+  const libelle = within(bandeau()).queryByText('Étape');
+  return libelle ? libelle.nextElementSibling.textContent : null;
+};
 
 async function cliquer(nom) {
   await act(async () => {
@@ -76,6 +86,51 @@ describe('Mise à jour du profil investisseur (US-05d)', () => {
     expect(screen.queryByRole('complementary', { name: 'Rappel' })).toBeNull();
   });
 
+  it('bandeau : retour, profil actuel, avertissement, pastilles, étape et abandon', async () => {
+    await afficher();
+    const b = bandeau();
+    const retour = within(b).getByRole('link', { name: /Retour à mon profil/ });
+    expect(retour.getAttribute('href')).toBe('/profil');
+    expect(b.textContent).toContain('Profil actuel · Équilibré, validé le 1 décembre 2026');
+    expect(b.textContent).toContain(
+      'Votre profil actuel reste actif tant que vous n’avez pas validé le nouveau.',
+    );
+    expect(
+      within(within(b).getByRole('list', { name: 'Résumé' }))
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      '5 étapes',
+      'Réponses actuelles pré-remplies',
+      'Rien n’est enregistré avant la validation',
+    ]);
+    expect(etapeDuBandeau()).toBe('1 / 5');
+    expect(within(b).getByRole('button', { name: 'Abandonner la mise à jour' })).toBeTruthy();
+    // L'ancien encadré d'avertissement a disparu
+    expect(screen.queryByRole('note')).toBeNull();
+
+    await cliquer('Suivant');
+    expect(etapeDuBandeau()).toBe('2 / 5');
+    for (let i = 0; i < 4; i += 1) await cliquer('Suivant');
+    // Récapitulatif : plus d'étape en chiffre clé
+    expect(etapeDuBandeau()).toBeNull();
+  });
+
+  it('bandeau : profil actuel inconnu ou illisible -> pas de surtitre', async () => {
+    await afficher({ lireProfilActuel: vi.fn().mockRejectedValue(new Error('réseau')) });
+    expect(bandeau().textContent).not.toContain('Profil actuel');
+    cleanup();
+    await afficher({ lireProfilActuel: vi.fn().mockResolvedValue({ profil: 'dynamique' }) });
+    expect(bandeau().textContent).toContain('Profil actuel · Dynamique');
+    expect(bandeau().textContent).not.toContain(', validé le');
+  });
+
+  it('chargement : bandeau sans étape', async () => {
+    await afficher({ lire: vi.fn().mockReturnValue(new Promise(() => {})) });
+    expect(etapeDuBandeau()).toBeNull();
+    expect(texte()).toContain('Chargement…');
+  });
+
   it('mêmes règles de saisie : réponse manquante -> message, on reste sur l’étape', async () => {
     await afficher();
     fireEvent.change(screen.getByLabelText('Épargne disponible à investir'), {
@@ -94,6 +149,19 @@ describe('Mise à jour du profil investisseur (US-05d)', () => {
     await cliquer('Précédent');
     expect(screen.getByRole('radio', { name: 'Plus de 200 k€' }).checked).toBe(true);
     expect(valider).not.toHaveBeenCalled();
+  });
+
+  it('après validation : le surtitre affiche le nouveau profil actuel', async () => {
+    const lireProfilActuel = vi
+      .fn()
+      .mockResolvedValueOnce({ profil: 'equilibre', valideLe: '2026-12-01T09:30:00.000Z' })
+      .mockResolvedValue({ profil: 'prudent', valideLe: '2026-12-04T09:30:00.000Z' });
+    await afficher({ lireProfilActuel });
+    await allerALaFin();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Je certifie/ }));
+    await cliquer('Valider');
+    expect(lireProfilActuel).toHaveBeenCalledTimes(2);
+    expect(bandeau().textContent).toContain('Profil actuel · Prudent, validé le 4 décembre 2026');
   });
 
   it('scénario 2 : récapitulatif, certification, validation, puis nouveau profil et page Profil', async () => {

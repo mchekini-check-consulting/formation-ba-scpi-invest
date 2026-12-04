@@ -84,7 +84,7 @@ function Bandeau({ scpis, filtre = false }) {
           )}
         </div>
         <div className="fiche__actions">
-          <LienInterne to="/catalogue" className="fiche__bouton fiche__bouton--principal">
+          <LienInterne to="/catalogue" className="fiche__bouton">
             Investir dans une SCPI
           </LienInterne>
           <LienInterne to="/versements/nouveau" className="fiche__bouton">

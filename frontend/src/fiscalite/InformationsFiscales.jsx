@@ -2,24 +2,29 @@
 // bas du menu (/fiscalite) : revenu net imposable annuel du foyer, situation familiale
 // (seul, en couple) et nombre d'enfants à charge, tous obligatoires.
 //   - « Enregistrer » : sauvegarde et confirme ; valeurs ré-affichées à la visite suivante ;
-//   - « Effacer mes informations » (seulement si des informations sont enregistrées) :
-//     suppression après confirmation, le formulaire redevient vide.
+//   - « Effacer mes informations » (dans le bandeau, seulement si des informations sont
+//     enregistrées) : suppression après confirmation, le formulaire redevient vide.
 // Indépendant du KYC : la situation familiale du KYC n'est pas reprise.
 // AN-34 : pour une personne seule avec au moins un enfant, question « Vivez-vous seul(e) avec
 // vos enfants ? » (parent isolé, case T : + 0,5 part), obligatoire quand elle est posée.
-// Mise en page (maquette D) : carte du formulaire, une ligne par information, et à droite le
-// récapitulatif « Votre foyer fiscal » (nombre de parts). AN-48 : il n'affiche que les
-// informations enregistrées (réponse du backend), jamais la saisie en cours : il change
-// seulement après « Enregistrer » réussi (avec son message) ou « Effacer ».
+// Mise en page (maquettes « en-têtes homogènes ») : bandeau commun (BandeauPage) avec le
+// résumé du foyer en pastilles (situation, enfants, parent isolé, TMI, taux moyen) et le
+// nombre de parts en chiffre clé ; dessous, la carte du formulaire, une ligne par
+// information (décision PO : plus de carte « Votre foyer fiscal »). AN-48 : le résumé
+// n'affiche que les informations enregistrées (réponse du backend), jamais la saisie en
+// cours : il change seulement après « Enregistrer » réussi (avec son message) ou « Effacer ».
 // US-07 (SCPI-256) : dessous, le bloc « Estimation fiscale de mes revenus de SCPI »
 // (EstimationFiscale.jsx), calculé à l'ouverture puis après chaque enregistrement ou
 // effacement (choix du BA : il reflète les informations enregistrées, pas la saisie).
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { deconnecter } from '../auth.js';
+import BandeauPage from '../navigation/BandeauPage.jsx';
 import Confirmation from '../navigation/Confirmation.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
+import { formaterTaux } from '../utils/format.js';
+import { pluriel } from '../utils/pluriel.js';
 import EstimationFiscale from './EstimationFiscale.jsx';
-import { estimerPortefeuille } from './estimation.js';
+import { estimerPortefeuille, libelleTmi } from './estimation.js';
 import {
   MESSAGE_EFFACEES,
   MESSAGE_ENREGISTREES,
@@ -69,54 +74,35 @@ function Ligne({ idLibelle, libelle, pour, aide, erreur, idErreur, children }) {
   );
 }
 
-// Récapitulatif « Votre foyer fiscal » : informations enregistrées (réponse du backend),
-// « — » partout s'il n'y en a pas (AN-48 : jamais la saisie en cours)
-function Recapitulatif({ informations }) {
-  const situation = SITUATIONS.find(({ valeur }) => valeur === informations?.situationFamiliale);
-  const enfants = informations?.nombreEnfants ?? 0;
-  const parentIsole = informations?.parentIsole === true;
-  const parts = informations
-    ? nombreParts(informations.situationFamiliale, enfants, parentIsole)
-    : null;
-  return (
-    <aside className="fiscalite__recap" aria-labelledby="titre-recap">
-      <h2 id="titre-recap" className="fiscalite__recap-titre">
-        Votre foyer fiscal
-      </h2>
-      <dl className="fiscalite__recap-valeurs">
-        <div>
-          <dt>Revenu net imposable</dt>
-          <dd>
-            {informations ? `${formaterRevenu(String(informations.revenuNetImposable))} €` : '—'}
-          </dd>
-        </div>
-        <div>
-          <dt>Situation</dt>
-          <dd>{situation?.libelle ?? '—'}</dd>
-        </div>
-        <div>
-          <dt>Enfants à charge</dt>
-          <dd>{situation ? enfants : '—'}</dd>
-        </div>
-        {informations && parentIsolePossible(informations.situationFamiliale, enfants) && (
-          <div>
-            <dt>Parent isolé</dt>
-            <dd>{parentIsole ? 'Oui' : 'Non'}</dd>
-          </div>
-        )}
-      </dl>
-      <p className="fiscalite__parts">
-        <strong>{parts === null ? '—' : parts.toLocaleString('fr-FR')}</strong>
-        <span>
-          {parts !== null && parts < 2 ? 'part de quotient familial' : 'parts de quotient familial'}
-        </span>
-      </p>
-      <p className="fiscalite__recap-note">
-        Ces valeurs serviront au calcul de l’estimation fiscale de vos revenus de SCPI (taux
-        marginal et taux moyen).
-      </p>
-    </aside>
-  );
+// Bandeau (maquette « en-têtes homogènes ») : résumé des informations ENREGISTRÉES
+// (AN-48 : jamais la saisie en cours) ; TMI et taux moyen viennent de l'estimation, calculée
+// sur ces mêmes informations, et ne sont affichés qu'une fois le calcul à jour.
+function resumeFiscal(informations, estimation) {
+  if (!informations) return { pastilles: [{ libelle: 'Non renseignées' }], chiffre: undefined };
+  const { situationFamiliale } = informations;
+  const enfants = informations.nombreEnfants ?? 0;
+  const parentIsole = informations.parentIsole === true;
+  const situation = SITUATIONS.find(({ valeur }) => valeur === situationFamiliale);
+  const pastilles = [];
+  if (situation) pastilles.push({ libelle: situation.libelle });
+  pastilles.push({ libelle: `${pluriel(enfants, 'enfant')} à charge` });
+  if (parentIsole && parentIsolePossible(situationFamiliale, enfants)) {
+    pastilles.push({ libelle: 'Parent isolé' });
+  }
+  const foyer = estimation?.avecInformations ? estimation.foyer : null;
+  if (foyer) {
+    const avecScpi = estimation.avecScpi ?? foyer;
+    pastilles.push({ libelle: `TMI ${libelleTmi(foyer.tmi, avecScpi.tmi)}` });
+    pastilles.push({ libelle: `Taux moyen ${formaterTaux(avecScpi.tauxMoyen)}` });
+  }
+  const parts = nombreParts(situationFamiliale, enfants, parentIsole);
+  return {
+    pastilles,
+    chiffre:
+      parts === null
+        ? undefined
+        : { libelle: 'Parts de quotient familial', valeur: parts.toLocaleString('fr-FR') },
+  };
 }
 
 export default function InformationsFiscales({
@@ -261,7 +247,7 @@ export default function InformationsFiscales({
   } else {
     contenu = (
       <>
-        {/* Carte et récapitulatif côte à côte, de même hauteur ; messages dessous */}
+        {/* Carte du formulaire ; messages dessous */}
         <div className="fiscalite">
           <form
             className="fiscalite__carte"
@@ -392,23 +378,11 @@ export default function InformationsFiscales({
                 </svg>
                 Données personnelles, utilisées uniquement pour cette estimation
               </p>
-              {enregistrees !== null && (
-                <button
-                  ref={boutonEffacer}
-                  type="button"
-                  className="fiscalite__effacer"
-                  disabled={envoiEnCours}
-                  onClick={() => setConfirmer(true)}
-                >
-                  Effacer mes informations
-                </button>
-              )}
               <button type="submit" className="fiscalite__enregistrer" disabled={envoiEnCours}>
                 {envoiEnCours ? 'Enregistrement…' : 'Enregistrer'}
               </button>
             </div>
           </form>
-          <Recapitulatif informations={enregistrees} />
         </div>
         {succes && (
           <p className="fiscalite__message fiscalite__message--succes" role="status">
@@ -425,17 +399,41 @@ export default function InformationsFiscales({
     );
   }
 
+  // Résumé du bandeau : rien pendant le chargement ou s'il a échoué ; TMI et taux moyen
+  // seulement quand l'estimation est à jour des informations enregistrées
+  const resume =
+    chargement || echecChargement
+      ? { pastilles: [], chiffre: undefined }
+      : resumeFiscal(enregistrees, estimation.etat === 'pret' ? estimation.valeur : null);
+
   return (
     <PageApplication
       titre={TITRE}
       actif="fiscalite"
       seDeconnecter={seDeconnecter}
       chargerIdentite={chargerIdentite}
+      bandeau={
+        <BandeauPage
+          titre={TITRE}
+          soustitre="Elles servent uniquement à estimer l’impôt sur vos revenus de SCPI, à partir de votre situation réelle."
+          pastilles={resume.pastilles}
+          chiffre={resume.chiffre}
+          actions={
+            enregistrees !== null && (
+              <button
+                ref={boutonEffacer}
+                type="button"
+                className="fiche__bouton"
+                disabled={envoiEnCours}
+                onClick={() => setConfirmer(true)}
+              >
+                Effacer mes informations
+              </button>
+            )
+          }
+        />
+      }
     >
-      <p className="fiscalite__intro">
-        Elles servent uniquement à estimer l’impôt sur vos revenus de SCPI, à partir de votre
-        situation réelle.
-      </p>
       {contenu}
       {confirmer && (
         <Confirmation

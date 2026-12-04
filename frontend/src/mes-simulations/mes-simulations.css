@@ -1,4 +1,4 @@
-/* Simulations enregistrées : en-tête de l'écran Simuler, fenêtre « Enregistrer la
+/* Simulations enregistrées : fenêtre « Enregistrer la
    simulation », écran « Mes simulations » et son état vide. Couleurs, rayons et polices :
    variables de index.css et compte.css ; boutons, champs et fenêtre : classes existantes
    (compte__bouton, champ, confirmation__*). */
@@ -12,38 +12,6 @@
   stroke-linejoin: round;
 }
 
-/* En-tête de l'écran Simuler : fil d'Ariane et titre à gauche, boutons à droite */
-.entete-simulation {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 24px;
-}
-
-.entete-simulation .application__titre {
-  margin-bottom: 0;
-}
-
-.entete-simulation__ariane {
-  margin-bottom: 4px;
-  font-size: 13px;
-  color: var(--encre-douce);
-}
-
-.entete-simulation__ariane a {
-  color: var(--bleu-vif);
-}
-
-.entete-simulation__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.entete-simulation__actions .compte__bouton,
-.mes-simulations__entete .compte__bouton,
 .mes-simulations__actions .compte__bouton,
 .etat-vide .compte__bouton {
   display: inline-flex;
@@ -181,27 +149,11 @@
 }
 
 /* Écran « Mes simulations » */
-.mes-simulations__entete {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin: -12px 0 20px;
-}
-
-.mes-simulations__sous-titre {
-  margin: 0;
-  font-size: 15px;
-  color: var(--encre-douce);
-}
-
 .mes-simulations__outils {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  margin-bottom: 20px;
 }
 
 .mes-simulations__outils .recherche-scpi {

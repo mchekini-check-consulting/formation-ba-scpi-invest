@@ -1,23 +1,10 @@
 /* Écrans « Investir » et « Suivi de ma demande » (US-11) : maquette validée par le BA, sur
    le modèle de la Fiche (fiche.css : bandeau, chiffres clés, cartes blanches, lignes). */
 
-/* --- Montant dans le bandeau (à la place du taux de la Fiche) ----------- */
+/* Bandeau : composant commun navigation/BandeauPage.jsx ; pastille du statut
+   (fiche__pastille--statut, fiche.css) déclinée par statut plus bas (suivi). */
 
-.investir__total {
-  align-items: flex-end;
-}
-
-.fiche__pastilles li.investir__statut {
-  background: #5eead4;
-  color: #0f1f45;
-  font-weight: 700;
-}
-
-/* --- Rappel et colonnes -------------------------------------------------- */
-
-.investir__chiffres {
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-}
+/* --- Colonnes ------------------------------------------------------------ */
 
 .investir__colonnes {
   display: grid;
@@ -347,18 +334,18 @@
    tuiles d'icône en dégradé comme les chiffres clés. Sur petit écran, les cartes s'empilent. */
 
 /* Pastille du statut dans le bandeau, couleur selon le statut */
-.fiche__pastilles li.investir__statut--demande_envoyee,
-.fiche__pastilles li.investir__statut--demande_recue {
+.fiche__pastilles li.fiche__pastille--statut.investir__statut--demande_envoyee,
+.fiche__pastilles li.fiche__pastille--statut.investir__statut--demande_recue {
   background: rgb(255 255 255 / 16%);
   color: #e3ebff;
 }
 
-.fiche__pastilles li.investir__statut--refusee {
+.fiche__pastilles li.fiche__pastille--statut.investir__statut--refusee {
   background: #ffd1e1;
   color: #8a1240;
 }
 
-.fiche__pastilles li.investir__statut--investissement_actif {
+.fiche__pastilles li.fiche__pastille--statut.investir__statut--investissement_actif {
   background: linear-gradient(90deg, #5eead4, #38bdf8);
 }
 

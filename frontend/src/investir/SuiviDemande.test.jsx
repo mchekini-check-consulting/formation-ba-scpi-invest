@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErreurApi } from '../auth.js';
@@ -79,7 +79,7 @@ const dates = () =>
 const consignes = () =>
   [...document.querySelectorAll('.suivi__consignes li')].map((li) => li.textContent);
 const montant = () => espaces(document.querySelector('.suivi__montant').textContent);
-const pastille = () => document.querySelector('.investir__statut');
+const pastille = () => document.querySelector('.fiche__pastille--statut');
 
 // Les trois cartes de l'écran unique sont là, quel que soit le statut
 function attendreEcranComplet() {
@@ -109,6 +109,36 @@ describe('suivi d’une demande : chargement et erreurs', () => {
   });
 });
 
+describe('bandeau du suivi (maquette « en-têtes homogènes »)', () => {
+  it('statut, parts et date en pastilles, montant, retour au portefeuille et actions', async () => {
+    await afficher();
+    const pastilles = within(screen.getByRole('list', { name: 'Résumé' }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+    expect(pastilles).toEqual([
+      'Demande envoyée',
+      '5 parts · Pleine propriété',
+      'Demandée le 24/11/2026',
+    ]);
+    expect(texte()).toContain('Montant de votre demande');
+    expect(screen.getByRole('link', { name: /Retour au portefeuille/ }).getAttribute('href')).toBe(
+      '/portefeuille',
+    );
+    expect(
+      screen.getByRole('link', { name: 'Voir la fiche SCPI Exemple' }).getAttribute('href'),
+    ).toBe('/catalogue/7');
+    expect(
+      screen.getByRole('link', { name: 'Investir dans une autre SCPI' }).getAttribute('href'),
+    ).toBe('/catalogue');
+  });
+
+  it('une seule part, société de gestion non communiquée', async () => {
+    await afficher({ lire: lire({ ...DOSSIER, nombreParts: 1, gerant: null }) });
+    expect(texte()).toContain('1 part · Pleine propriété');
+    expect(texte()).toContain('Société de gestion Non communiqué');
+  });
+});
+
 describe('un seul écran pour toutes les étapes (correction de l’US-16)', () => {
   it('juste après « Valider ma demande » : le même écran complet', async () => {
     const props = await afficher({ transmise: true });
@@ -117,7 +147,7 @@ describe('un seul écran pour toutes les étapes (correction de l’US-16)', () 
     expect(
       screen.getByRole('heading', { level: 1, name: 'Suivi de ma demande · SCPI Exemple' }),
     ).toBeTruthy();
-    expect(texte()).toContain('Société de gestion · Gestion Exemple');
+    expect(texte()).toContain('Dossier BS-2026-000042 · Société de gestion Gestion Exemple');
     // AN-40 : message de la RG6 (SCPI-259), mot pour mot
     expect(titreCentre()).toBe(
       'Votre demande a été transmise à la SCPI. Vous serez informé par mail de sa décision.',

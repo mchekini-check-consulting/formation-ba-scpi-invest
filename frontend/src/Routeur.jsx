@@ -85,7 +85,8 @@ export default function Routeur({ passer = formulairesPassables(), garde = {} })
     </RedirigerSiConnecte>
   );
   // Changement d'écran animé (<ViewTransition>, réglages dans index.css) : l'écran
-  // quitté s'efface, le nouveau apparaît (sauf la fiche SCPI : navigation/transitions.js) ;
+  // quitté s'efface, le nouveau apparaît (sauf les écrans connectés, affichés directement :
+  // navigation/transitions.js) ;
   // un écran par adresse (key)
   const { pathname } = useLocation();
   // Dernier écran du parcours, pour y revenir après une reconnexion (destination.js)

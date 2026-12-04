@@ -1,87 +1,5 @@
 /* Catalogue des SCPI (US-08) : couleurs de compte.css (variables de .compte) */
 
-/* Titre remonté sur l'écran Catalogue seulement (moins d'espace au-dessus) */
-.application__contenu:has(.catalogue__sous-titre) {
-  padding-top: 20px;
-}
-
-/* En-tête figé, sans fond coloré (même fond que la page, fin trait en bas) : titre et
-   sous-titre à gauche ; à droite, pastille du nombre de SCPI au-dessus de la date,
-   alignées en bas (maquette B) */
-.application__entete:has(.catalogue__sous-titre) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  column-gap: 24px;
-  margin-top: -20px;
-  padding-top: 22px;
-  padding-bottom: 18px;
-}
-
-.application__entete:has(.catalogue__sous-titre) .application__titre {
-  grid-column: 1;
-  margin: 0 0 4px;
-  color: #111;
-}
-
-/* Gris anthracite : lisible sur le fond beige */
-.catalogue__sous-titre {
-  grid-column: 1;
-  margin: 0;
-  font-size: 17px;
-  color: #333;
-}
-
-/* À droite du titre et du sous-titre : pastille du nombre de SCPI, date dessous */
-.catalogue__entete {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  margin: 0;
-}
-
-/* Petit écran : bloc d'infos repassé sous le sous-titre, aligné à gauche */
-@media (max-width: 700px) {
-  .application__entete:has(.catalogue__sous-titre) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .catalogue__entete {
-    grid-column: 1;
-    grid-row: auto;
-    align-items: flex-start;
-    margin-top: 12px;
-  }
-}
-
-/* Nombre de SCPI en pastille blanche bordée */
-.catalogue__total {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 6px 14px;
-  border: 1px solid var(--bordure);
-  border-radius: 999px;
-  background: #fff;
-  font-weight: 700;
-  font-size: 15px;
-  white-space: nowrap;
-  color: #111;
-}
-
-/* Date sous la pastille */
-.catalogue__maj {
-  margin: 0;
-  text-align: right;
-  font-size: 13px;
-  white-space: nowrap;
-  color: #555;
-}
-
 /* Une ligne : recherche (500 px) à gauche, « Filtres » et menu de tri tout à droite.
    Sur un écran étroit, les deux boutons passent sous la recherche, toujours à droite.
    Filtres actifs (.barre-filtres) sur la ligne suivante. */
@@ -90,7 +8,12 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 12px;
-  margin: 0 0 16px;
+  margin: 0;
+}
+
+/* Filtres actifs sous la ligne d'outils, toujours figés sous le bandeau */
+.application__outils .barre-filtres {
+  margin: 10px 0 0;
 }
 
 .catalogue__outils .recherche-scpi {
@@ -240,11 +163,6 @@
   flex: none;
   width: 16px;
   height: 16px;
-}
-
-.catalogue__total .scpi__icone {
-  width: 18px;
-  height: 18px;
 }
 
 .scpi__segments {

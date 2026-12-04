@@ -54,6 +54,11 @@ async function afficher(proprietes = {}) {
 }
 
 const carte = () => screen.getByRole('complementary', { name: 'Votre identité' });
+const bandeau = () => screen.getByRole('heading', { level: 1 }).closest('header');
+const pastilles = () =>
+  within(screen.getByRole('list', { name: 'Résumé' }))
+    .getAllByRole('listitem')
+    .map((li) => li.textContent);
 
 describe('Page Profil', () => {
   it('titre, entrée de la sidebar sélectionnée', async () => {
@@ -64,7 +69,7 @@ describe('Page Profil', () => {
     ).toBe('page');
   });
 
-  it('carte d’identité : initiales, nom, email, profil et état du dossier', async () => {
+  it('carte d’identité : initiales, nom, email et profil, sans les statuts du dossier', async () => {
     await afficher();
     const c = within(carte());
     expect(carte().querySelector('.profil__pastille').textContent).toBe('MC');
@@ -72,44 +77,78 @@ describe('Page Profil', () => {
     expect(c.getByText('m@x.fr')).toBeTruthy();
     expect(carte().querySelector('.profil__type').textContent).toBe('Équilibré');
     expect(carte().querySelector('.profil__curseur span').style.left).toBe('50%');
-    expect(c.getByText('✓ Validée le 2 novembre 2026')).toBeTruthy();
-    expect(c.getByText('✓ Validé le 4 novembre 2026')).toBeTruthy();
-    expect(c.getByText('✓ 3 / 3 déposées')).toBeTruthy();
+    // Statuts passés en pastilles du bandeau, bouton de mise à jour aussi
+    expect(c.queryByText(/Validée? le/)).toBeNull();
+    expect(c.queryByText(/déposées/)).toBeNull();
+    expect(c.queryByRole('link', { name: 'Mettre à jour mon profil' })).toBeNull();
   });
 
-  it('US-05d : bouton « Mettre à jour mon profil » sous le profil validé', async () => {
+  it('bandeau : surtitre, sous-titre, statuts en pastilles et profil en chiffre clé', async () => {
+    await afficher({
+      charger: vi.fn().mockResolvedValue({
+        ...DONNEES,
+        informations: {
+          email: 'm@x.fr',
+          reponses: DONNEES.kyc.reponses,
+          historique: [
+            { champ: 'telephone', modifieLe: '2026-11-20T10:00:00Z' },
+            { champ: 'email', modifieLe: '2026-11-25T10:00:00Z' },
+          ],
+        },
+      }),
+    });
+    const b = bandeau();
+    expect(b.textContent).toContain('Espace investisseur · Marie Curie');
+    expect(b.textContent).toContain('Modifiez un bloc à la fois');
+    expect(pastilles()).toEqual([
+      '✓ Connaissance client validée le 2 novembre 2026',
+      '✓ Profil investisseur validé le 4 novembre 2026',
+      '✓ Pièces justificatives 3 / 3',
+      'Mis à jour le 25 novembre 2026',
+    ]);
+    expect(within(b).getByText('Profil investisseur').nextElementSibling.textContent).toBe(
+      'Équilibré',
+    );
+  });
+
+  it('US-05d : « Mettre à jour mon profil » dans le bandeau, bouton contour', async () => {
     await afficher();
-    const lien = within(carte()).getByRole('link', { name: 'Mettre à jour mon profil' });
+    const lien = within(bandeau()).getByRole('link', { name: 'Mettre à jour mon profil' });
     expect(lien.getAttribute('href')).toBe('/profil-investisseur/mise-a-jour');
-    expect(lien.className).toBe('profil__mise-a-jour');
+    expect(lien.className).toBe('fiche__bouton');
     expect(carte().querySelector('.profil__rappel')).toBeNull();
   });
 
-  it('US-05d : profil à mettre à jour -> rappel dans la carte, bouton bleu, statut', async () => {
+  it('US-05d : profil à mettre à jour -> rappel dans la carte, bouton mis en avant, statut', async () => {
     const profil = { ...DONNEES.profil, aMettreAJour: true };
     await afficher({ charger: vi.fn().mockResolvedValue({ ...DONNEES, profil }) });
     expect(carte().querySelector('.profil__rappel').textContent).toContain(
       'Mettez-le à jour pour qu’il reflète votre situation actuelle.',
     );
-    const lien = within(carte()).getByRole('link', { name: 'Mettre à jour mon profil' });
-    expect(lien.className).toContain('profil__mise-a-jour--rappel');
-    expect(within(carte()).getByText('À mettre à jour · validé le 4 novembre 2026')).toBeTruthy();
+    const lien = within(bandeau()).getByRole('link', { name: 'Mettre à jour mon profil' });
+    expect(lien.className).toContain('fiche__bouton--principal');
+    const statut = within(bandeau()).getByText(
+      'Profil investisseur à mettre à jour · validé le 4 novembre 2026',
+    );
+    expect(statut.className).toBe('profil__a-faire');
   });
 
   it('une mise à jour par 24 heures : bouton grisé et date de la prochaine possible', async () => {
     const profil = { ...DONNEES.profil, miseAJourPossibleLe: '2026-11-14T14:30:00.000Z' };
     await afficher({ charger: vi.fn().mockResolvedValue({ ...DONNEES, profil }) });
-    expect(within(carte()).queryByRole('link', { name: 'Mettre à jour mon profil' })).toBeNull();
-    const bouton = within(carte()).getByRole('button', { name: 'Mettre à jour mon profil' });
+    expect(screen.queryByRole('link', { name: 'Mettre à jour mon profil' })).toBeNull();
+    const bouton = within(bandeau()).getByRole('button', { name: 'Mettre à jour mon profil' });
     expect(bouton.disabled).toBe(true);
-    expect(carte().textContent).toContain(
+    const explication = document.getElementById(bouton.getAttribute('aria-describedby'));
+    expect(explication.textContent).toBe(
       'Votre profil a été validé il y a moins de 24 heures. Nouvelle mise à jour possible le 14 novembre 2026 à 15:30.',
     );
   });
 
-  it('US-05d : pas de bouton tant que le profil n’est pas validé', async () => {
+  it('US-05d : pas de mise à jour tant que le profil n’est pas validé', async () => {
     await afficher({ charger: vi.fn().mockResolvedValue({ ...DONNEES, profil: null }) });
-    expect(within(carte()).queryByRole('link', { name: 'Mettre à jour mon profil' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Mettre à jour mon profil' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mettre à jour mon profil' })).toBeNull();
   });
 
   it('détail : rubriques du KYC et pièces justificatives', async () => {
@@ -129,8 +168,15 @@ describe('Page Profil', () => {
     });
     const lien = within(carte()).getByRole('link', { name: 'Compléter mon profil investisseur' });
     expect(lien.getAttribute('href')).toBe('/formulaire-investisseur');
-    expect(within(carte()).getByText('À compléter')).toBeTruthy();
-    expect(within(carte()).queryByText(/déposées/)).toBeNull();
+    expect(carte().textContent).toContain('Pas encore défini');
+    expect(bandeau().querySelector('.fiche__actions')).toBeNull();
+    expect(within(bandeau()).getByText('Profil investisseur').nextElementSibling.textContent).toBe(
+      'Pas encore défini',
+    );
+    expect(pastilles()).toEqual([
+      '✓ Connaissance client validée le 2 novembre 2026',
+      'Profil investisseur à compléter',
+    ]);
     expect(
       screen.getByText('La liste de vos pièces n’est pas disponible pour le moment.'),
     ).toBeTruthy();
@@ -140,7 +186,9 @@ describe('Page Profil', () => {
     await afficher({
       charger: vi.fn().mockResolvedValue({ ...DONNEES, pieces: DONNEES.pieces.slice(0, 2) }),
     });
-    expect(within(carte()).getByText('2 / 3 déposées').className).toBe('profil__attente');
+    expect(within(bandeau()).getByText('Pièces justificatives 2 / 3').className).toBe(
+      'profil__a-faire',
+    );
     expect(screen.getByText('Non fournie')).toBeTruthy();
   });
 
@@ -152,7 +200,8 @@ describe('Page Profil', () => {
       }),
     });
     expect(within(carte()).getByRole('heading', { level: 2 }).textContent).toBe('m@x.fr');
-    expect(within(carte()).getByText('✓ Validée')).toBeTruthy();
+    expect(pastilles()[0]).toBe('✓ Connaissance client validée');
+    expect(bandeau().textContent).toContain('Espace investisseur · m@x.fr');
   });
 
   it('chargement en cours', () => {

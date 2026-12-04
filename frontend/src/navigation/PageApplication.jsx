@@ -40,7 +40,13 @@ export default function PageApplication({
       <div className="application__zone">
         <main className="panneau application__contenu" aria-labelledby="titre-page">
           {!sansRappel && identite?.aMettreAJour && <BandeauRappel />}
-          {entete ? (
+          {bandeau ? (
+            // Bandeau (et ses outils : recherche, filtres…) figé en haut de l'écran
+            <div className="application__haut">
+              {bandeau}
+              {entete && <div className="application__outils">{entete}</div>}
+            </div>
+          ) : entete ? (
             <header className="application__entete">
               {titrePage}
               {entete}
