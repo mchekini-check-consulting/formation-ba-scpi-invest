@@ -1,11 +1,18 @@
 import { and, count, desc, eq, isNotNull } from 'drizzle-orm';
+import type { AccuseEnvoye, DepotAccuses, MessageAccuse } from '../kafka/accuses.js';
 import type { DecisionEnvoyee, DepotDecisions, MessageDecision } from '../kafka/decisions.js';
 import type { DepotPrelevements, MessagePrelevement } from '../kafka/prelevements.js';
 import type { DepotRevenus, MessageDistribution } from '../kafka/revenus.js';
 import type { DepotVirements, StatutVirement } from '../kafka/virements.js';
 import { versPrelevementEnvoye, versRevenuEnvoye } from './depot-memoire.js';
 import type { Db } from './index.js';
-import { decisionEnvoyee, prelevementEnvoye, revenuEnvoye, virementRecu } from './schema.js';
+import {
+  accuseEnvoye,
+  decisionEnvoyee,
+  prelevementEnvoye,
+  revenuEnvoye,
+  virementRecu,
+} from './schema.js';
 
 // US-15 : virements affichés dans l'écran de test, les plus récents
 export const MAX_VIREMENTS = 200;
@@ -69,6 +76,49 @@ export function depotVirements(db: Db): DepotVirements {
     },
     async vider() {
       return (await db.delete(virementRecu).returning({ id: virementRecu.id })).length;
+    },
+  };
+}
+
+// AN-46 : accusés affichés dans l'écran de test, les plus récents
+export const MAX_ACCUSES = 500;
+
+// AN-46 : accusés de réception envoyés par la SCPI simulée (variante normal)
+export function depotAccuses(db: Db): DepotAccuses {
+  return {
+    async enregistrer(message) {
+      await db
+        .insert(accuseEnvoye)
+        .values({ idDossier: message.idDossier, idMessage: message.idMessage, message })
+        .onConflictDoNothing();
+    },
+    async dernier(idDossier) {
+      const [ligne] = await db
+        .select({ message: accuseEnvoye.message })
+        .from(accuseEnvoye)
+        .where(eq(accuseEnvoye.idDossier, idDossier))
+        .orderBy(desc(accuseEnvoye.envoyeLe), desc(accuseEnvoye.id))
+        .limit(1);
+      return (ligne?.message as MessageAccuse | undefined) ?? null;
+    },
+    async parDossier() {
+      const lignes = await db
+        .select()
+        .from(accuseEnvoye)
+        .orderBy(desc(accuseEnvoye.envoyeLe), desc(accuseEnvoye.id))
+        .limit(MAX_ACCUSES);
+      const resultat: Record<string, AccuseEnvoye> = {};
+      for (const l of lignes) {
+        resultat[l.idDossier] ??= {
+          idMessage: l.idMessage,
+          dateReception: (l.message as MessageAccuse).dateReception ?? null,
+          envoyeLe: l.envoyeLe.toISOString(),
+        };
+      }
+      return resultat;
+    },
+    async vider() {
+      return (await db.delete(accuseEnvoye).returning({ id: accuseEnvoye.id })).length;
     },
   };
 }

@@ -580,6 +580,7 @@ describe('Catalogue : filtres (US-10a, US-10b, US-10c)', () => {
       '1',
       '1',
     ]);
+    fireEvent.pointerDown(minimum);
     fireEvent.change(minimum, { target: { value: '4' } });
     expect(panneau().textContent).toMatch(/4\s%\s–\s9\s%/u);
     expect(lister).toHaveBeenCalledTimes(1);
@@ -597,6 +598,27 @@ describe('Catalogue : filtres (US-10a, US-10b, US-10c)', () => {
     });
     fireEvent.change(maximum, { target: { value: '3' } });
     expect(maximum.value).toBe('4');
+  });
+
+  it('AN-45 : curseur réglé au clavier, filtre appliqué dès le changement', async () => {
+    const { lister } = await ouvrir();
+    const minimum = within(panneau()).getByRole('slider', {
+      name: 'Taux de distribution 2025 : minimum',
+    });
+    minimum.focus();
+    // Flèche droite : le navigateur change la valeur (événement change), sans souris
+    await act(async () => {
+      fireEvent.change(minimum, { target: { value: '3' } });
+    });
+    expect(lister).toHaveBeenLastCalledWith(
+      1,
+      { ...FILTRES_VIDES, taux: { min: 3, max: null } },
+      TRI_PAR_DEFAUT,
+    );
+    // Sortie du curseur sans glisser : pas de nouvel appel inutile
+    const appels = lister.mock.calls.length;
+    fireEvent.blur(minimum);
+    expect(lister).toHaveBeenCalledTimes(appels);
   });
 
   it('SCPI-252 : pastilles du cashback, aucun, 1 à 5 %, puis « Tous les cashbacks »', async () => {
@@ -721,6 +743,8 @@ describe('Catalogue : filtres (US-10a, US-10b, US-10c)', () => {
       { ...FILTRES_VIDES, pays: ['France'] },
       TRI_PAR_DEFAUT,
     );
+    // AN-47 : un seul filtre actif -> singulier
+    expect(screen.getByRole('button', { name: 'Filtres, 1 actif' })).toBeDefined();
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser les filtres' }));

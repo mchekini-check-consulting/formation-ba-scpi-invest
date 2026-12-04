@@ -11,11 +11,28 @@ import { dateSaisie } from './dates.js';
 //   doublon  -> renvoie à l'identique le dernier accusé envoyé pour ce dossier
 //   invalide -> sans dateReception (champ obligatoire absent)
 // Le message ne contient aucune donnée de l'investisseur.
+// AN-46 : seul l'accusé « normal » compte comme envoyé ; il est gardé en base
+// (src/db/depots.ts) et ouvre la décision (decisions.ts : ni acceptation ni refus sans lui).
 export const VARIANTES = ['normal', 'doublon', 'invalide'] as const;
 export type Variante = (typeof VARIANTES)[number];
 
 export type MessageAccuse = { idMessage: string; idDossier: string; dateReception?: string };
 export type Publier = (topic: string, cle: string, message: object) => Promise<unknown>;
+
+// Dernier accusé envoyé pour un dossier, tel qu'affiché dans l'écran de test
+export type AccuseEnvoye = { idMessage: string; dateReception: string | null; envoyeLe: string };
+
+// AN-46 : accusés envoyés (variante normal), gardés en base : ils survivent à un
+// redémarrage du simulateur (déploiement en dev)
+export type DepotAccuses = {
+  enregistrer(message: MessageAccuse): Promise<void>;
+  // Dernier accusé envoyé pour ce dossier (variante doublon, décision possible), ou null
+  dernier(idDossier: string): Promise<MessageAccuse | null>;
+  // Dernier accusé envoyé, par dossier
+  parDossier(): Promise<Record<string, AccuseEnvoye>>;
+  // Remise à zéro des données de test : tous les accusés, renvoie leur nombre
+  vider(): Promise<number>;
+};
 
 // Erreur à renvoyer telle quelle à l'écran (code HTTP + message en français)
 export class ErreurEnvoi extends Error {
@@ -36,12 +53,10 @@ export const FORMAT_DOSSIER = /^BS-\d{4}-\d{6,15}$/;
 export function creerEnvoiAccuses(
   publier: Publier | null,
   topic: string,
+  depot: DepotAccuses,
   maintenant = () => new Date(),
   nouvelId: () => string = randomUUID,
 ) {
-  // Dernier accusé envoyé par dossier (mémoire, comme la boîte) : pour la variante doublon
-  const derniers = new Map<string, MessageAccuse>();
-
   return {
     async envoyer(
       idDossier: unknown,
@@ -59,7 +74,7 @@ export function creerEnvoiAccuses(
 
       let message: MessageAccuse;
       if (variante === 'doublon') {
-        const dernier = derniers.get(idDossier);
+        const dernier = await depot.dernier(idDossier);
         if (!dernier) {
           throw new ErreurEnvoi(409, 'Aucun accusé déjà envoyé pour ce dossier : rien à renvoyer.');
         }
@@ -73,9 +88,11 @@ export function creerEnvoiAccuses(
         }
       }
       await publier(topic, idDossier, message);
-      if (variante === 'normal') derniers.set(idDossier, message);
+      // Enregistré seulement une fois publié : un accusé non envoyé n'ouvre pas la décision
+      if (variante === 'normal') await depot.enregistrer(message);
       return message;
     },
+    historique: () => depot.parDossier(),
   };
 }
 

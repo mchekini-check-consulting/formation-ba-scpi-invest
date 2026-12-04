@@ -10,16 +10,11 @@
 import { useMemo, useState } from 'react';
 import { photosPage } from '../catalogue/photos.js';
 import { Icone } from '../investir/Elements.jsx';
-import { formaterDate, libelleType } from '../investir/demande.js';
+import { formaterDate, libelleStatut, libelleType } from '../investir/demande.js';
 import { LienInterne } from '../MiseEnPage.jsx';
 import { formaterEuros, formaterMontantCalcule, NON_COMMUNIQUE } from '../utils/format.js';
 import { AUCUN_RESULTAT } from './filtres.js';
-import {
-  AUCUN_INVESTISSEMENT,
-  detailDossier,
-  libelleModeCourt,
-  libelleStatutCourt,
-} from './investissements.js';
+import { AUCUN_INVESTISSEMENT, detailDossier, libelleModeCourt } from './investissements.js';
 
 // Chiffre d'une SCPI : tuile en dégradé (comme les chiffres clés de la Fiche), libellé, valeur
 function Chiffre({ icone, ton, libelle, valeur }) {
@@ -71,7 +66,7 @@ function Dossiers({ scpi, id }) {
               <td className="portefeuille__nombre">{formaterEuros(dossier.montant)}</td>
               <td>
                 <span className={`portefeuille__statut portefeuille__statut--${dossier.statut}`}>
-                  {libelleStatutCourt(dossier.statut)}
+                  {libelleStatut(dossier.statut)}
                 </span>
               </td>
               <td className="portefeuille__detail">{detailDossier(dossier) ?? ''}</td>

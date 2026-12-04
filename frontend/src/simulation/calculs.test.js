@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   NUE_PROPRIETE,
+  PARTS_MAX,
   PLEINE_PROPRIETE,
   USUFRUIT,
   annees,
@@ -126,6 +127,13 @@ describe('Simulation (US-08) : calculs', () => {
     }
     // Parts pas encore saisies (vide par défaut) : ligne non prise en compte, sans message
     expect(calculerLigne(ligne(''), TRANSITIONS, 10)).toEqual({ etat: 'partsAbsentes' });
+    // AN-35 : plafond de PARTS_MAX parts (100 000, à valider métier)
+    expect(PARTS_MAX).toBe(100_000);
+    expect(calculerLigne(ligne('9999999'), TRANSITIONS, 10)).toEqual({
+      etat: 'partsTropNombreuses',
+      maximum: PARTS_MAX,
+    });
+    expect(calculerLigne(ligne(String(PARTS_MAX)), TRANSITIONS, 10).etat).toBe('ok');
     expect(calculerLigne(ligne(10), { ...TRANSITIONS, tauxDistribution: null }, 10)).toEqual({
       etat: 'nonCommunique',
     });

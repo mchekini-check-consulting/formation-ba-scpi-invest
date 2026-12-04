@@ -83,7 +83,13 @@ describe('informations fiscales (e2e)', () => {
     expect((await appel('get').expect(200)).body).toBeNull();
 
     // Enregistrer puis rouvrir
-    const saisie = { revenuNetImposable: 40000, situationFamiliale: 'seul', nombreEnfants: 0 };
+    // (parent isolé, AN-34 : réponse enregistrée)
+    const saisie = {
+      revenuNetImposable: 40000,
+      situationFamiliale: 'seul',
+      nombreEnfants: 1,
+      parentIsole: true,
+    };
     await appel('put').send(saisie).expect(200, saisie);
     expect((await appel('get').expect(200)).body).toEqual(saisie);
 
@@ -92,6 +98,7 @@ describe('informations fiscales (e2e)', () => {
       revenuNetImposable: 12_000_000_000,
       situationFamiliale: 'couple',
       nombreEnfants: 3,
+      parentIsole: false,
     };
     await appel('put').send(modifiee).expect(200, modifiee);
     expect((await appel('get').expect(200)).body).toEqual(modifiee);

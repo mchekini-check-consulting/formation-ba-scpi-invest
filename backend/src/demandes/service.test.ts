@@ -11,6 +11,7 @@ import {
   SCPI_INTROUVABLE,
   TYPE_INVALIDE,
   creerDemandesService,
+  dateAcceptation,
   entierStrictementPositif,
   euros,
   messageMinimum,
@@ -84,6 +85,7 @@ const DOSSIER_ENVOYE = {
   accuseReceptionLe: null,
   motifRefus: null,
   paiement: null,
+  accepteeLe: null,
   jouissanceLe: null,
 };
 
@@ -462,7 +464,21 @@ describe('lire une demande', () => {
     const dossier = await creerDemandesService(depot(SCPI, lu)).lire('u1', '42');
     expect(dossier.jouissanceLe).toBe('2027-01-01');
     expect(dossier.paiement).toBeNull();
+    // AN-50 : date d'acceptation lue dans la référence de virement
+    expect(dossier.accepteeLe).toBe('2026-11-13');
     expect(dossier.motifRefus).toBeNull();
+  });
+
+  it('AN-50 : date d’acceptation seulement pour un dossier accepté dont la référence la donne', () => {
+    const reference = 'SIP-COME-20261113-4HX8QA';
+    expect(
+      dateAcceptation({ statut: 'acceptee_attente_paiement', referenceVirement: reference }),
+    ).toBe('2026-11-13');
+    expect(dateAcceptation({ statut: 'refusee', referenceVirement: reference })).toBeNull();
+    expect(dateAcceptation({ statut: 'investissement_actif', referenceVirement: null })).toBeNull();
+    expect(
+      dateAcceptation({ statut: 'investissement_actif', referenceVirement: 'PRL-X' }),
+    ).toBeNull();
   });
 
   it('dossier absent ou d’un autre investisseur : « Cette demande est introuvable. »', async () => {

@@ -252,7 +252,7 @@
   color: #8a1240;
 }
 
-/* Même pastille que « Investissement actif » du suivi de la demande */
+/* Même pastille que « Paiement reçu, investissement actif » du suivi de la demande */
 .portefeuille__statut--investissement_actif {
   background: linear-gradient(90deg, #5eead4, #38bdf8);
   color: #0f1f45;

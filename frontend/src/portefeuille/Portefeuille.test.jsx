@@ -109,8 +109,6 @@ async function afficher(options = {}) {
     seDeconnecter: vi.fn().mockResolvedValue(undefined),
     chargerIdentite: () => Promise.resolve({ nomComplet: '', email: '', profil: null }),
     estimerNet: vi.fn().mockResolvedValue(0.528),
-    // Carte du monde (US-22) jamais chargée : seule la légende est vérifiée
-    chargerMonde: () => new Promise(() => {}),
     aujourdHui: '2026-11-17',
     ...options,
   };
@@ -228,7 +226,7 @@ describe('Mon portefeuille : Mes investissements (US-20, SCPI-267)', () => {
         'Usufruit',
         '10',
         '2 000 €',
-        'Actif',
+        'Paiement reçu, investissement actif',
         'Jouissance le 01/12/2026',
       ],
       [
@@ -238,7 +236,7 @@ describe('Mon portefeuille : Mes investissements (US-20, SCPI-267)', () => {
         'Pleine propriété',
         '25',
         '5 000 €',
-        'Actif',
+        'Paiement reçu, investissement actif',
         'Jouissance le 01/11/2026',
       ],
     ]);
@@ -358,7 +356,7 @@ describe('Mon portefeuille : filtres (US-24, SCPI-271)', () => {
       'Montant investi': '0 €',
     });
     expect(resume()).toEqual(['1 SCPI', '1 dossier']);
-    expect(screen.getByRole('button', { name: 'Filtres, 1 actifs' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filtres, 1 actif' })).toBeTruthy();
     expect(pastilles()).toEqual(['Refusée']);
   });
 

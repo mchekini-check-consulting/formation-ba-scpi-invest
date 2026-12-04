@@ -249,13 +249,16 @@ describe('Mon profil : mettre à jour mes informations (US-06)', () => {
     fireEvent.change(screen.getByLabelText('Adresse e-mail'), {
       target: { value: 'autre@exemple.fr' },
     });
-    for (const reste of [2, 1]) {
+    for (const [reste, mot] of [
+      [2, 'tentatives'],
+      [1, 'tentative'],
+    ]) {
       fireEvent.change(screen.getByLabelText('Mot de passe de votre compte'), {
         target: { value: 'faux' },
       });
       await cliquer(screen.getByRole('button', { name: 'Enregistrer' }));
       expect(
-        screen.getByText(`Mot de passe incorrect. Il vous reste ${reste} tentative(s).`),
+        screen.getByText(`Mot de passe incorrect. Il vous reste ${reste} ${mot}.`),
       ).toBeTruthy();
     }
     fireEvent.change(screen.getByLabelText('Mot de passe de votre compte'), {

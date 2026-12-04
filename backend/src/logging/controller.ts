@@ -69,18 +69,56 @@ function requestIdRecu(valeur: string | undefined): string | undefined {
 
 // Erreur non rattrapée par une route : 500 (ou le statut d'une HttpError), et la
 // trace complète en log sans layer (kubectl logs), hors Loki.
-export function errorHandler(log: Logger): ErrorRequestHandler {
-  return (err, _req, res, _next) => {
-    const status = err instanceof HttpError ? err.status : 500;
-    if (status >= 500) {
-      log.error({ err }, 'erreur non gérée');
-    }
-    res
-      .status(status)
-      .json(
-        status >= 500 ? { message: 'erreur interne' } : { ...err.details, message: err.message },
-      );
+// Route inconnue (AN-37) : réponse JSON neutre, sans la page HTML d'Express
+// (« Cannot GET /... ») qui révèle le framework et le chemin demandé.
+export function notFoundHandler(): RequestHandler {
+  return (_req, res) => {
+    res.status(404).json({ message: 'introuvable' });
   };
+}
+
+// Gestionnaire d'erreurs global : toujours du JSON, jamais de trace ni de détail
+// technique. HttpError : son statut et son message (règle métier) ; erreur 4xx
+// d'Express (ex. corps JSON mal formé, trop gros) : message neutre ; sinon 500.
+export function errorHandler(log: Logger): ErrorRequestHandler {
+  return (err, _req, res, next) => {
+    if (res.headersSent) {
+      log.error({ err }, 'erreur non gérée');
+      next(err);
+      return;
+    }
+    if (err instanceof HttpError) {
+      if (err.status >= 500) {
+        log.error({ err }, 'erreur non gérée');
+        res.status(err.status).json({ message: 'erreur interne' });
+        return;
+      }
+      res.status(err.status).json({ ...err.details, message: err.message });
+      return;
+    }
+    const statusExpress = statutClient(err);
+    if (statusExpress) {
+      res.status(statusExpress).json({ message: 'requête invalide' });
+      return;
+    }
+    log.error({ err }, 'erreur non gérée');
+    res.status(500).json({ message: 'erreur interne' });
+  };
+}
+
+// Statut 4xx des erreurs de lecture de la requête par body-parser (express.json...) :
+// erreurs http-errors « exposables » (expose: true) avec un type (entity.parse.failed,
+// entity.too.large...). Toute autre erreur reste une 500 journalisée.
+function statutClient(err: unknown): number | undefined {
+  const { status, expose, type } = (err ?? {}) as {
+    status?: unknown;
+    expose?: unknown;
+    type?: unknown;
+  };
+  const lectureRequete = expose === true && typeof type === 'string';
+  return lectureRequete && typeof status === 'number' && status >= 400 && status < 500
+    ? status
+    : undefined;
 }
 
 function levelOf(route: string, status: number): Level {

@@ -2,6 +2,7 @@
 // (backend/src/fiche/). Donnée absente -> « Non communiqué » (convention C4), jamais 0.
 import { formaterCapitalisation } from '../catalogue/format.js';
 import { absent, formaterEuros, formaterTaux, NON_COMMUNIQUE } from '../utils/format.js';
+import { pluriel } from '../utils/pluriel.js';
 
 const ESPACE = ' '; // insécable
 
@@ -73,7 +74,7 @@ export function texteVersement(fiche) {
 
 export function texteParts(parts) {
   if (absent(parts)) return null;
-  return `soit ${parts} part${parts > 1 ? 's' : ''}`;
+  return `soit ${pluriel(parts, 'part')}`;
 }
 
 const REVENUS = {

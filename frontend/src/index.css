@@ -260,7 +260,6 @@ a {
 
 .panneau {
   background: var(--papier);
-  border-radius: var(--r-l);
 }
 
 /* --- Pied de page -------------------------------------------------------- */

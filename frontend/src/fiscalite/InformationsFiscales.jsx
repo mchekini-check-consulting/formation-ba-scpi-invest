@@ -5,8 +5,12 @@
 //   - « Effacer mes informations » (seulement si des informations sont enregistrées) :
 //     suppression après confirmation, le formulaire redevient vide.
 // Indépendant du KYC : la situation familiale du KYC n'est pas reprise.
+// AN-34 : pour une personne seule avec au moins un enfant, question « Vivez-vous seul(e) avec
+// vos enfants ? » (parent isolé, case T : + 0,5 part), obligatoire quand elle est posée.
 // Mise en page (maquette D) : carte du formulaire, une ligne par information, et à droite le
-// récapitulatif « Votre foyer fiscal », mis à jour pendant la saisie (nombre de parts).
+// récapitulatif « Votre foyer fiscal » (nombre de parts). AN-48 : il n'affiche que les
+// informations enregistrées (réponse du backend), jamais la saisie en cours : il change
+// seulement après « Enregistrer » réussi (avec son message) ou « Effacer ».
 // US-07 (SCPI-256) : dessous, le bloc « Estimation fiscale de mes revenus de SCPI »
 // (EstimationFiscale.jsx), calculé à l'ouverture puis après chaque enregistrement ou
 // effacement (choix du BA : il reflète les informations enregistrées, pas la saisie).
@@ -19,6 +23,8 @@ import { estimerPortefeuille } from './estimation.js';
 import {
   MESSAGE_EFFACEES,
   MESSAGE_ENREGISTREES,
+  QUESTION_PARENT_ISOLE,
+  REPONSES_PARENT_ISOLE,
   SITUATIONS,
   VIDE,
   effacerInformationsFiscales,
@@ -26,6 +32,7 @@ import {
   formaterRevenu,
   lireInformationsFiscales,
   nombreParts,
+  parentIsolePossible,
   verifier,
   versFormulaire,
 } from './informations.js';
@@ -62,12 +69,15 @@ function Ligne({ idLibelle, libelle, pour, aide, erreur, idErreur, children }) {
   );
 }
 
-// Récapitulatif « Votre foyer fiscal » : valeurs en cours de saisie, « — » si absentes
-function Recapitulatif({ valeurs }) {
-  const revenu = valeurs.revenuNetImposable.trim();
-  const situation = SITUATIONS.find(({ valeur }) => valeur === valeurs.situationFamiliale);
-  const enfants = Number(valeurs.nombreEnfants);
-  const parts = nombreParts(valeurs.situationFamiliale, enfants);
+// Récapitulatif « Votre foyer fiscal » : informations enregistrées (réponse du backend),
+// « — » partout s'il n'y en a pas (AN-48 : jamais la saisie en cours)
+function Recapitulatif({ informations }) {
+  const situation = SITUATIONS.find(({ valeur }) => valeur === informations?.situationFamiliale);
+  const enfants = informations?.nombreEnfants ?? 0;
+  const parentIsole = informations?.parentIsole === true;
+  const parts = informations
+    ? nombreParts(informations.situationFamiliale, enfants, parentIsole)
+    : null;
   return (
     <aside className="fiscalite__recap" aria-labelledby="titre-recap">
       <h2 id="titre-recap" className="fiscalite__recap-titre">
@@ -76,7 +86,9 @@ function Recapitulatif({ valeurs }) {
       <dl className="fiscalite__recap-valeurs">
         <div>
           <dt>Revenu net imposable</dt>
-          <dd>{revenu ? `${formaterRevenu(revenu)} €` : '—'}</dd>
+          <dd>
+            {informations ? `${formaterRevenu(String(informations.revenuNetImposable))} €` : '—'}
+          </dd>
         </div>
         <div>
           <dt>Situation</dt>
@@ -86,6 +98,12 @@ function Recapitulatif({ valeurs }) {
           <dt>Enfants à charge</dt>
           <dd>{situation ? enfants : '—'}</dd>
         </div>
+        {informations && parentIsolePossible(informations.situationFamiliale, enfants) && (
+          <div>
+            <dt>Parent isolé</dt>
+            <dd>{parentIsole ? 'Oui' : 'Non'}</dd>
+          </div>
+        )}
       </dl>
       <p className="fiscalite__parts">
         <strong>{parts === null ? '—' : parts.toLocaleString('fr-FR')}</strong>
@@ -112,8 +130,9 @@ export default function InformationsFiscales({
   const [chargement, setChargement] = useState(true);
   const [echecChargement, setEchecChargement] = useState(false);
   const [valeurs, setValeurs] = useState(VIDE);
-  // Des informations sont enregistrées en base : « Effacer mes informations » est proposé
-  const [enregistrees, setEnregistrees] = useState(false);
+  // Informations enregistrées en base (réponse du backend), null s'il n'y en a pas :
+  // alimentent le récapitulatif (AN-48) ; « Effacer mes informations » proposé si présentes
+  const [enregistrees, setEnregistrees] = useState(null);
   const [erreurs, setErreurs] = useState({});
   const [succes, setSucces] = useState('');
   const [alerte, setAlerte] = useState('');
@@ -157,7 +176,7 @@ export default function InformationsFiscales({
       .then((informations) => {
         if (!actif) return;
         setValeurs(versFormulaire(informations));
-        setEnregistrees(informations !== null);
+        setEnregistrees(informations ?? null);
       })
       .catch(() => actif && setEchecChargement(true))
       .finally(() => actif && setChargement(false));
@@ -167,8 +186,17 @@ export default function InformationsFiscales({
   }, [lire]);
 
   function changer(champ, valeur) {
-    setValeurs((avant) => ({ ...avant, [champ]: valeur }));
-    setErreurs((avant) => ({ ...avant, [champ]: undefined }));
+    const apres = { ...valeurs, [champ]: valeur };
+    // Question « parent isolé » masquée (couple, 0 enfant) : sa réponse et son erreur
+    // sont oubliées
+    const masquee = !parentIsolePossible(apres.situationFamiliale, apres.nombreEnfants);
+    if (masquee) apres.parentIsole = '';
+    setValeurs(apres);
+    setErreurs((avant) => ({
+      ...avant,
+      [champ]: undefined,
+      ...(masquee && { parentIsole: undefined }),
+    }));
     setSucces('');
     setAlerte('');
   }
@@ -177,6 +205,7 @@ export default function InformationsFiscales({
 
   async function surEnregistrer(evenement) {
     evenement.preventDefault();
+    if (envoiEnCours) return;
     setSucces('');
     setAlerte('');
     const resultat = verifier(valeurs);
@@ -187,8 +216,9 @@ export default function InformationsFiscales({
     setErreurs({});
     setEnvoiEnCours(true);
     try {
-      setValeurs(versFormulaire(await enregistrer(resultat.informations)));
-      setEnregistrees(true);
+      const enregistreesParLeBackend = await enregistrer(resultat.informations);
+      setValeurs(versFormulaire(enregistreesParLeBackend));
+      setEnregistrees(enregistreesParLeBackend);
       setSucces(MESSAGE_ENREGISTREES);
       recalculer();
     } catch (err) {
@@ -207,7 +237,7 @@ export default function InformationsFiscales({
       await effacer();
       setValeurs(VIDE);
       setErreurs({});
-      setEnregistrees(false);
+      setEnregistrees(null);
       setSucces(MESSAGE_EFFACEES);
       recalculer();
     } catch (err) {
@@ -326,6 +356,35 @@ export default function InformationsFiscales({
               </div>
             </Ligne>
 
+            {parentIsolePossible(valeurs.situationFamiliale, enfants) && (
+              <Ligne
+                idLibelle={`${id}-parent-isole`}
+                libelle={QUESTION_PARENT_ISOLE}
+                aide="Parent isolé (case T) : une demi-part supplémentaire."
+                erreur={erreurs.parentIsole}
+                idErreur={idErreur('parentIsole')}
+              >
+                <div
+                  className="fiscalite__segments"
+                  role="group"
+                  aria-labelledby={`${id}-parent-isole`}
+                  aria-describedby={idErreur('parentIsole')}
+                >
+                  {REPONSES_PARENT_ISOLE.map(({ valeur, libelle }) => (
+                    <button
+                      key={valeur}
+                      type="button"
+                      aria-pressed={valeurs.parentIsole === valeur}
+                      disabled={envoiEnCours}
+                      onClick={() => changer('parentIsole', valeur)}
+                    >
+                      {libelle}
+                    </button>
+                  ))}
+                </div>
+              </Ligne>
+            )}
+
             <div className="fiscalite__pied">
               <p className="fiscalite__confidentialite">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -334,7 +393,7 @@ export default function InformationsFiscales({
                 </svg>
                 Données personnelles, utilisées uniquement pour cette estimation
               </p>
-              {enregistrees && (
+              {enregistrees !== null && (
                 <button
                   ref={boutonEffacer}
                   type="button"
@@ -350,7 +409,7 @@ export default function InformationsFiscales({
               </button>
             </div>
           </form>
-          <Recapitulatif valeurs={valeurs} />
+          <Recapitulatif informations={enregistrees} />
         </div>
         {succes && (
           <p className="fiscalite__message fiscalite__message--succes" role="status">

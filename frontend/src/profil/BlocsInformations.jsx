@@ -6,6 +6,7 @@ import { Champ } from '../kyc/FormulaireKyc.jsx';
 import { appliquerReponsesImposees, reponseLisible } from '../kyc/etapes.js';
 import { FORMATS_ACCEPTES, PIECES } from '../kyc/pieces.js';
 import '../kyc/kyc.css';
+import { pluriel } from '../utils/pluriel.js';
 import {
   BLOCS,
   ESSAIS_MOT_DE_PASSE,
@@ -229,7 +230,9 @@ export function BlocModifiable({
       return;
     }
     const reste = ESSAIS_MOT_DE_PASSE - faits;
-    setErreurs({ motDePasse: `Mot de passe incorrect. Il vous reste ${reste} tentative(s).` });
+    setErreurs({
+      motDePasse: `Mot de passe incorrect. Il vous reste ${pluriel(reste, 'tentative')}.`,
+    });
   }
 
   async function envoyer(event) {

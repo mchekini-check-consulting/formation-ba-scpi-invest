@@ -8,6 +8,7 @@ import {
   PLEINE_PROPRIETE,
   typesProposes,
 } from '../simulation/calculs.js';
+import { accord, pluriel } from '../utils/pluriel.js';
 
 export const NOM_MAX = 80;
 // Enregistrement d'une simulation rouverte (décision BA) : la mettre à jour, ou en créer une
@@ -24,8 +25,8 @@ const ENTIER = new Intl.NumberFormat('fr-FR');
 // « 02/12/2026 » (date d'un horodatage ISO, en heure de Paris)
 export const formaterJour = (iso) => new Date(iso).toLocaleDateString('fr-FR', FUSEAU);
 
-export const libelleAns = (n) => `${n} an${n > 1 ? 's' : ''}`;
-const libelleParts = (n) => `${ENTIER.format(n)} part${n > 1 ? 's' : ''}`;
+export const libelleAns = (n) => pluriel(n, 'an');
+const libelleParts = (n) => `${ENTIER.format(n)} ${accord(n, 'part')}`;
 
 // Nom proposé dans la fenêtre « Enregistrer la simulation », à partir des SCPI et de la
 // durée (la plus longue des lignes) : « Activimmo 1 000 parts — 10 ans », ou avec plusieurs
@@ -36,7 +37,7 @@ export function nomPropose(lignes, duree) {
   const autres = new Set(lignes.map((l) => l.nom)).size - 1;
   let debut = premiere.nom;
   if (lignes.length === 1) debut = `${premiere.nom} ${libelleParts(premiere.parts)}`;
-  else if (autres > 0) debut = `${premiere.nom} + ${autres} autre${autres > 1 ? 's' : ''} SCPI`;
+  else if (autres > 0) debut = `${premiere.nom} + ${pluriel(autres, 'autre')} SCPI`;
   return `${debut} — ${libelleAns(duree)}`.slice(0, NOM_MAX);
 }
 

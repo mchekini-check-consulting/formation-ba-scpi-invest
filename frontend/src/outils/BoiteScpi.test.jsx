@@ -76,6 +76,19 @@ const DONNEES = {
       }),
     },
   ],
+  // AN-46 : accusés de réception déjà envoyés (décision possible)
+  accuses: {
+    'BS-2026-001041': {
+      idMessage: 'acc-0',
+      dateReception: '2026-11-26T12:00:00.000Z',
+      envoyeLe: '2026-11-26T12:00:00.000Z',
+    },
+    'BS-2026-001042': {
+      idMessage: 'acc-9',
+      dateReception: '2026-11-26T12:00:00.000Z',
+      envoyeLe: '2026-11-26T12:00:00.000Z',
+    },
+  },
 };
 
 // US-14 : décisions déjà envoyées par la SCPI simulée (plus récente d'abord)
@@ -208,13 +221,38 @@ describe('boîte de réception de la SCPI (dev)', () => {
     await waitFor(() => expect(lire).toHaveBeenCalledTimes(2));
   });
 
-  it('accusé envoyé : la boîte n’est pas relue', async () => {
+  it('AN-46 : accusé envoyé : la boîte est relue (décision possible ensuite)', async () => {
     const lire = vi.fn().mockResolvedValue(DONNEES);
     const envoyer = vi.fn().mockResolvedValue({ idMessage: 'acc-1' });
     afficher(lire, true, envoyer);
     fireEvent.click(await screen.findByRole('button', { name: 'Accusé de réception' }));
     await screen.findByRole('status');
+    await waitFor(() => expect(lire).toHaveBeenCalledTimes(2));
+  });
+
+  it('accusé invalide envoyé : la boîte n’est pas relue', async () => {
+    const lire = vi.fn().mockResolvedValue(DONNEES);
+    const envoyer = vi.fn().mockResolvedValue({ idMessage: 'acc-1' });
+    afficher(lire, true, envoyer);
+    fireEvent.click(await screen.findByRole('button', { name: 'Accusé invalide' }));
+    await screen.findByRole('status');
     expect(lire).toHaveBeenCalledTimes(1);
+  });
+
+  it('AN-46 : sans accusé de réception, ni Accepter ni Refuser, avec l’explication', async () => {
+    afficher(vi.fn().mockResolvedValue({ ...DONNEES, accuses: undefined }));
+    const accepter = await screen.findByRole('button', { name: 'Accepter' });
+    expect(accepter.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Refuser' }).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Accusé de réception' }).disabled).toBe(false);
+    expect(screen.getByRole('note').textContent).toContain('Envoyez d’abord l’accusé de réception');
+  });
+
+  it('AN-46 : accusé déjà envoyé : Accepter et Refuser possibles, sans explication', async () => {
+    afficher();
+    expect((await screen.findByRole('button', { name: 'Accepter' })).disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Refuser' }).disabled).toBe(false);
+    expect(screen.queryByRole('note')).toBeNull();
   });
 
   it('Accepter : décision acceptée envoyée pour le dossier ouvert', async () => {
@@ -235,26 +273,30 @@ describe('boîte de réception de la SCPI (dev)', () => {
     expect(refuser.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(refuser);
     expect(refuser.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.change(screen.getByLabelText('Motif du refus (facultatif)'), {
+    fireEvent.change(screen.getByLabelText('Motif du refus (obligatoire)'), {
       target: { value: 'Dossier KYC incomplet' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Envoyer le refus' }));
     expect((await screen.findByRole('status')).textContent).toContain('Décision envoyée : refusée');
     expect(decider).toHaveBeenCalledWith('BS-2026-001041', 'refusee', 'Dossier KYC incomplet', '');
-    expect(screen.queryByLabelText('Motif du refus (facultatif)')).toBeNull();
+    expect(screen.queryByLabelText('Motif du refus (obligatoire)')).toBeNull();
   });
 
-  it('Refuser sans motif : motif vide envoyé ; Annuler referme sans rien envoyer', async () => {
+  it('AN-46 : refus sans motif impossible ; Annuler referme sans rien envoyer', async () => {
     const decider = vi.fn().mockResolvedValue({ idMessage: 'dec-3' });
     afficher(undefined, true, vi.fn(), decider);
     fireEvent.click(await screen.findByRole('button', { name: 'Refuser' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
-    expect(screen.queryByLabelText('Motif du refus (facultatif)')).toBeNull();
+    const envoyerRefus = screen.getByRole('button', { name: 'Envoyer le refus' });
+    expect(envoyerRefus.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Motif du refus (obligatoire)'), {
+      target: { value: '   ' },
+    });
+    expect(envoyerRefus.disabled).toBe(true);
+    fireEvent.submit(envoyerRefus.closest('form'));
     expect(decider).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Refuser' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Envoyer le refus' }));
-    await screen.findByRole('status');
-    expect(decider).toHaveBeenCalledWith('BS-2026-001041', 'refusee', '', '');
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+    expect(screen.queryByLabelText('Motif du refus (obligatoire)')).toBeNull();
+    expect(decider).not.toHaveBeenCalled();
   });
 
   it.each([

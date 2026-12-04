@@ -46,7 +46,6 @@
   margin: -16px calc(-1 * var(--marge-x)) 20px;
   padding: 16px var(--marge-x) 14px;
   border-bottom: 1px solid var(--ligne);
-  border-radius: var(--r-l) var(--r-l) 0 0;
   background: var(--papier);
 }
 
@@ -90,14 +89,13 @@
   flex-direction: column;
   gap: 18px;
   padding: 14px 12px;
-  border-radius: 0 16px 16px 0; /* collée à gauche : arrondis à droite seulement */
   background: linear-gradient(180deg, var(--bleu) 0%, var(--nuit) 100%);
   box-shadow: 0 20px 50px -30px rgb(15 31 69 / 60%);
   transition: width 0.25s ease;
 }
 
 .sidebar--deplie {
-  --largeur: 240px;
+  --largeur: 260px;
 }
 
 .sidebar__haut {

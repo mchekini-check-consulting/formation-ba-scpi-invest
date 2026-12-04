@@ -16,6 +16,26 @@ import { ENTREES, INFOS_FISCALES } from './entrees.js';
 import { initiales, lireIdentite, useIdentite } from './identite.js';
 import './navigation.css';
 
+// Barre dépliée ou repliée : choix gardé d'un écran à l'autre (chaque écran affiche sa
+// propre sidebar) et après un rechargement de la page
+const CLE_DEPLIE = 'scpi-invest.sidebar-deplie';
+
+function lireDeplie() {
+  try {
+    return localStorage.getItem(CLE_DEPLIE) === '1';
+  } catch {
+    return false; // stockage indisponible : barre repliée
+  }
+}
+
+function memoriserDeplie(deplie) {
+  try {
+    localStorage.setItem(CLE_DEPLIE, deplie ? '1' : '0');
+  } catch {
+    // stockage indisponible : choix limité à l'écran affiché
+  }
+}
+
 const ICONES = {
   catalogue: (
     <>
@@ -124,7 +144,7 @@ export default function Sidebar({
   chargerIdentite = lireIdentite,
   identite: fournie,
 }) {
-  const [deplie, setDeplie] = useState(false);
+  const [deplie, setDeplie] = useState(lireDeplie);
   const [confirmer, setConfirmer] = useState(false);
   const boutonDeconnexion = useRef(null);
   const chargee = useIdentite(fournie === undefined ? chargerIdentite : null);
@@ -148,7 +168,10 @@ export default function Sidebar({
           className="sidebar__deplier"
           aria-expanded={deplie}
           aria-label={deplie ? 'Replier le menu' : 'Déplier le menu'}
-          onClick={() => setDeplie(!deplie)}
+          onClick={() => {
+            memoriserDeplie(!deplie);
+            setDeplie(!deplie);
+          }}
         >
           <Icone id="deplier" />
         </button>

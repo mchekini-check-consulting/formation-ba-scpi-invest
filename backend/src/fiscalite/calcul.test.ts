@@ -36,6 +36,23 @@ describe('parts de quotient familial (règle 2)', () => {
   ] as const)('%s, %i enfant(s) : %d part(s)', (situationFamiliale, nombreEnfants, parts) => {
     expect(partsFiscales({ revenuNetImposable: 0, situationFamiliale, nombreEnfants })).toBe(parts);
   });
+
+  // AN-34 : parent isolé (case T) : + 0,5 part, seulement seul avec au moins un enfant
+  it.each([
+    ['seul', 1, true, 2],
+    ['seul', 2, true, 2.5],
+    ['seul', 3, true, 3.5],
+    ['seul', 1, false, 1.5],
+    ['seul', 0, true, 1],
+    ['couple', 1, true, 2.5],
+  ] as const)(
+    'parent isolé : %s, %i enfant(s), case T %s : %d part(s)',
+    (situationFamiliale, nombreEnfants, parentIsole, parts) => {
+      expect(
+        partsFiscales({ revenuNetImposable: 0, situationFamiliale, nombreEnfants, parentIsole }),
+      ).toBe(parts);
+    },
+  );
 });
 
 describe('TMI et taux moyen (règles 3 et 4)', () => {

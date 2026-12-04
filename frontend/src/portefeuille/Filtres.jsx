@@ -8,6 +8,7 @@ import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { CasesACocher, CurseurPlage } from '../catalogue/PanneauFiltres.jsx';
 import '../catalogue/filtres.css';
+import { pluriel } from '../utils/pluriel.js';
 import {
   CHOIX_JOUISSANCE,
   CHOIX_LOCALISATION,
@@ -293,7 +294,7 @@ export function BoutonFiltres({ refBouton, actifs, ouvert, onClick }) {
       aria-haspopup="dialog"
       className="barre-filtres__bouton"
       aria-expanded={ouvert}
-      aria-label={actifs > 0 ? `Filtres, ${actifs} actifs` : undefined}
+      aria-label={actifs > 0 ? `Filtres, ${pluriel(actifs, 'actif')}` : undefined}
       onClick={onClick}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

@@ -55,7 +55,9 @@ export function reglesNonRespectees(motDePasse: string, email = ''): string[] {
   if (!/[^\p{L}\d\s]/u.test(motDePasse)) erreurs.push(REGLES.special);
   if (/\s/.test(motDePasse)) erreurs.push(REGLES.espace);
   if (contientEmail(motDePasse, email)) erreurs.push(REGLES.email);
-  if (MOTS_COURANTS.has(motDePasse.toLowerCase().replace(/[^a-z]/g, ''))) {
+  // Liste des mots courants consultée seulement si les règles de format sont respectées
+  // (AN-29) : sinon « trop courant » masquerait les règles à corriger.
+  if (erreurs.length === 0 && MOTS_COURANTS.has(motDePasse.toLowerCase().replace(/[^a-z]/g, ''))) {
     erreurs.push(REGLES.courant);
   }
   return erreurs;

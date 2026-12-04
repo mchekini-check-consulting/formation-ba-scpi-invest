@@ -25,6 +25,7 @@ import Contact from './legal/Contact.jsx';
 import MentionsLegales from './legal/MentionsLegales.jsx';
 import PageBientot from './navigation/PageBientot.jsx';
 import { CHEMIN_MISE_A_JOUR } from './navigation/rappel.js';
+import RedirigerSiConnecte from './navigation/RedirigerSiConnecte.jsx';
 import { classeEntree } from './navigation/transitions.js';
 import BoiteScpi from './outils/BoiteScpi.jsx';
 import {
@@ -76,6 +77,13 @@ export default function Routeur({ passer = formulairesPassables(), garde = {} })
       {ecran}
     </ExigerKycComplete>
   );
+  // AN-43 : accueil, inscription et connexion avec une session ouverte -> Catalogue (ou
+  // l'étape du parcours d'entrée à terminer), mêmes lectures que la garde
+  const entreePublique = (ecran) => (
+    <RedirigerSiConnecte passer={passer} {...garde}>
+      {ecran}
+    </RedirigerSiConnecte>
+  );
   // Changement d'écran animé (<ViewTransition>, réglages dans index.css) : l'écran
   // quitté s'efface, le nouveau apparaît (sauf la fiche SCPI : navigation/transitions.js) ;
   // un écran par adresse (key)
@@ -103,8 +111,8 @@ export default function Routeur({ passer = formulairesPassables(), garde = {} })
         default="none"
       >
         <Routes>
-          <Route path="/inscription" element={<PageInscription />} />
-          <Route path="/connexion" element={<PageConnexion />} />
+          <Route path="/inscription" element={entreePublique(<PageInscription />)} />
+          <Route path="/connexion" element={entreePublique(<PageConnexion />)} />
           <Route
             path="/connaissance-client"
             element={passer ? <Navigate to="/catalogue" replace /> : <Kyc />}
@@ -167,7 +175,7 @@ export default function Routeur({ passer = formulairesPassables(), garde = {} })
           <Route path="/cgu" element={<Cgu />} />
           <Route path="/confidentialite" element={<Confidentialite />} />
           {/* Accueil, et toute adresse inconnue */}
-          <Route path="*" element={<App />} />
+          <Route path="*" element={entreePublique(<App />)} />
         </Routes>
       </ViewTransition>
     </Suspense>

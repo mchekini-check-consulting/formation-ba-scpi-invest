@@ -16,6 +16,7 @@ import {
   NON_COMMUNIQUE,
 } from '../utils/format.js';
 import ListeAvecRecherche from '../utils/ListeAvecRecherche.jsx';
+import { pluriel } from '../utils/pluriel.js';
 import { lireComparables } from './api.js';
 import {
   EMPLACEMENTS,
@@ -127,7 +128,7 @@ function CelluleRevenu({ revenu, meilleur, remplir }) {
       return (
         <Cellule
           texte={`${formaterMontantCalcule(revenu.annuel)} par an`}
-          detail={`${revenu.parts} part${revenu.parts > 1 ? 's' : ''} · ${formaterEuros(revenu.investi)} investis · ${formaterMontantCalcule(revenu.mensuel)} par mois`}
+          detail={`${pluriel(revenu.parts, 'part')} · ${formaterEuros(revenu.investi)} investis · ${formaterMontantCalcule(revenu.mensuel)} par mois`}
           meilleur={meilleur}
         />
       );

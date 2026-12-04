@@ -118,7 +118,10 @@ describe('un seul écran pour toutes les étapes (correction de l’US-16)', () 
       screen.getByRole('heading', { level: 1, name: 'Suivi de ma demande · SCPI Exemple' }),
     ).toBeTruthy();
     expect(texte()).toContain('Société de gestion · Gestion Exemple');
-    expect(titreCentre()).toBe('Votre demande a été transmise');
+    // AN-40 : message de la RG6 (SCPI-259), mot pour mot
+    expect(titreCentre()).toBe(
+      'Votre demande a été transmise à la SCPI. Vous serez informé par mail de sa décision.',
+    );
   });
 
   it('dossier (règle 1) : ordre choisi par le BA, accusé de réception s’il est connu', async () => {
@@ -167,13 +170,15 @@ describe('un seul écran pour toutes les étapes (correction de l’US-16)', () 
       ['Demande envoyée', 'Étape en cours'],
       ['Demande reçue', 'À venir'],
       ['Acceptée, en attente de paiement', 'À venir'],
-      ['Investissement actif', 'À venir'],
+      ['Paiement reçu, investissement actif', 'À venir'],
     ]);
     expect(document.querySelector('[aria-current="step"]').textContent).toContain(
       'Demande envoyée',
     );
     expect(pastille().className).toContain('investir__statut--demande_envoyee');
-    expect(titreCentre()).toBe('Votre demande a été transmise');
+    expect(titreCentre()).toBe(
+      'Votre demande a été transmise à la SCPI. Vous serez informé par mail de sa décision.',
+    );
     expect(montant()).toBe('Montant demandé1 000 €');
     expect(ligne('Envoyée à la SCPI')).toBe('24/11/2026');
     expect(ligne('Accusé de réception')).toBe('En attente');
@@ -220,7 +225,7 @@ describe('un seul écran pour toutes les étapes (correction de l’US-16)', () 
       ['Demande envoyée', 'Franchie'],
       ['Demande reçue', 'Franchie'],
       ['Acceptée, en attente de paiement', 'Étape en cours'],
-      ['Investissement actif', 'À venir'],
+      ['Paiement reçu, investissement actif', 'À venir'],
     ]);
     expect(dates()).toEqual([' · 24/11/2026', ' · 13/11/2026']);
     expect(pastille().className).toContain('investir__statut--acceptee_attente_paiement');
@@ -284,11 +289,12 @@ describe('un seul écran pour toutes les étapes (correction de l’US-16)', () 
       }),
     });
     attendreEcranComplet();
+    // AN-46 : refusé sans accusé de réception, « Demande reçue » n'est pas franchie
     expect(frise()).toEqual([
       ['Demande envoyée', 'Franchie'],
-      ['Demande reçue', 'Franchie'],
       ['Refusée', 'Étape en cours'],
     ]);
+    expect(dates()).toEqual([' · 24/11/2026']);
     expect(ligne('Statut')).toBe('Refusée');
     expect(pastille().className).toContain('investir__statut--refusee');
     expect(titreCentre()).toBe('Votre demande n’a pas été acceptée');
@@ -302,6 +308,18 @@ describe('un seul écran pour toutes les étapes (correction de l’US-16)', () 
     expect(screen.queryByText('IBAN')).toBeNull();
   });
 
+  it('AN-46 : dossier refusé après accusé de réception : « Demande reçue » franchie et datée', async () => {
+    await afficher({
+      lire: lire({ ...DOSSIER, statut: 'refusee', accuseReceptionLe: '2026-11-25T09:30:00.000Z' }),
+    });
+    expect(frise()).toEqual([
+      ['Demande envoyée', 'Franchie'],
+      ['Demande reçue', 'Franchie'],
+      ['Refusée', 'Étape en cours'],
+    ]);
+    expect(dates()).toEqual([' · 24/11/2026', ' · 25/11/2026']);
+  });
+
   it('dossier refusé sans motif connu : « Non communiqué »', async () => {
     await afficher({ lire: lire({ ...DOSSIER, statut: 'refusee', motifRefus: null }) });
     expect(document.querySelector('.suivi__motif strong').textContent).not.toBe('');
@@ -309,21 +327,50 @@ describe('un seul écran pour toutes les étapes (correction de l’US-16)', () 
 
   it('investissement actif : montant investi, date de jouissance et parts détenues', async () => {
     await afficher({
-      lire: lire({ ...DOSSIER, statut: 'investissement_actif', jouissanceLe: '2027-01-01' }),
+      lire: lire({
+        ...DOSSIER,
+        statut: 'investissement_actif',
+        accuseReceptionLe: '2026-11-25T09:30:00.000Z',
+        accepteeLe: '2026-11-26',
+        jouissanceLe: '2027-01-01',
+      }),
+      aujourdHui: '2026-12-04',
     });
     attendreEcranComplet();
-    expect(frise().map(([, etat]) => etat)).toEqual([
-      'Franchie',
-      'Franchie',
-      'Franchie',
-      'Étape en cours',
+    expect(frise()).toEqual([
+      ['Demande envoyée', 'Franchie'],
+      ['Demande reçue', 'Franchie'],
+      ['Acceptée, en attente de paiement', 'Franchie'],
+      ['Paiement reçu, investissement actif', 'Étape en cours'],
     ]);
+    // AN-50 : chaque étape franchie avec sa date, dont l'acceptation
+    expect(dates()).toEqual([' · 24/11/2026', ' · 25/11/2026', ' · 26/11/2026']);
+    expect(ligne('Statut')).toBe('Paiement reçu, investissement actif');
+    // AN-50 : jouissance à venir
+    expect(consignes()[0]).toBe(
+      '1Vos parts entrent en jouissance à partir du 01/01/2027 : elles produiront des revenus à partir de cette date.',
+    );
     expect(titreCentre()).toBe('Votre investissement est actif');
     expect(montant()).toBe('Montant investi1 000 €');
     expect(ligne('Paiement reçu par la SCPI')).toBe('Oui');
     expect(ligne('Date d’entrée en jouissance')).toBe('01/01/2027');
     expect(ligne('Parts détenues')).toBe('5');
     expect(consignes()).toHaveLength(2);
+  });
+
+  it('AN-50 : jouissance passée : « depuis le … » ; sans accusé, pas d’étape « Demande reçue »', async () => {
+    await afficher({
+      lire: lire({ ...DOSSIER, statut: 'investissement_actif', jouissanceLe: '2027-01-01' }),
+      aujourdHui: '2027-01-01',
+    });
+    expect(consignes()[0]).toBe(
+      '1Vos parts sont à votre nom depuis le 01/01/2027, date d’entrée en jouissance.',
+    );
+    expect(frise().map(([libelle]) => libelle)).toEqual([
+      'Demande envoyée',
+      'Acceptée, en attente de paiement',
+      'Paiement reçu, investissement actif',
+    ]);
   });
 
   it('investissement actif sans date de jouissance : « Non communiqué », pas de date vide', async () => {

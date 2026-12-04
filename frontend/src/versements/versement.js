@@ -2,6 +2,7 @@
 // (backend/src/versements/regles.ts) : l'écran ne fait que guider la saisie.
 import { chiffresSeulement } from '../investir/demande.js';
 import { formaterEuros } from '../utils/format.js';
+import { pluriel } from '../utils/pluriel.js';
 
 export { chiffresSeulement };
 
@@ -83,7 +84,7 @@ export const minimumParts = (scpi) =>
   scpi.minimum && scpi.prixPart ? Math.ceil(scpi.minimum / scpi.prixPart) : null;
 
 export const messageMinimum = (scpi) =>
-  `Le minimum à investir pour cette SCPI est de ${formaterEuros(scpi.minimum)}, soit ${minimumParts(scpi)} parts.`;
+  `Le minimum à investir pour cette SCPI est de ${formaterEuros(scpi.minimum)}, soit ${pluriel(minimumParts(scpi), 'part')}.`;
 
 const arrondi = (montant) => Math.round(montant * 100) / 100;
 

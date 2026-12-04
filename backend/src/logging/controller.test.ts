@@ -2,7 +2,7 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { captureLogs } from './capture.js';
-import { errorHandler, requestLogger } from './controller.js';
+import { errorHandler, notFoundHandler, requestLogger } from './controller.js';
 import { HttpError } from './http-error.js';
 import { detaillerAction, identifierUtilisateur } from './logger.js';
 
@@ -141,6 +141,74 @@ describe('requestLogger (layer controller)', () => {
     // La trace et le log de la requête sont reliés par le même requestId
     expect(trace.requestId).toEqual(expect.stringMatching(UUID));
     expect(trace.requestId).toBe(requete.requestId);
+  });
+});
+
+describe('notFoundHandler / errorHandler (AN-37)', () => {
+  function appComplete() {
+    const { log, lignes } = captureLogs();
+    const app = express();
+    app.use(requestLogger(log));
+    app.use(express.json());
+    app.post('/json', (_req, res) => {
+      res.status(204).end();
+    });
+    app.get('/http-500', () => {
+      throw new HttpError(503, 'service tiers indisponible : détail interne');
+    });
+    app.get('/deja-envoye', (_req, res, next) => {
+      res.status(200).write('début');
+      next(new Error('après envoi'));
+    });
+    app.use(notFoundHandler());
+    app.use(errorHandler(log));
+    return { app, lignes };
+  }
+
+  it('route inconnue : 404 JSON neutre, sans page HTML « Cannot GET »', async () => {
+    const { app, lignes } = appComplete();
+    const res = await request(app).get('/demandes').expect(404);
+    expect(res.headers['content-type']).toMatch(/application\/json/);
+    expect(res.body).toEqual({ message: 'introuvable' });
+    expect(res.text).not.toContain('Cannot');
+    expect(lignes[0]).toMatchObject({ level: 'WARN', route: 'unmatched', status: 404 });
+  });
+
+  it('corps JSON mal formé : 400 JSON neutre, sans détail du parseur', async () => {
+    const { app } = appComplete();
+    const res = await request(app)
+      .post('/json')
+      .set('Content-Type', 'application/json')
+      .send('{"a":')
+      .expect(400);
+    expect(res.body).toEqual({ message: 'requête invalide' });
+  });
+
+  it('HttpError 5xx : statut conservé, message neutre, log ERROR', async () => {
+    const { app, lignes } = appComplete();
+    const res = await request(app).get('/http-500').expect(503);
+    expect(res.body).toEqual({ message: 'erreur interne' });
+    expect(lignes[0]).toMatchObject({ level: 'ERROR', msg: 'erreur non gérée' });
+  });
+
+  it('erreur 4xx qui ne vient pas de la lecture du corps : 500 journalisée', async () => {
+    const app = express();
+    app.get('/sdk', () => {
+      throw Object.assign(new Error('refus du service tiers'), { status: 403 });
+    });
+    const { log, lignes } = captureLogs();
+    app.use(errorHandler(log));
+    const res = await request(app).get('/sdk').expect(500);
+    expect(res.body).toEqual({ message: 'erreur interne' });
+    expect(lignes[0]).toMatchObject({ level: 'ERROR', msg: 'erreur non gérée' });
+  });
+
+  it('erreur après envoi des en-têtes : journalisée puis déléguée à Express', async () => {
+    const { app, lignes } = appComplete();
+    await request(app)
+      .get('/deja-envoye')
+      .catch(() => undefined);
+    expect(lignes.some((l) => l.msg === 'erreur non gérée')).toBe(true);
   });
 });
 

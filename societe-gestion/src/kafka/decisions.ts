@@ -1,5 +1,11 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { ErreurEnvoi, FORMAT_DOSSIER, KAFKA_DESACTIVE, type Publier } from './accuses.js';
+import {
+  ErreurEnvoi,
+  FORMAT_DOSSIER,
+  KAFKA_DESACTIVE,
+  type DepotAccuses,
+  type Publier,
+} from './accuses.js';
 import type { DossierRecu } from './boite.js';
 import { dateSaisie } from './dates.js';
 
@@ -10,9 +16,11 @@ import { dateSaisie } from './dates.js';
 //   acceptee -> ACCEPTEE avec l'IBAN et le BIC de la SCPI (compte de démonstration) et la
 //               référence de virement fixée par la SCPI (US-15) ; le dossier doit avoir été
 //               reçu (boîte) : la SCPI garde son code, son montant et son délai de jouissance
-//   refusee  -> REFUSEE, avec le libellé du motif saisi, ou sans motif si vide
+//   refusee  -> REFUSEE, avec le libellé du motif saisi (obligatoire, AN-46)
 //   doublon  -> renvoie à l'identique la dernière décision envoyée pour ce dossier
 //   invalide -> sans decision (champ obligatoire absent)
+// AN-46 : la SCPI n'accepte ni ne refuse un dossier dont elle n'a pas encore envoyé
+// l'accusé de réception (409). Doublon et invalide (tests des règles C3) restent libres.
 // Le message ne contient aucune donnée de l'investisseur.
 export const VARIANTES_DECISION = ['acceptee', 'refusee', 'doublon', 'invalide'] as const;
 export type VarianteDecision = (typeof VARIANTES_DECISION)[number];
@@ -63,6 +71,11 @@ export const BIC_DEMO = 'AGRIFRPPXXX';
 export const CODE_MOTIF_DEMO = 'AUTRE';
 const LONGUEUR_MAX_MOTIF = 200;
 
+// AN-46 : messages renvoyés à l'écran de test
+export const SANS_ACCUSE =
+  'Accusé de réception pas encore envoyé pour ce dossier : envoyez-le avant d’accepter ou de refuser.';
+export const MOTIF_OBLIGATOIRE = 'Motif du refus obligatoire : saisissez-le avant de refuser.';
+
 // Décision déjà envoyée, telle qu'affichée dans l'écran de test
 export type DecisionEnvoyee = {
   idMessage: string;
@@ -110,6 +123,9 @@ function lireDemande(
   if (!VARIANTES_DECISION.includes(variante as VarianteDecision)) {
     throw new ErreurEnvoi(400, `variante attendue : ${VARIANTES_DECISION.join(', ')}.`);
   }
+  if (variante === 'refusee' && !motifDe(libelleMotif)) {
+    throw new ErreurEnvoi(400, MOTIF_OBLIGATOIRE);
+  }
   if (motifDe(libelleMotif).length > LONGUEUR_MAX_MOTIF) {
     throw new ErreurEnvoi(400, `libelleMotif : ${LONGUEUR_MAX_MOTIF} caractères au plus.`);
   }
@@ -128,6 +144,8 @@ export function creerEnvoiDecisions(
   depot: DepotDecisions,
   // US-15 : dossier reçu par la SCPI (boîte), ou null
   dossierDe: (idDossier: string) => DossierRecu | null,
+  // AN-46 : accusés de réception envoyés par la SCPI (accuses.ts)
+  accuses: Pick<DepotAccuses, 'dernier'>,
   nouvelId: () => string = randomUUID,
   maintenant: () => Date = () => new Date(),
   tirage: (n: number) => number = randomInt,
@@ -158,7 +176,7 @@ export function creerEnvoiDecisions(
       });
     } else if (variante === 'refusee') {
       message.decision = 'REFUSEE';
-      if (libelleMotif) Object.assign(message, { codeMotif: CODE_MOTIF_DEMO, libelleMotif });
+      Object.assign(message, { codeMotif: CODE_MOTIF_DEMO, libelleMotif });
     }
     return message;
   }
@@ -185,6 +203,11 @@ export function creerEnvoiDecisions(
         variante === 'acceptee' ? dateSaisie(dateJouissance, 'dateJouissance') : undefined;
       if (!publier) throw new ErreurEnvoi(503, KAFKA_DESACTIVE);
 
+      // AN-46 : pas de décision avant l'accusé de réception
+      const decide = variante === 'acceptee' || variante === 'refusee';
+      if (decide && !(await accuses.dernier(idDossier))) {
+        throw new ErreurEnvoi(409, SANS_ACCUSE);
+      }
       // US-15 : la SCPI n'accepte qu'un dossier qu'elle a reçu (montant et code à reprendre)
       const dossier = variante === 'acceptee' ? dossierDe(idDossier) : null;
       if (variante === 'acceptee' && !dossier) {
@@ -205,7 +228,7 @@ export function creerEnvoiDecisions(
             );
       // Enregistrée seulement une fois publiée : une décision non envoyée n'apparaît pas
       await publier(topic, idDossier, message);
-      if (variante === 'acceptee' || variante === 'refusee') {
+      if (decide) {
         await depot.enregistrer(message, avecJouissance(dossier, jouissanceImposee));
       }
       return message;

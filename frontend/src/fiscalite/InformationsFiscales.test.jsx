@@ -7,7 +7,12 @@ afterEach(cleanup);
 
 const IDENTITE = () =>
   Promise.resolve({ nomComplet: 'Marie Curie', email: 'm@x.fr', profil: null });
-const ENREGISTREES = { revenuNetImposable: 40000, situationFamiliale: 'seul', nombreEnfants: 0 };
+const ENREGISTREES = {
+  revenuNetImposable: 40000,
+  situationFamiliale: 'seul',
+  nombreEnfants: 0,
+  parentIsole: false,
+};
 // US-07 : estimation du portefeuille sans revenu (aucun investissement actif)
 const SANS_REVENU = {
   avecInformations: false,
@@ -103,26 +108,125 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
     expect(bouton('Effacer mes informations')).toBeTruthy();
   });
 
-  it('récapitulatif mis à jour pendant la saisie : revenu, situation, parts', async () => {
+  it('récapitulatif : valeurs enregistrées seulement, pas la saisie en cours (AN-48)', async () => {
     await afficher();
     saisir('90000');
     fireEvent.blur(revenu());
     expect(revenu().value.replace(/\s/g, ' ')).toBe('90 000');
-    expect(valeurRecap('Revenu net imposable')).toBe('90 000 €');
-
-    await cliquer('Seul');
-    expect(within(recap()).getByText('part de quotient familial')).toBeTruthy();
-
     await cliquer('En couple');
     for (let i = 0; i < 3; i++) await cliquer('Un enfant de plus');
     expect(enfants().textContent).toBe('3');
+    // Rien d'enregistré : la synthèse reste vide
+    expect(valeurRecap('Revenu net imposable')).toBe('—');
+    expect(valeurRecap('Situation')).toBe('—');
+
+    await cliquer('Enregistrer');
+    expect(valeurRecap('Revenu net imposable')).toBe('90 000 €');
     expect(valeurRecap('Situation')).toBe('En couple');
     expect(valeurRecap('Enfants à charge')).toBe('3');
     expect(within(recap()).getByText('4')).toBeTruthy();
     expect(within(recap()).getByText('parts de quotient familial')).toBeTruthy();
 
+    // Nouvelle saisie non enregistrée : synthèse inchangée
     await cliquer('Un enfant de moins');
+    await cliquer('Seul');
     expect(enfants().textContent).toBe('2');
+    expect(valeurRecap('Situation')).toBe('En couple');
+    expect(valeurRecap('Enfants à charge')).toBe('3');
+  });
+
+  it('effacer, ressaisir sans enregistrer : synthèse vide (AN-48)', async () => {
+    await afficher({ lire: vi.fn().mockResolvedValue(ENREGISTREES) });
+    expect(valeurRecap('Revenu net imposable')).toBe('40 000 €');
+    expect(within(recap()).getByText('part de quotient familial')).toBeTruthy();
+    await cliquer('Effacer mes informations');
+    await cliquer('Effacer');
+    expect(valeurRecap('Revenu net imposable')).toBe('—');
+
+    saisir('55000');
+    await cliquer('Seul');
+    expect(valeurRecap('Revenu net imposable')).toBe('—');
+    expect(valeurRecap('Situation')).toBe('—');
+  });
+
+  it('enregistrement en échec : la synthèse garde les valeurs enregistrées (AN-48)', async () => {
+    await afficher({
+      lire: vi.fn().mockResolvedValue(ENREGISTREES),
+      enregistrer: vi.fn().mockRejectedValue(new ErreurApi(503, 'Service indisponible.')),
+    });
+    saisir('70000');
+    await cliquer('En couple');
+    await cliquer('Enregistrer');
+    expect(screen.getByRole('alert').textContent).toBe('Service indisponible.');
+    expect(valeurRecap('Revenu net imposable')).toBe('40 000 €');
+    expect(valeurRecap('Situation')).toBe('Seul');
+  });
+
+  it('synthèse alimentée par la réponse du backend, pas par la saisie (AN-48)', async () => {
+    await afficher({
+      enregistrer: vi.fn().mockResolvedValue({ ...ENREGISTREES, revenuNetImposable: 41000 }),
+    });
+    saisir('40000');
+    await cliquer('Seul');
+    await cliquer('Enregistrer');
+    expect(valeurRecap('Revenu net imposable')).toBe('41 000 €');
+  });
+
+  it('parent isolé : question posée seulement seul avec enfant, + 0,5 part (AN-34)', async () => {
+    const question = () =>
+      screen.queryByRole('group', { name: 'Vivez-vous seul(e) avec vos enfants ?' });
+    const { enregistrer } = await afficher();
+    saisir('30000');
+    await cliquer('Seul');
+    expect(question()).toBeNull();
+    await cliquer('Un enfant de plus');
+    expect(question()).toBeTruthy();
+
+    // Réponse obligatoire quand la question est posée
+    await cliquer('Enregistrer');
+    expect(enregistrer).not.toHaveBeenCalled();
+    expect(erreurDe(question()).textContent).toBe('Ce champ est obligatoire.');
+
+    await cliquer('Oui');
+    expect(bouton('Oui').getAttribute('aria-pressed')).toBe('true');
+    await cliquer('Enregistrer');
+    expect(enregistrer).toHaveBeenCalledWith({
+      revenuNetImposable: 30000,
+      situationFamiliale: 'seul',
+      nombreEnfants: 1,
+      parentIsole: true,
+    });
+    expect(valeurRecap('Parent isolé')).toBe('Oui');
+    expect(within(recap()).getByText('2')).toBeTruthy();
+    expect(within(recap()).getByText('parts de quotient familial')).toBeTruthy();
+
+    // En couple : question masquée, réponse oubliée
+    await cliquer('En couple');
+    expect(question()).toBeNull();
+    await cliquer('Seul');
+    expect(bouton('Oui').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('parent isolé enregistré : ré-affiché en rouvrant l’écran (AN-34)', async () => {
+    await afficher({
+      lire: vi.fn().mockResolvedValue({ ...ENREGISTREES, nombreEnfants: 2, parentIsole: false }),
+    });
+    expect(bouton('Non').getAttribute('aria-pressed')).toBe('true');
+    expect(valeurRecap('Parent isolé')).toBe('Non');
+  });
+
+  it('parent isolé sans réponse puis question masquée : erreur oubliée (AN-34)', async () => {
+    const question = () =>
+      screen.getByRole('group', { name: 'Vivez-vous seul(e) avec vos enfants ?' });
+    await afficher();
+    saisir('30000');
+    await cliquer('Seul');
+    await cliquer('Un enfant de plus');
+    await cliquer('Enregistrer');
+    expect(erreurDe(question()).textContent).toBe('Ce champ est obligatoire.');
+    await cliquer('Un enfant de moins');
+    await cliquer('Un enfant de plus');
+    expect(erreurDe(question()).textContent).toBe('');
   });
 
   it('sans revenu : « Ce champ est obligatoire. » sous le revenu, rien enregistré', async () => {

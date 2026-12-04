@@ -1,6 +1,12 @@
 import { sql } from 'drizzle-orm';
 import { createApp } from './app.js';
-import { depotDecisions, depotPrelevements, depotRevenus, depotVirements } from './db/depots.js';
+import {
+  depotAccuses,
+  depotDecisions,
+  depotPrelevements,
+  depotRevenus,
+  depotVirements,
+} from './db/depots.js';
 import { createDb, createPool } from './db/index.js';
 import { creerEnvoiAccuses, producteurKafka } from './kafka/accuses.js';
 import { creerBoite } from './kafka/boite.js';
@@ -28,7 +34,13 @@ const producteur = producteurKafka(config);
 const boite = creerBoite();
 
 // US-13 : envoi des accusés de réception à SCPI Invest (bouton de l'écran de test)
-const accuses = creerEnvoiAccuses(producteur?.publier ?? null, config?.topicAccuse ?? '');
+// AN-46 : accusés gardés en base, la décision n'est possible qu'après l'accusé
+const depotDesAccuses = depotAccuses(db);
+const accuses = creerEnvoiAccuses(
+  producteur?.publier ?? null,
+  config?.topicAccuse ?? '',
+  depotDesAccuses,
+);
 // US-14 : envoi des décisions (acceptée, refusée) à SCPI Invest, gardées en base ; US-15 :
 // l'acceptation fixe la référence de virement, à partir du dossier reçu dans la boîte
 const depotDesDecisions = depotDecisions(db);
@@ -37,6 +49,7 @@ const decisions = creerEnvoiDecisions(
   config?.topicDecision ?? '',
   depotDesDecisions,
   (idDossier) => boite.dossier(idDossier),
+  depotDesAccuses,
 );
 // US-15 : virements reçus de la banque de l'investisseur, rapprochés ; paiement envoyé à
 // SCPI Invest
@@ -72,6 +85,7 @@ const revenus = creerVersementRevenus(
 );
 // Outil de test : remise à zéro des données de test (base, boîte, messages Kafka)
 const remise = creerRemiseAZero({
+  accuses: depotDesAccuses,
   decisions: depotDesDecisions,
   virements: depotDesVirements,
   prelevements: depotDesPrelevements,

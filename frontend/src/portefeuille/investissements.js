@@ -1,6 +1,6 @@
 // Libellés de l'écran « Mon portefeuille » (US-20, SCPI-267). Les calculs (regroupement,
 // tri, montants, revenus) sont faits par le backend (backend/src/portefeuille/service.ts).
-import { formaterDate, libelleStatut } from '../investir/demande.js';
+import { formaterDate } from '../investir/demande.js';
 
 // Mode dans le tableau des dossiers (maquette validée par le BA)
 const MODES_COURTS = {
@@ -10,13 +10,9 @@ const MODES_COURTS = {
 
 export const libelleModeCourt = (id) => MODES_COURTS[id] ?? id;
 
-// Statut court dans le tableau des dossiers ; libellé complet sinon (C2). US-14 : le
-// dossier accepté garde son libellé complet, « Acceptée, en attente de paiement ».
-const STATUTS_COURTS = {
-  investissement_actif: 'Actif',
-};
-
-export const libelleStatutCourt = (id) => STATUTS_COURTS[id] ?? libelleStatut(id);
+// Statut dans le tableau des dossiers : libellé complet C2 (libelleStatut de
+// investir/demande.js). AN-50 : plus de badge court « Actif », le dossier actif affiche
+// « Paiement reçu, investissement actif », comme le dossier accepté son libellé complet.
 
 // US-19 règle 2 (SCPI-272) : texte de la story
 export const AUCUN_INVESTISSEMENT = 'Vous n’avez encore rien investi.';

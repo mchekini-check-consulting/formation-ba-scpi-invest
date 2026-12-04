@@ -1,5 +1,6 @@
 // Règles du comparateur (US-04), sans affichage
 import { absent } from '../utils/format.js';
+import { pluriel } from '../utils/pluriel.js';
 
 export const EMPLACEMENTS = 3;
 
@@ -63,5 +64,5 @@ export function libelleEvolution(scpis) {
   if (uniques.size !== 1) return 'Évolution du prix de part';
   const [debut, fin] = periodes[0];
   const annees = fin - debut;
-  return `Évolution du prix de part sur ${annees} an${annees > 1 ? 's' : ''} (${debut}–${fin})`;
+  return `Évolution du prix de part sur ${pluriel(annees, 'an')} (${debut}–${fin})`;
 }

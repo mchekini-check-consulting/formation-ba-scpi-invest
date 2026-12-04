@@ -6,6 +6,7 @@
 import { useId } from 'react';
 import { formaterPart } from '../fiche/donnees.js';
 import { absent, formaterEuros, formaterMontantCalcule, formaterTaux } from '../utils/format.js';
+import { pluriel } from '../utils/pluriel.js';
 import { NUE_PROPRIETE, USUFRUIT, annees } from './calculs.js';
 
 // Au-delà de ce nombre de périodes, les cartes laissent place au tableau pleine largeur
@@ -19,7 +20,7 @@ export const MENTION =
   'Estimation indicative, calculée avec le dernier taux de distribution connu. ' +
   'Les performances passées ne préjugent pas des performances futures.';
 
-const ans = (n) => `${n} an${n > 1 ? 's' : ''}`;
+const ans = (n) => pluriel(n, 'an');
 
 // Montant, fourchette { min, max } ou « … » (impôt pas encore connu)
 function afficher(valeur) {

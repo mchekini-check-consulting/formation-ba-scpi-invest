@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { depotDecisionsMemoire } from '../db/depot-memoire.js';
+import { depotAccusesMemoire, depotDecisionsMemoire } from '../db/depot-memoire.js';
 import { ErreurEnvoi, KAFKA_DESACTIVE } from './accuses.js';
 import type { DossierRecu } from './boite.js';
 import {
@@ -8,7 +8,9 @@ import {
   CODE_MOTIF_DEMO,
   creerEnvoiDecisions,
   IBAN_DEMO,
+  MOTIF_OBLIGATOIRE,
   referenceVirement,
+  SANS_ACCUSE,
 } from './decisions.js';
 
 const TOPIC = 'scpi.souscription.decision.v1';
@@ -18,6 +20,8 @@ const ENVOYEE_LE = new Date('2026-11-30T14:00:00Z');
 const COMETE: DossierRecu = { codeScpi: 'COME', montant: 3000, delaiJouissance: 5 };
 const REFERENCE = 'SIP-COME-20261130-4HX8QA';
 // Tirages qui donnent 4HX8QA, puis recommencent
+// AN-46 : accusé de réception déjà envoyé pour tous les dossiers (décision possible)
+const accuseEnvoye = { dernier: async (idDossier: string) => ({ idMessage: 'a-1', idDossier }) };
 const tirageFixe = () => {
   let i = 0;
   return () => [2, 15, 29, 6, 22, 8][i++ % 6];
@@ -32,6 +36,7 @@ function preparer() {
     TOPIC,
     depot,
     (idDossier) => (idDossier === DOSSIER ? COMETE : null),
+    accuseEnvoye,
     () => `id-${++n}`,
     () => ENVOYEE_LE,
     tirageFixe(),
@@ -78,6 +83,7 @@ describe('référence de virement fixée par la SCPI (US-15)', () => {
       TOPIC,
       depot,
       () => COMETE,
+      accuseEnvoye,
       () => 'id-1',
       () => ENVOYEE_LE,
       () => tirages.shift() ?? 0,
@@ -100,6 +106,7 @@ describe('référence de virement fixée par la SCPI (US-15)', () => {
       TOPIC,
       depot,
       () => COMETE,
+      accuseEnvoye,
       () => 'id-1',
       () => ENVOYEE_LE,
       tirageFixe(),
@@ -125,7 +132,7 @@ describe('décisions déjà envoyées (écran de test)', () => {
     await envoi.envoyer(DOSSIER, 'doublon');
     await envoi.envoyer(DOSSIER, 'invalide');
     await envoi.envoyer(DOSSIER, 'refusee', 'Dossier KYC incomplet');
-    await envoi.envoyer('BS-2026-001002', 'refusee');
+    await envoi.envoyer('BS-2026-001002', 'refusee', 'Hors cible');
     expect(await envoi.historique()).toEqual({
       [DOSSIER]: [
         {
@@ -147,7 +154,7 @@ describe('décisions déjà envoyées (écran de test)', () => {
         {
           idMessage: 'id-4',
           decision: 'REFUSEE',
-          libelleMotif: null,
+          libelleMotif: 'Hors cible',
           referenceVirement: null,
           envoyeeLe: ENVOYEE_LE.toISOString(),
         },
@@ -190,21 +197,22 @@ describe('envoi des décisions par la SCPI simulée (US-14)', () => {
   });
 
   it.each([[undefined], [''], ['   '], [42]])(
-    'refusée sans motif (%j) : ni code ni libellé',
+    'AN-46 : refus sans motif (%j) : 400, rien publié',
     async (motif) => {
-      const { envoi } = preparer();
-      expect(await envoi.envoyer(DOSSIER, 'refusee', motif)).toEqual({
-        idMessage: 'id-1',
-        idDossier: DOSSIER,
-        decision: 'REFUSEE',
+      const { publier, envoi } = preparer();
+      await expect(envoi.envoyer(DOSSIER, 'refusee', motif)).rejects.toMatchObject({
+        status: 400,
+        message: MOTIF_OBLIGATOIRE,
       });
+      expect(publier).not.toHaveBeenCalled();
+      expect(await envoi.historique()).toEqual({});
     },
   );
 
   it('doublon : renvoie à l’identique la dernière décision du dossier', async () => {
     const { publier, envoi } = preparer();
     await envoi.envoyer(DOSSIER, 'acceptee');
-    const refus = await envoi.envoyer(DOSSIER, 'refusee');
+    const refus = await envoi.envoyer(DOSSIER, 'refusee', 'Hors cible');
     expect(await envoi.envoyer(DOSSIER, 'doublon')).toEqual(refus);
     expect(publier).toHaveBeenLastCalledWith(TOPIC, DOSSIER, refus);
   });
@@ -236,7 +244,13 @@ describe('envoi des décisions par la SCPI simulée (US-14)', () => {
   });
 
   it('sans Kafka : 503', async () => {
-    const envoi = creerEnvoiDecisions(null, TOPIC, depotDecisionsMemoire(), () => COMETE);
+    const envoi = creerEnvoiDecisions(
+      null,
+      TOPIC,
+      depotDecisionsMemoire(),
+      () => COMETE,
+      accuseEnvoye,
+    );
     const erreur = await envoi.envoyer(DOSSIER, 'acceptee').catch((e: unknown) => e);
     expect(erreur).toBeInstanceOf(ErreurEnvoi);
     expect(erreur).toMatchObject({ status: 503, message: KAFKA_DESACTIVE });
@@ -252,11 +266,71 @@ describe('jouissance imposée à l’acceptation (US-18, outil de test)', () => 
       ...COMETE,
       jouissanceImposee: '2026-02-01',
     });
-    await expect(envoi.envoyer(DOSSIER, 'refusee', '', 'pas une date')).resolves.toMatchObject({
+    await expect(
+      envoi.envoyer(DOSSIER, 'refusee', 'Hors cible', 'pas une date'),
+    ).resolves.toMatchObject({
       decision: 'REFUSEE',
     });
     await expect(envoi.envoyer(DOSSIER, 'acceptee', '', '2026-13-01')).rejects.toMatchObject({
       status: 400,
+    });
+  });
+});
+
+describe('AN-46 : pas de décision sans accusé de réception', () => {
+  function sansAccuse() {
+    const publier = vi.fn().mockResolvedValue(undefined);
+    const depot = depotDecisionsMemoire(() => ENVOYEE_LE);
+    const accuses = depotAccusesMemoire();
+    let n = 0;
+    const envoi = creerEnvoiDecisions(
+      publier,
+      TOPIC,
+      depot,
+      () => COMETE,
+      accuses,
+      () => `id-${++n}`,
+      () => ENVOYEE_LE,
+      tirageFixe(),
+    );
+    return { publier, envoi, accuses };
+  }
+
+  it.each([
+    ['acceptee', ''],
+    ['refusee', 'Dossier KYC incomplet'],
+  ])('%s sans accusé : 409 avec un message clair, rien publié', async (variante, motif) => {
+    const { publier, envoi } = sansAccuse();
+    await expect(envoi.envoyer(DOSSIER, variante, motif)).rejects.toMatchObject({
+      status: 409,
+      message: SANS_ACCUSE,
+    });
+    expect(publier).not.toHaveBeenCalled();
+    expect(await envoi.historique()).toEqual({});
+  });
+
+  it('accusé d’un autre dossier : toujours 409', async () => {
+    const { envoi, accuses } = sansAccuse();
+    await accuses.enregistrer({ idMessage: 'a-1', idDossier: 'BS-2026-000009' });
+    await expect(envoi.envoyer(DOSSIER, 'acceptee')).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('après l’accusé du dossier : acceptation puis refus possibles', async () => {
+    const { envoi, accuses } = sansAccuse();
+    await accuses.enregistrer({ idMessage: 'a-1', idDossier: DOSSIER });
+    await expect(envoi.envoyer(DOSSIER, 'acceptee')).resolves.toMatchObject({
+      decision: 'ACCEPTEE',
+    });
+    await expect(envoi.envoyer(DOSSIER, 'refusee', 'Hors cible')).resolves.toMatchObject({
+      decision: 'REFUSEE',
+    });
+  });
+
+  it('variante invalide (test C3) : pas soumise à l’accusé', async () => {
+    const { envoi } = sansAccuse();
+    await expect(envoi.envoyer(DOSSIER, 'invalide')).resolves.toEqual({
+      idMessage: 'id-1',
+      idDossier: DOSSIER,
     });
   });
 });

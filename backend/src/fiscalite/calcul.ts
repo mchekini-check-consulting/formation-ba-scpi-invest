@@ -1,5 +1,5 @@
 import type { Tranche } from './bareme.js';
-import type { InformationsFiscales } from './service.js';
+import { parentIsolePossible, type InformationsFiscales } from './service.js';
 
 // US-07 (SCPI-256) : règles du calcul de l'impôt estimé sur des revenus de SCPI, sans accès
 // aux données (paramètres et informations fiscales fournis). Réutilisé par la simulation
@@ -99,10 +99,17 @@ export type Groupes = { periodes?: Revenu[][]; annees?: Revenu[][] };
 const arrondir = (n: number) => Math.round(n * 100) / 100;
 
 // Règle 2 : 1 part (seul) ou 2 (en couple), + 0,5 par enfant pour les deux premiers,
-// + 1 par enfant à partir du troisième
-export function partsFiscales({ situationFamiliale, nombreEnfants }: InformationsFiscales) {
+// + 1 par enfant à partir du troisième ; + 0,5 pour un parent isolé (case T, AN-34) : seul
+// avec au moins un enfant et vivant seul avec ses enfants
+export function partsFiscales({
+  situationFamiliale,
+  nombreEnfants,
+  parentIsole,
+}: InformationsFiscales) {
   const base = situationFamiliale === 'couple' ? 2 : 1;
-  return base + 0.5 * Math.min(nombreEnfants, 2) + Math.max(nombreEnfants - 2, 0);
+  const caseT =
+    parentIsole === true && parentIsolePossible(situationFamiliale, nombreEnfants) ? 0.5 : 0;
+  return base + 0.5 * Math.min(nombreEnfants, 2) + Math.max(nombreEnfants - 2, 0) + caseT;
 }
 
 // Barème appliqué à un revenu par part : impôt par part, taux de sa tranche (TMI) et

@@ -1,5 +1,6 @@
 // US-09 (SCPI-258), règles 10 à 12 : répartitions de la simulation pour les graphiques
 import { couleurPays, couleurSecteur, pays } from '../fiche/donnees.js';
+import { pluriel } from '../utils/pluriel.js';
 import { NUE_PROPRIETE, USUFRUIT } from './calculs.js';
 
 export const PARTS_MAX = 8;
@@ -119,7 +120,7 @@ function mentions(type, demembrement, duree) {
           `Nue-propriété, de l’année ${demembrement + 1} à l’année ${duree}`,
           `(fin du démembrement : année ${demembrement})`,
         ]
-      : [`Nue-propriété, démembrement de ${demembrement} ans`];
+      : [`Nue-propriété, démembrement de ${pluriel(demembrement, 'an')}`];
   }
   return [duree === 1 ? 'Année 1' : `De l’année 1 à l’année ${duree}`];
 }

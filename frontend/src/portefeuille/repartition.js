@@ -10,9 +10,9 @@
 //   Règle 4 : sans investissement actif, aucune part (l'écran affiche « Aucune donnée »).
 // Une SCPI active sans répartition connue est exclue du calcul et signalée (comme la
 // simulation US-09, règle 12).
-// Affichage (choix du BA, maquettes) : pays sur la carte de la fiche SCPI et de la
-// simulation, secteurs en camembert.
-import { couleurPays, pays } from '../fiche/donnees.js';
+// Affichage : pays et secteurs en camembert, légende couleur / nom / % / montant (AN-50 :
+// remplace la carte des pays et son échelle de couleurs par paliers).
+import { pays } from '../fiche/donnees.js';
 import { AUTRES, COULEURS, GRIS, PARTS_MAX } from '../simulation/repartitions.js';
 
 export const AUCUNE_DONNEE = 'Aucune donnée';
@@ -54,29 +54,16 @@ export function repartitionPortefeuille(scpis, cle) {
   }
   const parts = gardees.map((p, i) => {
     const part = arrondi((p.montant / total) * 100);
-    const base = { nom: p.nom, part, montant: arrondi(p.montant) };
-    // Pays : carte de la fiche et de la simulation (code ISO, couleur selon la part) ;
-    // secteurs : couleurs du camembert de la simulation, « Autres » en gris
-    if (cle === 'pays') {
-      return {
-        ...base,
-        iso: p.nom === AUTRES ? null : pays(p.nom).iso,
-        couleur: couleurPays(part),
-      };
-    }
-    return { ...base, couleur: p.nom === AUTRES ? GRIS : COULEURS[i] };
+    // Une couleur par part (camembert de la simulation), « Autres » en gris
+    return {
+      nom: p.nom,
+      part,
+      montant: arrondi(p.montant),
+      couleur: p.nom === AUTRES ? GRIS : COULEURS[i],
+    };
   });
   return { parts, sansRepartition };
 }
-
-// Maquette H (choix du BA) : échelle des couleurs de la carte, sous la carte (seuils de
-// couleurPays, comme la fiche SCPI)
-export const ECHELLE_PAYS = [
-  { libelle: '25 % et plus', couleur: couleurPays(25) },
-  { libelle: '10 à 25 %', couleur: couleurPays(10) },
-  { libelle: '5 à 10 %', couleur: couleurPays(5) },
-  { libelle: 'moins de 5 %', couleur: couleurPays(0) },
-];
 
 const FRANCE = 'France';
 const premiere = (parts) => (parts[0] && parts[0].nom !== AUTRES ? parts[0] : null);

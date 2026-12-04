@@ -216,3 +216,66 @@ describe('Raccourci de test du poste : formulaires passés', () => {
     expect(titre()).toBe('Se connecter');
   });
 });
+
+describe('AN-43 : accueil, inscription et connexion avec une session ouverte', () => {
+  const ouvrirSession = () => sessionStorage.setItem('scpi-invest.session', 'jeton-essai');
+  afterEach(() => sessionStorage.clear());
+
+  it.each(['/', '/inscription', '/connexion', '/nimporte-quoi'])(
+    '%s : profil complet -> Catalogue',
+    async (chemin) => {
+      ouvrirSession();
+      afficher(chemin, '', false, gardeSimulee({ valide: true }));
+      await vi.waitFor(() => expect(screen.getByTestId('adresse').textContent).toBe('/catalogue'));
+    },
+  );
+
+  it('KYC non validé -> /connaissance-client, profil non lu', async () => {
+    ouvrirSession();
+    const garde = gardeSimulee({ kyc: 'en_cours' });
+    afficher('/', '', false, garde);
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('adresse').textContent).toBe('/connaissance-client'),
+    );
+    expect(garde.lireProfil).not.toHaveBeenCalled();
+  });
+
+  it('profil investisseur non validé -> /formulaire-investisseur', async () => {
+    ouvrirSession();
+    afficher('/inscription', '', false, gardeSimulee({ valide: false }));
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('adresse').textContent).toBe('/formulaire-investisseur'),
+    );
+  });
+
+  it('raccourci de test du poste : directement au Catalogue, sans KYC ni profil lus', async () => {
+    ouvrirSession();
+    const garde = gardeSimulee({ kyc: 'en_cours' });
+    afficher('/connexion', '', true, garde);
+    await vi.waitFor(() => expect(screen.getByTestId('adresse').textContent).toBe('/catalogue'));
+    expect(garde.lire).not.toHaveBeenCalled();
+  });
+
+  it('sans session : accueil affiché, aucune lecture', () => {
+    const garde = gardeSimulee({ valide: true });
+    afficher('/', '', false, garde);
+    expect(titre()).toContain('Choisissez vos SCPI en confiance');
+    expect(garde.lireUtilisateur).not.toHaveBeenCalled();
+  });
+
+  it('session expirée côté backend : écran de connexion affiché', async () => {
+    ouvrirSession();
+    const garde = { ...gardeSimulee(), lireUtilisateur: vi.fn().mockResolvedValue(null) };
+    afficher('/connexion', '', false, garde);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Se connecter' })).toBeTruthy();
+    expect(screen.getByTestId('adresse').textContent).toBe('/connexion');
+  });
+
+  it('service indisponible : l’écran demandé reste affiché', async () => {
+    ouvrirSession();
+    const garde = { ...gardeSimulee(), lire: vi.fn().mockRejectedValue(new Error('panne')) };
+    afficher('/', '', false, garde);
+    expect(await screen.findByRole('heading', { level: 1 })).toBeTruthy();
+    expect(titre()).toContain('Choisissez vos SCPI en confiance');
+  });
+});

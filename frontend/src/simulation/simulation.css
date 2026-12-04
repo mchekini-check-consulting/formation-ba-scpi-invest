@@ -762,6 +762,18 @@
   white-space: nowrap;
 }
 
+/* AN-35 : colonne étroite, montants du cumul plus petits pour rester entiers (c'est le
+   libellé de la ligne qui passe à la ligne) */
+@container colonne (max-width: 460px) {
+  .simulation__tableau--cumul tbody > tr > * {
+    padding-inline: 12px;
+  }
+
+  .simulation__tableau.simulation__tableau--cumul .simulation__cumul td {
+    font-size: 13.5px;
+  }
+}
+
 .simulation__tableau--cumul thead > tr > :last-child,
 .simulation__tableau--cumul tbody td:last-child {
   padding-left: 0;

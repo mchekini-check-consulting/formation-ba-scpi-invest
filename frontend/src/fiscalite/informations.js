@@ -13,9 +13,26 @@ export const SITUATIONS = [
   { valeur: 'couple', libelle: 'En couple' },
 ];
 
+// AN-34 : « Vivez-vous seul(e) avec vos enfants ? » (parent isolé, case T : + 0,5 part)
+export const QUESTION_PARENT_ISOLE = 'Vivez-vous seul(e) avec vos enfants ?';
+export const REPONSES_PARENT_ISOLE = [
+  { valeur: 'oui', libelle: 'Oui' },
+  { valeur: 'non', libelle: 'Non' },
+];
+
+// La question « parent isolé » n'est posée qu'à une personne seule avec au moins un enfant
+export function parentIsolePossible(situationFamiliale, nombreEnfants) {
+  return situationFamiliale === 'seul' && Number(nombreEnfants) >= 1;
+}
+
 // Formulaire vide (jamais renseigné, ou informations effacées) ; les enfants se règlent avec
-// les boutons − / + à partir de 0
-export const VIDE = { revenuNetImposable: '', situationFamiliale: '', nombreEnfants: '0' };
+// les boutons − / + à partir de 0 ; parentIsole : '' (pas de réponse), 'oui' ou 'non'
+export const VIDE = {
+  revenuNetImposable: '',
+  situationFamiliale: '',
+  nombreEnfants: '0',
+  parentIsole: '',
+};
 
 // Revenu affiché avec ses espaces de milliers (« 40 000 ») ; texte non numérique laissé tel quel
 export function formaterRevenu(texte) {
@@ -24,23 +41,31 @@ export function formaterRevenu(texte) {
 }
 
 // Récapitulatif « Votre foyer fiscal » : parts de quotient familial (règle 2 de l'US-07) :
-// 1 seul, 2 en couple, + 0,5 par enfant pour les deux premiers, + 1 à partir du troisième ;
-// null sans situation familiale
-export function nombreParts(situationFamiliale, nombreEnfants) {
+// 1 seul, 2 en couple, + 0,5 par enfant pour les deux premiers, + 1 à partir du troisième,
+// + 0,5 pour un parent isolé (case T, AN-34) ; null sans situation familiale. Même règle que
+// partsFiscales (backend/src/fiscalite/calcul.ts).
+export function nombreParts(situationFamiliale, nombreEnfants, parentIsole = false) {
   if (!SITUATIONS.some(({ valeur }) => valeur === situationFamiliale)) return null;
   const enfants = Math.max(0, nombreEnfants);
   const base = situationFamiliale === 'couple' ? 2 : 1;
-  return base + Math.min(enfants, 2) * 0.5 + Math.max(enfants - 2, 0);
+  const caseT = parentIsole && parentIsolePossible(situationFamiliale, enfants) ? 0.5 : 0;
+  return base + Math.min(enfants, 2) * 0.5 + Math.max(enfants - 2, 0) + caseT;
 }
 
 // Valeurs du backend -> valeurs du formulaire (texte, revenu avec ses espaces de milliers) ;
 // null -> formulaire vide
 export function versFormulaire(informations) {
   if (!informations) return VIDE;
+  const { situationFamiliale, nombreEnfants } = informations;
+  let parentIsole = '';
+  if (parentIsolePossible(situationFamiliale, nombreEnfants)) {
+    parentIsole = informations.parentIsole ? 'oui' : 'non';
+  }
   return {
     revenuNetImposable: formaterRevenu(String(informations.revenuNetImposable)),
-    situationFamiliale: informations.situationFamiliale,
-    nombreEnfants: String(informations.nombreEnfants),
+    situationFamiliale,
+    nombreEnfants: String(nombreEnfants),
+    parentIsole,
   };
 }
 
@@ -67,12 +92,18 @@ export function verifier(valeurs) {
     erreurs.situationFamiliale = CHAMP_OBLIGATOIRE;
   }
   const nombreEnfants = nombre('nombreEnfants');
+  // Parent isolé : réponse obligatoire seulement quand la question est posée
+  const question = parentIsolePossible(valeurs.situationFamiliale, nombreEnfants ?? 0);
+  if (question && !['oui', 'non'].includes(valeurs.parentIsole)) {
+    erreurs.parentIsole = CHAMP_OBLIGATOIRE;
+  }
   if (Object.keys(erreurs).length > 0) return { erreurs };
   return {
     informations: {
       revenuNetImposable,
       situationFamiliale: valeurs.situationFamiliale,
       nombreEnfants,
+      parentIsole: question && valeurs.parentIsole === 'oui',
     },
   };
 }

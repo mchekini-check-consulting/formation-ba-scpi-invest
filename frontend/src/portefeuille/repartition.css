@@ -44,11 +44,11 @@
   gap: 14px;
 }
 
-/* Les deux cartes partagent les lignes de la grille (titre, graphique, échelle ou espace
-   vide, liste, note) : leurs listes commencent au même niveau, ligne en face de ligne */
+/* Les deux cartes partagent les lignes de la grille (titre, camembert, légende, note) :
+   leurs légendes commencent au même niveau, ligne en face de ligne */
 .repartition__carte {
   display: grid;
-  grid-row: span 5;
+  grid-row: span 4;
   grid-template-rows: subgrid;
   row-gap: 12px;
   align-content: start;
@@ -65,40 +65,9 @@
   color: var(--encre);
 }
 
-/* La carte du monde prend la largeur de ce cadre (comme dans une carte blanche de la fiche) ;
-   ce réglage ne doit pas être sur .repartition__carte, sinon ses lignes ne sont plus
-   partagées avec la carte voisine */
-.repartition__cadre-carte {
-  container-type: inline-size;
-  min-width: 0;
-}
-
-/* Camembert plus petit que la carte : centré dans la hauteur de la carte */
+/* Camembert centré dans sa carte */
 .repartition__carte > .fiche__zone-carte {
   align-self: center;
-}
-
-.repartition__echelle {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 0;
-  padding: 0;
-  font-size: 12px;
-  color: var(--encre-douce);
-  list-style: none;
-}
-
-.repartition__echelle li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.repartition__echelle span {
-  width: 14px;
-  height: 8px;
-  border-radius: 2px;
 }
 
 .repartition__liste {

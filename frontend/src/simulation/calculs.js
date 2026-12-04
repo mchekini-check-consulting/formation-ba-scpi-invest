@@ -19,6 +19,9 @@ export const DUREE_MIN = 1;
 export const DUREE_MAX = 30;
 export const DUREE_PAR_DEFAUT = 10;
 
+// AN-35 : plafond du nombre de parts d'une ligne. Valeur proposée, à valider par le métier.
+export const PARTS_MAX = 100_000;
+
 const arrondir = (montant) => Math.round(montant * 100) / 100;
 
 let compteur = 0;
@@ -111,6 +114,7 @@ export function revenusParAnnee(lignes) {
 // Résultat d'une ligne. etat :
 //   vide           : SCPI pas encore choisie
 //   partsInvalides : nombre de parts qui n'est pas un entier > 0
+//   partsTropNombreuses : plus de PARTS_MAX parts (AN-35)
 //   nonCommunique  : prix de part ou taux de distribution absent du référentiel
 //   sousMinimum    : valeur en pleine propriété sous le minimum de la SCPI (règle 8)
 //   ok             : prise en compte dans le résultat
@@ -120,6 +124,7 @@ export function calculerLigne(ligne, scpi, duree = ligne.duree) {
   // Nombre de parts pas encore saisi (champ vide par défaut, décision BA) : pas de message
   if (ligne.parts === '') return { etat: 'partsAbsentes' };
   if (!/^\d+$/.test(ligne.parts) || Number(ligne.parts) <= 0) return { etat: 'partsInvalides' };
+  if (Number(ligne.parts) > PARTS_MAX) return { etat: 'partsTropNombreuses', maximum: PARTS_MAX };
   if (absent(scpi.prixPart) || absent(scpi.tauxDistribution)) return { etat: 'nonCommunique' };
   const parts = Number(ligne.parts);
   const valeur = parts * scpi.prixPart;
