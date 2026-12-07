@@ -5,11 +5,18 @@
 // Non bloquant : la sidebar reste là. Les réponses en cours restent dans l'écran, rien
 // n'est enregistré avant la validation : abandonner (ou changer d'écran) laisse l'ancien
 // profil actif et inchangé.
+// Bandeau commun (maquettes « en-têtes homogènes ») : retour au profil, profil actuel en
+// surtitre, avertissement en sous-titre, étape courante en chiffre clé et « Abandonner la
+// mise à jour » (remplacent l'ancien encadré d'avertissement).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { deconnecter } from '../auth.js';
+import BandeauPage from '../navigation/BandeauPage.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
-import { lireQuestionnaire, validerMiseAJour } from './api.js';
+import { dateLongue } from '../profil/donnees.js';
+import { pluriel } from '../utils/pluriel.js';
+import { lireProfil, lireQuestionnaire, validerMiseAJour } from './api.js';
 import { Progression, Question } from './FormulaireInvestisseur.jsx';
+import { PROFILS } from './profils.js';
 import {
   ETAPES,
   NOMBRE_ETAPES,
@@ -25,10 +32,14 @@ function naviguer(url) {
   window.location.assign(url);
 }
 
-// lire, valider, seDeconnecter, allerA, chargerIdentite : remplacés dans les tests
+const TITRE = 'Mettre à jour mon profil investisseur';
+
+// lire, valider, lireProfilActuel, seDeconnecter, allerA, chargerIdentite : remplacés dans
+// les tests
 export default function MiseAJourProfil({
   lire = lireQuestionnaire,
   valider = validerMiseAJour,
+  lireProfilActuel = lireProfil,
   seDeconnecter = deconnecter,
   allerA = naviguer,
   chargerIdentite,
@@ -37,10 +48,22 @@ export default function MiseAJourProfil({
   const [reponses, setReponses] = useState({});
   const [erreurs, setErreurs] = useState({});
   const [alerte, setAlerte] = useState('');
+  // Profil actuel (surtitre du bandeau) ; facultatif : son absence n'empêche rien
+  const [profilActuel, setProfilActuel] = useState(null);
 
   useEffect(() => {
     document.title = 'SCPI Invest+ · Mise à jour du profil investisseur';
   }, []);
+
+  useEffect(() => {
+    let actif = true;
+    lireProfilActuel()
+      .then((profil) => actif && setProfilActuel(profil))
+      .catch(() => {});
+    return () => {
+      actif = false;
+    };
+  }, [lireProfilActuel]);
 
   useEffect(() => {
     let actif = true;
@@ -76,7 +99,14 @@ export default function MiseAJourProfil({
     }
     return resultat;
   }, [reponses]);
-  const validerNouveauProfil = useCallback(() => valider(aEnvoyer), [valider, aEnvoyer]);
+  // Nouveau profil validé : le surtitre du bandeau (profil actuel) est relu
+  const validerNouveauProfil = useCallback(async () => {
+    const resultat = await valider(aEnvoyer);
+    lireProfilActuel()
+      .then(setProfilActuel)
+      .catch(() => {});
+    return resultat;
+  }, [valider, aEnvoyer, lireProfilActuel]);
 
   const reponsesEtape = reponses[etape] ?? {};
 
@@ -157,23 +187,51 @@ export default function MiseAJourProfil({
     );
   }
 
+  // Profil actuel en surtitre (« Équilibré, validé le … ») s'il est connu
+  const nomActuel = PROFILS[profilActuel?.profil]?.nom;
+  const valideLe = dateLongue(profilActuel?.valideLe);
+  let surtitre;
+  if (nomActuel) {
+    surtitre = (
+      <>
+        Profil actuel · <strong>{nomActuel}</strong>
+        {valideLe && `, validé le ${valideLe}`}
+      </>
+    );
+  }
+  const enQuestionnaire = etape !== null && etape <= NOMBRE_ETAPES;
+
   return (
     <PageApplication
-      titre="Mettre à jour mon profil investisseur"
+      titre={TITRE}
       actif="profil"
       seDeconnecter={quitter}
       chargerIdentite={chargerIdentite}
       sansRappel
+      bandeau={
+        <BandeauPage
+          retour={{ to: '/profil', libelle: 'Retour à mon profil' }}
+          surtitre={surtitre}
+          titre={TITRE}
+          soustitre="Votre profil actuel reste actif tant que vous n’avez pas validé le nouveau."
+          pastilles={[
+            { libelle: pluriel(NOMBRE_ETAPES, 'étape') },
+            { libelle: 'Réponses actuelles pré-remplies' },
+            { libelle: 'Rien n’est enregistré avant la validation' },
+          ]}
+          chiffre={
+            enQuestionnaire
+              ? { libelle: 'Étape', valeur: `${etape} / ${NOMBRE_ETAPES}` }
+              : undefined
+          }
+          actions={
+            <button type="button" className="fiche__bouton" onClick={() => allerA('/profil')}>
+              Abandonner la mise à jour
+            </button>
+          }
+        />
+      }
     >
-      <div className="mise-a-jour__avis" role="note">
-        <p>
-          <strong>Mise à jour de votre profil.</strong> Votre profil actuel reste actif tant que
-          vous n’avez pas validé le nouveau.
-        </p>
-        <button type="button" className="mise-a-jour__abandon" onClick={() => allerA('/profil')}>
-          Abandonner la mise à jour
-        </button>
-      </div>
       <section
         className="compte__carte compte__carte--large mise-a-jour"
         aria-label="Questionnaire"

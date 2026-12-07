@@ -1,8 +1,11 @@
-// En-tête de l'écran Simuler (maquette A1) : fil d'Ariane « Mes simulations › Nouvelle
-// simulation » (ou le nom de la simulation rouverte), titre, et à droite les boutons
-// « Mes simulations (N) » et « Enregistrer la simulation ». Le message affiché après un
-// enregistrement (MessageEnregistrement) propose « Voir mes simulations ».
+// En-tête de l'écran Simuler : bandeau commun (BandeauPage, maquette « en-têtes
+// homogènes »). Sur-titre : fil d'Ariane « Mes simulations › Nouvelle simulation » (ou le
+// nom de la simulation rouverte) ; sous-titre : phrase d'introduction ; pastilles : durée
+// de placement et taux d'imposition estimé ; à droite, les boutons « Mes simulations (N) »
+// et « Enregistrer la simulation ». Le message affiché après un enregistrement
+// (MessageEnregistrement) propose « Voir mes simulations ».
 import { LienInterne } from '../MiseEnPage.jsx';
+import BandeauPage from '../navigation/BandeauPage.jsx';
 import './mes-simulations.css';
 
 export function IconeMarquePage() {
@@ -13,35 +16,49 @@ export function IconeMarquePage() {
   );
 }
 
-export function EnteteSimulation({ ouverte, nombre, peutEnregistrer, ouvrirFenetre, bouton }) {
+// Le sur-titre du bandeau est un paragraphe : fil d'Ariane en <span role="navigation">
+function FilAriane({ ouverte }) {
   return (
-    <div className="entete-simulation">
-      <div>
-        <nav aria-label="Fil d’Ariane" className="entete-simulation__ariane">
-          <LienInterne to="/simulations">Mes simulations</LienInterne>
-          <span aria-hidden="true"> › </span>
-          <span aria-current="page">{ouverte?.nom ?? 'Nouvelle simulation'}</span>
-        </nav>
-        <h1 id="titre-page" className="application__titre">
-          Simuler
-        </h1>
-      </div>
-      <div className="entete-simulation__actions">
-        <LienInterne to="/simulations" className="compte__bouton compte__bouton--secondaire">
-          <IconeMarquePage />
-          <span>{nombre === null ? 'Mes simulations' : `Mes simulations (${nombre})`}</span>
-        </LienInterne>
-        <button
-          ref={bouton}
-          type="button"
-          className="compte__bouton"
-          disabled={!peutEnregistrer}
-          onClick={ouvrirFenetre}
-        >
-          Enregistrer la simulation
-        </button>
-      </div>
-    </div>
+    <span role="navigation" aria-label="Fil d’Ariane" className="entete-simulation__ariane">
+      <LienInterne to="/simulations">Mes simulations</LienInterne>
+      <span aria-hidden="true"> › </span>
+      <strong aria-current="page">{ouverte?.nom ?? 'Nouvelle simulation'}</strong>
+    </span>
+  );
+}
+
+export function EnteteSimulation({
+  ouverte,
+  nombre,
+  pastilles,
+  peutEnregistrer,
+  ouvrirFenetre,
+  bouton,
+}) {
+  return (
+    <BandeauPage
+      surtitre={<FilAriane ouverte={ouverte} />}
+      titre="Simuler"
+      soustitre="Estimez les revenus d’un investissement en SCPI, avant et après impôt."
+      pastilles={pastilles}
+      actions={
+        <>
+          <LienInterne to="/simulations" className="fiche__bouton entete-simulation__bouton">
+            <IconeMarquePage />
+            <span>{nombre === null ? 'Mes simulations' : `Mes simulations (${nombre})`}</span>
+          </LienInterne>
+          <button
+            ref={bouton}
+            type="button"
+            className="fiche__bouton"
+            disabled={!peutEnregistrer}
+            onClick={ouvrirFenetre}
+          >
+            Enregistrer la simulation
+          </button>
+        </>
+      }
+    />
   );
 }
 

@@ -56,7 +56,6 @@ const ICONES = {
       <path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h8" />
     </>
   ),
-  'mes-simulations': <path d="M7 3h10v18l-5-4-5 4z" />,
   portefeuille: (
     <>
       <rect x="2" y="7" width="20" height="14" rx="2" />

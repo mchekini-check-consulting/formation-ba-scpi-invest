@@ -149,6 +149,13 @@ const saisirParts = (n, parts) =>
   fireEvent.change(champ(n, 'Nombre de parts'), { target: { value: parts } });
 const ajouter = () => fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SCPI' }));
 
+const resume = () =>
+  within(screen.getByRole('list', { name: 'Résumé' }))
+    .getAllByRole('listitem')
+    .map((li) =>
+      li.textContent.replaceAll(String.fromCharCode(160), ' ').replaceAll('\u202f', ' '),
+    );
+
 describe('Simulation (US-08)', () => {
   it('arrivée par le menu (écran d’accueil) : une ligne vide, champs grisés, résultat vide, mention', async () => {
     await afficher();
@@ -513,6 +520,8 @@ describe('Simulation : revenus après fiscalité et graphiques (US-09)', () => {
     expect(net('Revenus cumulés sur 10 ans')).toBe('21 143,31 €');
     expect(screen.queryByLabelText('Taux d’imposition estimé')).toBeNull();
     expect(screen.queryByText(MESSAGE_SANS_INFORMATIONS, { exact: false })).toBeNull();
+    // Bandeau : durée seule, pas de taux choisi (calcul avec la TMI du foyer)
+    expect(resume()).toEqual(['Durée de placement : 10 ans']);
     expect(screen.getByText('Impôt estimé, à titre indicatif')).toBeDefined();
   });
 
@@ -558,6 +567,28 @@ describe('Simulation : revenus après fiscalité et graphiques (US-09)', () => {
     expect(screen.queryByText('Répartition géographique')).toBeNull();
   });
 
+  it('bandeau : sous-titre, pastilles durée et taux qui suivent la saisie, actions en contour', async () => {
+    await afficher('/simulation?scpi=1:25');
+    const bandeau = document.querySelector('.application__haut .bandeau-page');
+    expect(within(bandeau).getByRole('heading', { level: 1 }).id).toBe('titre-page');
+    expect(bandeau.textContent).toContain(
+      'Estimez les revenus d’un investissement en SCPI, avant et après impôt.',
+    );
+    await waitFor(() =>
+      expect(resume()).toEqual(['Durée de placement : 10 ans', 'Taux d’imposition estimé : 30 %']),
+    );
+    fireEvent.change(screen.getByLabelText('Taux d’imposition estimé'), {
+      target: { value: '11' },
+    });
+    fireEvent.change(champ(1, 'Durée de placement'), { target: { value: '1' } });
+    expect(resume()).toEqual(['Durée de placement : 1 an', 'Taux d’imposition estimé : 11 %']);
+    const actions = [...bandeau.querySelectorAll('.fiche__actions > *')];
+    expect(actions.map((a) => a.className)).toEqual([
+      'fiche__bouton entete-simulation__bouton',
+      'fiche__bouton',
+    ]);
+  });
+
   describe('simulations enregistrées (maquettes A1 et A2)', () => {
     const ariane = () => screen.getByRole('navigation', { name: 'Fil d’Ariane' }).textContent;
     const boutonEnregistrer = () =>
@@ -577,7 +608,7 @@ describe('Simulation : revenus après fiscalité et graphiques (US-09)', () => {
       await afficher('/simulation', {
         simulations: simulationsEnregistrees({ lister: vi.fn().mockRejectedValue(new Error()) }),
       });
-      const bouton = document.querySelector('.entete-simulation__actions a');
+      const bouton = document.querySelector('.bandeau-page .fiche__actions a');
       expect(bouton.textContent).toBe('Mes simulations');
     });
 

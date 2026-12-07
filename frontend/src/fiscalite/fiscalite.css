@@ -1,22 +1,11 @@
-/* Écran « Mes informations fiscales » (US-06, InformationsFiscales.jsx), maquette D :
-   carte blanche du formulaire (une ligne par information) et, à droite, le récapitulatif
-   « Votre foyer fiscal » sur fond bleu. Sur petit écran, le récapitulatif passe dessous. */
-
-.fiscalite__intro {
-  margin: 12px 0 0;
-  max-width: 640px;
-  color: var(--encre-douce);
-  font-size: 17px;
-  line-height: 1.5;
-}
+/* Écran « Mes informations fiscales » (US-06, InformationsFiscales.jsx) : bandeau commun
+   (résumé du foyer, BandeauPage) puis carte blanche du formulaire, une ligne par
+   information (décision PO : plus de récapitulatif « Votre foyer fiscal »). */
 
 .fiscalite {
   display: grid;
-  grid-template-columns: minmax(0, 680px) 320px;
-  gap: 24px;
-  /* Les deux panneaux ont la même hauteur : la carte s'étire jusqu'au bas du récapitulatif */
-  align-items: stretch;
-  margin-top: 32px;
+  /* Même largeur que le bloc d'estimation dessous */
+  grid-template-columns: minmax(0, 1024px);
 }
 
 /* ---- Carte du formulaire ---- */
@@ -243,7 +232,6 @@ fieldset.fiscalite__segments {
   stroke-width: 2;
 }
 
-.fiscalite__effacer,
 .fiscalite__enregistrer {
   min-height: 52px;
   border: 0;
@@ -253,17 +241,6 @@ fieldset.fiscalite__segments {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-}
-
-.fiscalite__effacer {
-  padding: 0 8px;
-  background: transparent;
-  color: var(--erreur);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.fiscalite__enregistrer {
   padding: 0 30px;
   background: var(--nuit);
   color: #fff;
@@ -276,65 +253,6 @@ fieldset.fiscalite__segments {
 .fiscalite__pied button:disabled {
   opacity: 0.6;
   cursor: default;
-}
-
-/* ---- Récapitulatif « Votre foyer fiscal » ---- */
-.fiscalite__recap {
-  padding: 28px;
-  border-radius: var(--r-m);
-  background: linear-gradient(#193071 0%, #162c65 100%);
-  color: #fff;
-  box-shadow: 0 24px 48px -28px rgb(30 58 138 / 55%);
-}
-
-.fiscalite__recap-titre {
-  margin: 0 0 18px;
-  font-family: var(--serif);
-  font-size: 22px;
-  font-weight: 500;
-}
-
-.fiscalite__recap-valeurs {
-  display: grid;
-  gap: 14px;
-  margin: 0;
-}
-
-.fiscalite__recap-valeurs dt {
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #dce7fb;
-}
-
-.fiscalite__recap-valeurs dd {
-  margin: 2px 0 0;
-  font-size: 20px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.fiscalite__parts {
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-  margin: 22px 0 0;
-  padding-top: 18px;
-  border-top: 1px solid rgb(255 255 255 / 25%);
-}
-
-.fiscalite__parts strong {
-  font-family: var(--serif);
-  font-size: 44px;
-  font-weight: 600;
-  color: var(--ocre);
-}
-
-.fiscalite__recap-note {
-  margin: 14px 0 0;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: #dce7fb;
 }
 
 /* ---- Messages sous la carte ---- */
@@ -366,12 +284,6 @@ fieldset.fiscalite__segments {
   background: var(--succes);
   color: #fff;
   font-size: 13px;
-}
-
-@media (max-width: 1100px) {
-  .fiscalite {
-    grid-template-columns: minmax(0, 680px);
-  }
 }
 
 @media (max-width: 700px) {

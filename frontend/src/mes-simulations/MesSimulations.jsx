@@ -1,4 +1,5 @@
-// Écran « Mes simulations » (/simulations, maquette A3), entrée du menu : simulations
+// Écran « Mes simulations » (/simulations, maquette A3), ouvert depuis l'écran Simulation
+// (pas d'entrée propre dans le menu : « Simulation » y reste sélectionné) : simulations
 // enregistrées depuis l'écran Simuler, recherche (nom de la simulation ou d'une SCPI), tri
 // (plus récentes par défaut), tableau (montant, revenus nets par an et durée au moment de
 // l'enregistrement, date). Pour chacune : « Ouvrir » (écran Simuler rempli,
@@ -8,6 +9,7 @@
 import { useEffect, useState } from 'react';
 import { deconnecter } from '../auth.js';
 import { LienInterne } from '../MiseEnPage.jsx';
+import BandeauPage from '../navigation/BandeauPage.jsx';
 import Confirmation from '../navigation/Confirmation.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
 import { lireSimulables } from '../simulation/api.js';
@@ -34,8 +36,6 @@ export const MENTION =
   'Les revenus nets affichés sont ceux calculés au moment de l’enregistrement. À l’ouverture, la simulation est recalculée avec le dernier taux de distribution connu et vos informations fiscales actuelles.';
 
 const ouvrir = (simulation) => `/simulation?simulation=${simulation.id}`;
-const libelleNombre = (n) =>
-  `${pluriel(n, 'simulation enregistrée', 'simulations enregistrées')}. Ouvrez-en une pour la modifier ou la recalculer.`;
 
 function naviguer(url) {
   window.location.assign(url);
@@ -256,19 +256,47 @@ function useListe(api, lireScpis, allerA) {
   return { liste, setListe, noms, alerte, setAlerte };
 }
 
-function Liste({ liste, noms, choisir }) {
-  const [recherche, setRecherche] = useState('');
-  const [tri, setTri] = useState(TRIS[0].code);
-  const affichees = trier(filtrer(liste, recherche, noms), tri);
+function Liste({ affichees, noms, choisir }) {
+  return affichees.length ? (
+    <Tableau simulations={affichees} noms={noms} choisir={choisir} />
+  ) : (
+    <p className="compte__texte">Aucune simulation ne correspond à votre recherche.</p>
+  );
+}
+
+// Bandeau commun (maquette « en-têtes homogènes ») : sous-titre, nombre de simulations en
+// pastille et « + Nouvelle simulation » ; à l'état vide, le sous-titre seul
+function Bandeau({ liste }) {
+  const vide = liste?.length === 0;
+  const nombre = liste?.length > 0;
+  let soustitre;
+  if (vide) soustitre = 'Aucune simulation enregistrée pour l’instant.';
+  else if (nombre) soustitre = 'Ouvrez-en une pour la modifier ou la recalculer.';
   return (
-    <>
-      <Outils recherche={recherche} chercher={setRecherche} tri={tri} trierPar={setTri} />
-      {affichees.length ? (
-        <Tableau simulations={affichees} noms={noms} choisir={choisir} />
-      ) : (
-        <p className="compte__texte">Aucune simulation ne correspond à votre recherche.</p>
-      )}
-    </>
+    <BandeauPage
+      titre="Mes simulations"
+      soustitre={soustitre}
+      pastilles={
+        nombre
+          ? [
+              {
+                libelle: pluriel(
+                  liste.length,
+                  'simulation enregistrée',
+                  'simulations enregistrées',
+                ),
+              },
+            ]
+          : []
+      }
+      actions={
+        nombre && (
+          <LienInterne to="/simulation?nouvelle" className="fiche__bouton">
+            + Nouvelle simulation
+          </LienInterne>
+        )
+      }
+    />
   );
 }
 
@@ -282,6 +310,8 @@ export default function MesSimulations({
   const { liste, setListe, noms, alerte, setAlerte } = useListe(api, lireScpis, allerA);
   const [action, setAction] = useState(null); // { code: 'renommer' | 'supprimer', simulation }
   const [message, setMessage] = useState('');
+  const [recherche, setRecherche] = useState('');
+  const [tri, setTri] = useState(TRIS[0].code);
 
   async function quitter() {
     await seDeconnecter();
@@ -325,27 +355,21 @@ export default function MesSimulations({
   }
 
   const vide = liste?.length === 0;
-  const entete = liste && (
-    <div className="mes-simulations__entete">
-      <p className="mes-simulations__sous-titre">
-        {vide ? 'Aucune simulation enregistrée pour l’instant.' : libelleNombre(liste.length)}
-      </p>
-      {!vide && (
-        <LienInterne to="/simulation?nouvelle" className="compte__bouton">
-          + Nouvelle simulation
-        </LienInterne>
-      )}
-    </div>
-  );
+  const affichees = liste?.length > 0 ? trier(filtrer(liste, recherche, noms), tri) : [];
 
   return (
     <PageApplication
-      titre="Mes simulations"
-      actif="mes-simulations"
+      actif="simulation"
       seDeconnecter={quitter}
       chargerIdentite={chargerIdentite}
+      bandeau={<Bandeau liste={liste} />}
+      entete={
+        // Recherche et tri figés sous le bandeau
+        liste?.length > 0 && (
+          <Outils recherche={recherche} chercher={setRecherche} tri={tri} trierPar={setTri} />
+        )
+      }
     >
-      {entete}
       {alerte && (
         <p className="compte__alerte" role="alert">
           {alerte}
@@ -358,7 +382,7 @@ export default function MesSimulations({
       )}
       {!liste && !alerte && <p className="compte__texte">Chargement…</p>}
       {vide && <EtatVide />}
-      {liste?.length > 0 && <Liste liste={liste} noms={noms} choisir={choisir} />}
+      {liste?.length > 0 && <Liste affichees={affichees} noms={noms} choisir={choisir} />}
       {liste?.length > 0 && <p className="mes-simulations__mention">{MENTION}</p>}
       {action?.code === 'renommer' && (
         <Renommer

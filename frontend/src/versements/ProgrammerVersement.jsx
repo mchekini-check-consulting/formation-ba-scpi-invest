@@ -7,13 +7,16 @@
 //     programmé » : parts par échéance, intervalle, premier prélèvement, IBAN, mandat SEPA ;
 //   - échéancier : 3 premières échéances et total sur 12 mois (règle 12) ;
 //   - validation -> confirmation « Votre versement programmé est actif. » (règle 13).
+// En-tête : bandeau commun (maquette « en-têtes homogènes ») qui résume la saisie en cours.
 // Les règles sont refaites par le backend (backend/src/versements/).
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { deconnecter } from '../auth.js';
 import { LienInterne } from '../MiseEnPage.jsx';
+import BandeauPage from '../navigation/BandeauPage.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
 import { formaterEuros, formaterMontantCalcule } from '../utils/format.js';
+import { pluriel } from '../utils/pluriel.js';
 import { creerVersement, lireContexteVersement } from './api.js';
 import {
   chiffresSeulement,
@@ -36,6 +39,72 @@ import './versements.css';
 
 function naviguer(url) {
   window.location.assign(url);
+}
+
+const SOUSTITRE = 'Investissez à intervalle régulier par prélèvement SEPA, en pleine propriété.';
+const majuscule = (texte) => texte.charAt(0).toUpperCase() + texte.slice(1);
+
+// Pastilles du bandeau : rythme du versement (parts, périodicité, premier prélèvement)
+function pastillesRythme(parts, intervalle, premier) {
+  return [
+    parts > 0 && `${pluriel(parts, 'part')} par échéance`,
+    intervalle && majuscule(libelleIntervalle(intervalle)),
+    premier && `1er prélèvement le ${formaterDate(premier)}`,
+  ]
+    .filter(Boolean)
+    .map((libelle) => ({ libelle }));
+}
+
+// Résumé de la saisie en cours : seulement ce qui est connu et valide ; montant par
+// échéance dès qu'il est calculable (SCPI avec prix de part, nombre de parts valide)
+function resumeSaisie(scpi, saisie, evaluation) {
+  const { erreurs } = evaluation;
+  if (!scpi || erreurs.scpi) return { nom: scpi?.nom };
+  return {
+    nom: scpi.nom,
+    pastilles: pastillesRythme(
+      erreurs.nombreParts ? 0 : Number(saisie.nombreParts),
+      erreurs.intervalle ? null : Number(saisie.intervalle),
+      erreurs.date ? null : saisie.date,
+    ),
+    montant: erreurs.nombreParts ? undefined : evaluation.montant,
+  };
+}
+
+// Bandeau commun : « Retour à la fiche » seulement si l'écran est ouvert depuis une fiche
+// (?scpi=) ; SCPI choisie en surtitre ; montant par échéance à droite
+function BandeauVersement({ scpiDemandee, nom, pastilles, montant }) {
+  return (
+    <BandeauPage
+      retour={
+        scpiDemandee
+          ? { to: `/catalogue/${scpiDemandee}`, libelle: 'Retour à la fiche' }
+          : undefined
+      }
+      surtitre={
+        nom ? (
+          <>
+            Versements programmés · <strong>{nom}</strong>
+          </>
+        ) : (
+          'Versements programmés'
+        )
+      }
+      titre="Programmer un versement"
+      soustitre={SOUSTITRE}
+      pastilles={pastilles}
+      chiffre={
+        montant === undefined
+          ? undefined
+          : { libelle: 'Montant par échéance', valeur: formaterEuros(montant) }
+      }
+      actions={
+        <LienInterne to="/portefeuille" className="fiche__bouton">
+          Voir mon portefeuille
+        </LienInterne>
+      }
+    />
+  );
 }
 
 // Champ texte avec son message d'erreur (affiché une fois le champ modifié)
@@ -281,7 +350,7 @@ function ChoixScpi({ scpis, scpi, erreurScpi, parcours, choisirScpi, choisirParc
   );
 }
 
-function Formulaire({ contexte, scpiDemandee, envoyer }) {
+function Formulaire({ contexte, scpiDemandee, envoyer, page }) {
   const [scpiId, setScpiId] = useState(() =>
     contexte.scpis.some((s) => s.id === scpiDemandee) ? scpiDemandee : null,
   );
@@ -336,7 +405,8 @@ function Formulaire({ contexte, scpiDemandee, envoyer }) {
 
   const premiere = saisie.parcours === 'premiere_souscription';
   const erreurScpi = scpi ? evaluation.erreurs.scpi : undefined;
-  return (
+  return page(
+    resumeSaisie(scpi, saisie, evaluation),
     <div className="fiche investir versement">
       <ChoixScpi
         scpis={proposees}
@@ -380,7 +450,7 @@ function Formulaire({ contexte, scpiDemandee, envoyer }) {
           />
         </>
       )}
-    </div>
+    </div>,
   );
 }
 
@@ -415,9 +485,6 @@ function Confirmation({ versement }) {
       <p>Prochaines échéances :</p>
       <Echeances dates={versement.echeances} montant={versement.montant} />
       {versement.dossierInitial && <DossierInitial dossier={versement.dossierInitial} />}
-      <LienInterne to="/portefeuille" className="compte__bouton">
-        Voir mon portefeuille
-      </LienInterne>
     </section>
   );
 }
@@ -453,32 +520,51 @@ export default function ProgrammerVersement({
     allerA('/');
   }
 
-  let contenu;
-  if (versement) contenu = <Confirmation versement={versement} />;
-  else if (etat.contexte) {
-    contenu = (
-      <Formulaire
-        contexte={etat.contexte}
-        scpiDemandee={scpiDemandee}
-        envoyer={async (saisie) => setVersement(await creer(saisie))}
-      />
-    );
-  } else if (etat.alerte) {
-    contenu = (
-      <p className="compte__alerte" role="alert">
-        {etat.alerte}
-      </p>
-    );
-  } else contenu = <p className="compte__texte">Chargement…</p>;
-
-  return (
+  // Mise en page commune ; resume : SCPI, pastilles et montant affichés dans le bandeau
+  const page = (resume, contenu) => (
     <PageApplication
       titre="Programmer un versement"
       actif="versements"
       seDeconnecter={quitter}
       chargerIdentite={chargerIdentite}
+      bandeau={<BandeauVersement scpiDemandee={scpiDemandee} {...resume} />}
     >
       {contenu}
     </PageApplication>
+  );
+
+  if (versement) {
+    return page(
+      {
+        nom: versement.scpiNom,
+        pastilles: pastillesRythme(
+          versement.nombreParts,
+          versement.intervalleMois,
+          versement.echeances[0],
+        ),
+        montant: versement.montant,
+      },
+      <Confirmation versement={versement} />,
+    );
+  }
+  if (etat.contexte) {
+    return (
+      <Formulaire
+        contexte={etat.contexte}
+        scpiDemandee={scpiDemandee}
+        envoyer={async (saisie) => setVersement(await creer(saisie))}
+        page={page}
+      />
+    );
+  }
+  return page(
+    {},
+    etat.alerte ? (
+      <p className="compte__alerte" role="alert">
+        {etat.alerte}
+      </p>
+    ) : (
+      <p className="compte__texte">Chargement…</p>
+    ),
   );
 }

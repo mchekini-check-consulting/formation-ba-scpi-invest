@@ -107,6 +107,10 @@ const meilleures = (libelle) =>
   cellules(libelle)
     .filter((c) => c.classList.contains('comparateur__meilleur'))
     .map(texte);
+const resume = () =>
+  within(screen.getByRole('list', { name: 'Résumé' }))
+    .getAllByRole('listitem')
+    .map((li) => li.textContent);
 const adresse = () => screen.getByTestId('adresse').textContent;
 const champMontant = () => screen.getByLabelText('Montant que je souhaite investir (€)');
 const saisir = (montant) => fireEvent.change(champMontant(), { target: { value: montant } });
@@ -264,6 +268,29 @@ describe('Comparateur (US-04)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Vider la sélection' }));
     expect(emplacements()).toEqual(['', '', '']);
     expect(adresse()).toBe('/comparaison');
+    expect(resume()).toEqual(['0 / 3 SCPI choisie']);
+  });
+
+  it('bandeau : titre, sous-titre, pastille du nombre choisi, « Vider » en contour', async () => {
+    await afficher('/comparaison?scpi=3,7');
+    const bandeau = document.querySelector('.application__haut .bandeau-page');
+    expect(within(bandeau).getByRole('heading', { level: 1 }).id).toBe('titre-page');
+    expect(bandeau.textContent).toContain(
+      'Mettez jusqu’à 3 SCPI côte à côte pour un même montant investi.',
+    );
+    expect(resume()).toEqual(['2 / 3 SCPI choisies']);
+    const vider = within(bandeau).getByRole('button', { name: 'Vider la sélection' });
+    expect(vider.className).toBe('fiche__bouton');
+    // Montant et avertissement figés sous le bandeau
+    const outils = document.querySelector('.application__haut .application__outils');
+    expect(within(outils).getByLabelText('Montant que je souhaite investir (€)')).toBeDefined();
+  });
+
+  it('bandeau pendant le chargement : ni pastille ni action', async () => {
+    await afficher('/comparaison', { lire: vi.fn(() => new Promise(() => {})) });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Comparer');
+    expect(screen.queryByRole('list', { name: 'Résumé' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Vider la sélection' })).toBeNull();
   });
 
   it('erreur du backend : message affiché ; session expirée : connexion', async () => {

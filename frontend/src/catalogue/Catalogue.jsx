@@ -16,6 +16,7 @@ import { deconnecter } from '../auth.js';
 import { lireQuestionnaire } from '../investisseur/api.js';
 import { LienInterne } from '../MiseEnPage.jsx';
 import { formulairesPassables } from '../outils/passerFormulaires.js';
+import BandeauPage from '../navigation/BandeauPage.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
 import { lireFiltresCatalogue, listerScpis, rechercherScpis } from './api.js';
 import { FILTRES_VIDES, memoriserFiltres, pastilles, relireFiltres } from './filtres.js';
@@ -77,7 +78,6 @@ function JaugeTaux({ taux }) {
 // Petites icônes décoratives (traits), lues comme rien par un lecteur d'écran
 const ICONES = {
   tendance: 'M3 17l6-6 4 4 8-8M15 7h6v6',
-  immeuble: 'M5 21V4h10v17M15 9h4v12M3 21h18M8 8h4M8 12h4M8 16h4',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01',
   fleche: 'M5 12h14M13 6l6 6-6 6',
 };
@@ -202,30 +202,18 @@ function Pagination({ page, nombrePages, allerPage }) {
   );
 }
 
-// En-tête figé en haut de l'écran : sous-titre, puis nombre de SCPI et date de mise à
-// jour une fois la liste chargée. AN-14 : nombre de la liste affichée (recherche et
-// filtres compris) ; pas de nombre tant que la recherche n'a pas répondu.
-function EnteteCatalogue({ donnees, total, recherche, filtre }) {
-  return (
-    <>
-      <p className="catalogue__sous-titre">Découvrez notre sélection de SCPI partenaires</p>
-      {donnees && (
-        <div className="catalogue__entete">
-          <p className="catalogue__total">
-            {total != null && (
-              <>
-                <Icone nom="immeuble" />
-                {libelleTotal(total, { recherche, filtre })}
-              </>
-            )}
-          </p>
-          <p className="catalogue__maj">
-            Données mises à jour le {formaterDate(donnees.misAJourLe)}
-          </p>
-        </div>
-      )}
-    </>
-  );
+// Bandeau commun (maquette « en-têtes homogènes ») : titre, sous-titre, puis en pastilles
+// le nombre de SCPI et la date de mise à jour une fois la liste chargée. AN-14 : nombre
+// de la liste affichée (recherche et filtres compris) ; pas de nombre tant que la
+// recherche n'a pas répondu.
+function pastillesCatalogue({ donnees, total, recherche, filtre }) {
+  if (!donnees) return [];
+  return [
+    ...(total == null
+      ? []
+      : [{ libelle: libelleTotal(total, { recherche, filtre }), classe: 'catalogue__total' }]),
+    { libelle: `Données mises à jour le ${formaterDate(donnees.misAJourLe)}` },
+  ];
 }
 
 function AucunResultat({ filtre, reinitialiser }) {
@@ -378,37 +366,42 @@ export default function Catalogue({
 
   return (
     <PageApplication
-      titre="Catalogue SCPI"
       actif="catalogue"
       seDeconnecter={quitter}
       chargerIdentite={chargerIdentite}
-      entete={
-        <EnteteCatalogue
-          donnees={donnees}
-          total={total}
-          recherche={recherche.active}
-          filtre={filtre}
+      bandeau={
+        <BandeauPage
+          titre="Catalogue SCPI"
+          soustitre="Découvrez notre sélection de SCPI partenaires"
+          pastilles={pastillesCatalogue({
+            donnees,
+            total,
+            recherche: recherche.active,
+            filtre,
+          })}
         />
       }
+      entete={
+        // Figés sous le bandeau, sur une ligne : recherche (toute la place restante),
+        // « Filtres », puis menu de tri (US-11) ; les filtres actifs en dessous
+        valide && (
+          <>
+            <div className="catalogue__outils">
+              <BarreRecherche valeur={saisie} onChange={setSaisie} />
+              <BoutonFiltres
+                filtres={filtres}
+                options={options}
+                onOuvrir={() => setPanneauOuvert(true)}
+                refBouton={boutonFiltres}
+                ouvert={panneauOuvert}
+              />
+              <MenuTri tri={tri} onChange={changerTri} />
+            </div>
+            <FiltresActifs filtres={filtres} options={options} onChange={changerFiltres} />
+          </>
+        )
+      }
     >
-      {/* Une seule ligne : recherche (toute la place restante), « Filtres », puis
-          menu de tri (US-11) ; les filtres actifs en dessous */}
-      {valide && (
-        <>
-          <div className="catalogue__outils">
-            <BarreRecherche valeur={saisie} onChange={setSaisie} />
-            <BoutonFiltres
-              filtres={filtres}
-              options={options}
-              onOuvrir={() => setPanneauOuvert(true)}
-              refBouton={boutonFiltres}
-              ouvert={panneauOuvert}
-            />
-            <MenuTri tri={tri} onChange={changerTri} />
-          </div>
-          <FiltresActifs filtres={filtres} options={options} onChange={changerFiltres} />
-        </>
-      )}
       {panneauOuvert && (
         <PanneauFiltres
           filtres={filtres}

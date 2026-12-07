@@ -48,7 +48,6 @@ describe('Sidebar de navigation (US-06)', () => {
       'Catalogue',
       'Comparaison',
       'Simulation',
-      'Mes simulations',
       'Portefeuille',
       'Versements programmés',
     ]);
@@ -68,7 +67,6 @@ describe('Sidebar de navigation (US-06)', () => {
   it.each([
     ['Comparaison', '/comparaison'],
     ['Simulation', '/simulation'],
-    ['Mes simulations', '/simulations'],
     ['Portefeuille', '/portefeuille'],
     ['Versements programmés', '/versements/nouveau'],
     ['Infos fiscales', '/fiscalite'],

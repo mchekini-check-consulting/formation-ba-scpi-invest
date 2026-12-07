@@ -12,8 +12,10 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 import { deconnecter } from '../auth.js';
 import { LienInterne } from '../MiseEnPage.jsx';
+import BandeauPage from '../navigation/BandeauPage.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
 import { formaterEuros, NON_COMMUNIQUE } from '../utils/format.js';
+import { pluriel } from '../utils/pluriel.js';
 import { lireDemande } from './api.js';
 import {
   AUCUNE_ACTION,
@@ -27,7 +29,7 @@ import {
   libelleType,
   texteProchaineEtape,
 } from './demande.js';
-import { Bandeau, Icone } from './Elements.jsx';
+import { Icone } from './Elements.jsx';
 import '../fiche/fiche.css';
 import './investir.css';
 
@@ -360,6 +362,43 @@ function Dossier({ dossier }) {
   );
 }
 
+// Bandeau commun (maquette « en-têtes homogènes ») : numéro de dossier et société de gestion
+// en surtitre, statut / parts / date en pastilles, montant à droite ; retour au portefeuille
+// (décision PO) et deux actions : la fiche de la SCPI, le catalogue
+function BandeauSuivi({ dossier }) {
+  return (
+    <BandeauPage
+      retour={{ to: '/portefeuille', libelle: 'Retour au portefeuille' }}
+      surtitre={
+        <>
+          Dossier <strong>{dossier.numero}</strong> · Société de gestion{' '}
+          <strong>{dossier.gerant ?? NON_COMMUNIQUE}</strong>
+        </>
+      }
+      titre={`Suivi de ma demande · ${dossier.scpiNom}`}
+      pastilles={[
+        {
+          libelle: libelleStatut(dossier.statut),
+          classe: `fiche__pastille--statut investir__statut--${dossier.statut}`,
+        },
+        { libelle: `${pluriel(dossier.nombreParts, 'part')} · ${libelleType(dossier.type)}` },
+        { libelle: `Demandée le ${formaterDate(dossier.demandeLe)}` },
+      ]}
+      chiffre={{ libelle: 'Montant de votre demande', valeur: formaterEuros(dossier.montant) }}
+      actions={
+        <>
+          <LienInterne to={`/catalogue/${dossier.scpiId}`} className="fiche__bouton">
+            {`Voir la fiche ${dossier.scpiNom}`}
+          </LienInterne>
+          <LienInterne to="/catalogue" className="fiche__bouton">
+            Investir dans une autre SCPI
+          </LienInterne>
+        </>
+      }
+    />
+  );
+}
+
 export default function SuiviDemande({
   lire = lireDemande,
   seDeconnecter = deconnecter,
@@ -392,16 +431,7 @@ export default function SuiviDemande({
   }
 
   const { dossier, erreur } = etat.id === id ? etat : { dossier: null, erreur: '' };
-  const bandeau = dossier && (
-    <Bandeau
-      retour={{ to: '/catalogue', libelle: 'Retour au catalogue' }}
-      gerant={dossier.gerant}
-      titre={`Suivi de ma demande · ${dossier.scpiNom}`}
-      pastille={libelleStatut(dossier.statut)}
-      pastilleClasse={`investir__statut investir__statut--${dossier.statut}`}
-      montant={dossier.montant}
-    />
-  );
+  const bandeau = dossier && <BandeauSuivi dossier={dossier} />;
 
   return (
     <PageApplication

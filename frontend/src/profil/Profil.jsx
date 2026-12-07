@@ -1,7 +1,9 @@
 // Page Profil (maquette C) : ouverte par les initiales de la sidebar.
-// À gauche, la carte d'identité : initiales, nom, email, profil investisseur sur une
-// jauge Prudent -> Dynamique et état du dossier (KYC, profil, pièces). À droite, le
-// détail des réponses du KYC et des pièces justificatives.
+// Bandeau commun (maquettes « en-têtes homogènes ») : état du dossier en pastilles (KYC,
+// profil, pièces, dernière modification), profil investisseur en chiffre clé et
+// « Mettre à jour mon profil ». À gauche, la carte d'identité : initiales, nom, email,
+// profil investisseur sur une jauge Prudent -> Dynamique. À droite, le détail des réponses
+// du KYC et des pièces justificatives.
 // US-06 : blocs Coordonnées, Adresse, Situation et Pièce d'identité modifiables, un à la
 // fois, appliqués dès l'enregistrement (BlocsInformations.jsx) ; RIB bientôt modifiable ;
 // historique des modifications en bas de page.
@@ -11,6 +13,7 @@ import { deconnecter } from '../auth.js';
 import { suggererAdresses, suggererCommunes } from '../kyc/api.js';
 import { LienInterne } from '../MiseEnPage.jsx';
 import { CHEMIN_MISE_A_JOUR } from '../navigation/rappel.js';
+import BandeauPage from '../navigation/BandeauPage.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
 import { initiales } from '../navigation/identite.js';
 import {
@@ -77,31 +80,20 @@ function Jauge({ position }) {
   );
 }
 
-function statutProfil(profil) {
-  if (!profil) return 'À compléter';
-  if (profil.aMettreAJour) return `À mettre à jour · validé le ${profil.valideLe}`;
-  return `Validé le ${profil.valideLe}`;
-}
-
-const ICONE_MISE_A_JOUR = (
-  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="M3 12a9 9 0 0 1 15.5-6.3L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.3L3 16M3 21v-5h5" />
-  </svg>
-);
-
-// « Mettre à jour mon profil » ; grisé, avec son explication, moins de 24 heures après la
-// dernière validation (une mise à jour au plus par 24 heures)
-function BoutonMiseAJour({ profil }) {
+// « Mettre à jour mon profil » (bouton contour du bandeau) ; grisé, avec son explication,
+// moins de 24 heures après la dernière validation (une mise à jour au plus par 24 heures) ;
+// mis en avant quand un rappel est affiché (profil de plus de 24 mois ou questionnaire
+// modifié). Sans profil validé : pas d'action (lien « Compléter » dans la carte).
+function ActionProfil({ profil }) {
   if (profil.miseAJourPossibleLe) {
     return (
       <>
         <button
           type="button"
-          className="profil__mise-a-jour"
+          className="fiche__bouton"
           disabled
           aria-describedby="profil-mise-a-jour-attente"
         >
-          {ICONE_MISE_A_JOUR}
           Mettre à jour mon profil
         </button>
         <p id="profil-mise-a-jour-attente" className="profil__attente-mise-a-jour">
@@ -114,34 +106,71 @@ function BoutonMiseAJour({ profil }) {
   return (
     <LienInterne
       to={CHEMIN_MISE_A_JOUR}
-      className={
-        profil.aMettreAJour
-          ? 'profil__mise-a-jour profil__mise-a-jour--rappel'
-          : 'profil__mise-a-jour'
-      }
+      className={profil.aMettreAJour ? 'fiche__bouton fiche__bouton--principal' : 'fiche__bouton'}
     >
-      {ICONE_MISE_A_JOUR}
       Mettre à jour mon profil
     </LienInterne>
   );
 }
 
-function Statut({ libelle, valeur, ok }) {
-  return (
-    <div className="profil__statut">
-      <dt>{libelle}</dt>
-      <dd className={ok ? 'profil__ok' : 'profil__attente'}>
-        {ok ? '✓ ' : ''}
-        {valeur}
-      </dd>
-    </div>
-  );
+// Date de la modification la plus récente de l'historique ; '' sans historique
+function derniereModification(historique) {
+  const dates = (historique ?? []).map((l) => l.modifieLe).filter(Boolean);
+  if (dates.length === 0) return '';
+  return dateLongue(dates.reduce((a, b) => (new Date(b) > new Date(a) ? b : a)));
 }
 
-function CarteIdentite({ donnees, pieces }) {
+// Bandeau (maquettes « en-têtes homogènes ») : statuts du dossier en pastilles (ce qui était
+// au bas de la carte d'identité), profil investisseur en chiffre clé, action de mise à jour
+function bandeauProfil(donnees, pieces) {
+  if (!donnees) return { pastilles: [] };
   const { nomComplet, email } = identite(donnees);
   const profil = profilInvestisseur(donnees.profil);
   const kycValideLe = dateLongue(donnees.kyc?.valideLe);
+  const pastilles = [
+    {
+      libelle: kycValideLe
+        ? `✓ Connaissance client validée le ${kycValideLe}`
+        : '✓ Connaissance client validée',
+    },
+  ];
+  if (!profil) {
+    pastilles.push({ libelle: 'Profil investisseur à compléter', classe: 'profil__a-faire' });
+  } else if (profil.aMettreAJour) {
+    pastilles.push({
+      libelle: `Profil investisseur à mettre à jour · validé le ${profil.valideLe}`,
+      classe: 'profil__a-faire',
+    });
+  } else {
+    pastilles.push({ libelle: `✓ Profil investisseur validé le ${profil.valideLe}` });
+  }
+  if (pieces) {
+    const completes = pieces.every((p) => p.fournie || !p.obligatoire);
+    pastilles.push({
+      libelle: `${completes ? '✓ ' : ''}Pièces justificatives ${compteurPieces(pieces)}`,
+      classe: completes ? undefined : 'profil__a-faire',
+    });
+  }
+  const misAJourLe = derniereModification(donnees.informations?.historique);
+  if (misAJourLe) pastilles.push({ libelle: `Mis à jour le ${misAJourLe}` });
+  return {
+    surtitre: (
+      <>
+        Espace investisseur · <strong>{nomComplet || email}</strong>
+      </>
+    ),
+    pastilles,
+    chiffre: {
+      libelle: 'Profil investisseur',
+      valeur: profil ? profil.nom : <span className="profil__chiffre-vide">Pas encore défini</span>,
+    },
+    actions: profil ? <ActionProfil profil={profil} /> : undefined,
+  };
+}
+
+function CarteIdentite({ donnees }) {
+  const { nomComplet, email } = identite(donnees);
+  const profil = profilInvestisseur(donnees.profil);
   return (
     <aside className="profil__carte profil__identite" aria-label="Votre identité">
       <span className="profil__pastille" aria-hidden="true">
@@ -162,7 +191,6 @@ function CarteIdentite({ donnees, pieces }) {
               qu’il reflète votre situation actuelle.
             </p>
           )}
-          <BoutonMiseAJour profil={profil} />
         </>
       ) : (
         <p className="profil__a-completer">
@@ -170,26 +198,6 @@ function CarteIdentite({ donnees, pieces }) {
           <LienInterne to="/formulaire-investisseur">Compléter mon profil investisseur</LienInterne>
         </p>
       )}
-
-      <dl className="profil__statuts">
-        <Statut
-          libelle="Connaissance client"
-          ok
-          valeur={kycValideLe ? `Validée le ${kycValideLe}` : 'Validée'}
-        />
-        <Statut
-          libelle="Profil investisseur"
-          ok={Boolean(profil) && !profil.aMettreAJour}
-          valeur={statutProfil(profil)}
-        />
-        {pieces && (
-          <Statut
-            libelle="Pièces obligatoires"
-            ok={pieces.every((p) => p.fournie || !p.obligatoire)}
-            valeur={`${compteurPieces(pieces)} déposées`}
-          />
-        )}
-      </dl>
     </aside>
   );
 }
@@ -327,17 +335,22 @@ export default function Profil({
     deposer,
   });
 
+  const bandeau = bandeauProfil(donnees, pieces);
+
   return (
     <PageApplication
       titre="Mon profil"
       actif="profil"
       seDeconnecter={quitter}
       chargerIdentite={chargerIdentite}
+      bandeau={
+        <BandeauPage
+          titre="Mon profil"
+          soustitre="Modifiez un bloc à la fois : la modification est prise en compte dès l’enregistrement."
+          {...bandeau}
+        />
+      }
     >
-      <p className="profil__sous-titre">
-        Vos informations personnelles. Modifiez un bloc à la fois : la modification est prise en
-        compte dès l’enregistrement.
-      </p>
       {alerte && (
         <p className="compte__alerte" role="alert">
           {alerte}
@@ -350,7 +363,7 @@ export default function Profil({
       )}
       {donnees ? (
         <div className="profil__colonnes">
-          <CarteIdentite donnees={donnees} pieces={pieces} />
+          <CarteIdentite donnees={donnees} />
           <div className="profil__details">
             {parId.identite && <Rubrique {...parId.identite} />}
             {['coordonnees', 'adresse', 'situation'].map((bloc) => (

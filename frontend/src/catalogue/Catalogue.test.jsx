@@ -176,15 +176,30 @@ describe('Catalogue : liste des SCPI (US-08)', () => {
     expect(texte()).toContain('Découvrez notre sélection de SCPI partenaires');
   });
 
-  it('en-tête figé : titre, sous-titre, nombre de SCPI et date, hors de la liste', async () => {
+  it('bandeau figé : titre, sous-titre, pastilles nombre de SCPI et date, outils dessous', async () => {
     await afficher();
-    const entete = document.querySelector('.application__entete');
-    expect(entete.querySelector('h1').textContent).toBe('Catalogue SCPI');
-    const contenu = entete.textContent.replaceAll(String.fromCharCode(160), ' ');
-    expect(contenu).toContain('Découvrez notre sélection de SCPI partenaires');
-    expect(contenu).toContain('14 SCPI disponibles');
-    expect(contenu).toContain('Données mises à jour le 05/11/2026');
-    expect(entete.querySelector('.scpi')).toBeNull();
+    const haut = document.querySelector('.application__haut');
+    const bandeau = haut.querySelector('.bandeau-page');
+    expect(bandeau.querySelector('h1#titre-page').textContent).toBe('Catalogue SCPI');
+    expect(bandeau.textContent).toContain('Découvrez notre sélection de SCPI partenaires');
+    const resume = within(bandeau).getByRole('list', { name: 'Résumé' });
+    expect(
+      within(resume)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent.replaceAll(String.fromCharCode(160), ' ')),
+    ).toEqual(['14 SCPI disponibles', 'Données mises à jour le 05/11/2026']);
+    // Pas d'action dans le bandeau ; recherche, filtres et tri figés dessous
+    expect(bandeau.querySelector('.fiche__actions')).toBeNull();
+    const outils = haut.querySelector('.application__outils');
+    expect(within(outils).getByRole('searchbox')).toBeDefined();
+    expect(within(outils).getByRole('button', { name: /^Filtres/ })).toBeDefined();
+    expect(haut.querySelector('.scpi')).toBeNull();
+  });
+
+  it('bandeau avant le chargement de la liste : titre seul, sans pastille', async () => {
+    await afficher({ lister: vi.fn(() => new Promise(() => {})) });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Catalogue SCPI');
+    expect(screen.queryByRole('list', { name: 'Résumé' })).toBeNull();
   });
 
   it('boutons « En savoir plus » et « Investir » : liens vers la fiche et Investir (EN-03)', async () => {
@@ -820,10 +835,10 @@ describe('Catalogue : filtres (US-10a, US-10b, US-10c)', () => {
     expect(document.activeElement.getAttribute('aria-label')).toBe('Fermer les filtres');
     fireEvent.click(reinitialiser);
     await waitFor(() => expect(lister).toHaveBeenLastCalledWith(1, FILTRES_VIDES, TRI_PAR_DEFAUT));
+    // Attente du rechargement de la liste (lent en CI) avant de lire le bouton
+    const voirTout = await within(panneau()).findByRole('button', { name: 'Voir les 14 SCPI' });
+    expect(voirTout.disabled).toBe(false);
     expect(within(panneau()).queryByRole('status')).toBeNull();
-    expect(within(panneau()).getByRole('button', { name: 'Voir les 14 SCPI' }).disabled).toBe(
-      false,
-    );
   });
 
   it('AN-16 : seules les valeurs d’au moins une SCPI sont proposées', async () => {
@@ -1061,7 +1076,7 @@ describe('Catalogue : recherche, filtres et tri combinés (US-12)', () => {
     expect(screen.getByRole('list', { name: 'Filtres actifs' }).textContent).toContain('France');
   });
 
-  const total = () => document.querySelector('.catalogue__total').textContent;
+  const total = () => document.querySelector('.catalogue__total')?.textContent ?? '';
 
   it('AN-14 : le nombre en tête suit la recherche (« iroko » -> 1 SCPI), puis revient', async () => {
     const rechercher = vi

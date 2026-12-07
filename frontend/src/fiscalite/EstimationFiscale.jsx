@@ -2,16 +2,17 @@
 // informations fiscales », sous le formulaire. Revenus des investissements actifs sur les
 // 12 prochains mois (hors nue-propriété, rien pendant le délai de jouissance : choix du BA
 // du 30/11/2026), impôt estimé et revenus nets (règle 9). Avec informations fiscales :
-// parts, TMI (« 11 % → 30 % » et dépassement du plafond si elle change), taux moyen et
-// détail France / étranger ; sans : bannière du taux forfaitaire (règle 8).
-import { formaterEuros, formaterMontantCalcule, formaterTaux } from '../utils/format.js';
+// changement de tranche éventuel (dépassement du plafond) et détail France / étranger ;
+// parts, TMI et taux moyen sont dans le bandeau de l'écran ; sans informations : bannière
+// du taux forfaitaire (règle 8).
+import { formaterEuros, formaterMontantCalcule } from '../utils/format.js';
 import {
   AUCUN_REVENU,
   BANNIERE_FORFAIT,
   ECHEC_ESTIMATION,
   TITRE_ESTIMATION,
+  formaterTmi,
   libellePeriode,
-  libelleTmi,
 } from './estimation.js';
 
 function Chiffre({ libelle, valeur, fort = false }) {
@@ -23,27 +24,25 @@ function Chiffre({ libelle, valeur, fort = false }) {
   );
 }
 
-// Parts, TMI et taux moyen du foyer, revenus de SCPI compris (règles 2 à 4 et 9)
-function Foyer({ estimation }) {
+// Changement de tranche dû aux revenus de SCPI (règle 9) ; parts, TMI et taux moyen sont
+// dans le bandeau de l'écran (maquettes « en-têtes homogènes »), pas répétés ici
+function ChangementTranche({ estimation }) {
   const { foyer, avecScpi } = estimation;
-  const depassement = avecScpi.tmi > foyer.tmi && avecScpi.depassement;
+  if (!foyer || !avecScpi || avecScpi.tmi <= foyer.tmi) return null;
+  const { depassement } = avecScpi;
   return (
-    <dl className="estimation__foyer">
-      <Chiffre libelle="Parts de quotient familial" valeur={foyer.parts.toLocaleString('fr-FR')} />
-      <div className="estimation__chiffre">
-        <dt>TMI</dt>
-        <dd>
-          {libelleTmi(foyer.tmi, avecScpi.tmi)}
-          {depassement && (
-            <span className="estimation__depassement">
-              {formaterEuros(Math.round(depassement.montant))} au-dessus de{' '}
-              {formaterEuros(depassement.plafond)}
-            </span>
-          )}
-        </dd>
-      </div>
-      <Chiffre libelle="Taux moyen" valeur={formaterTaux(avecScpi.tauxMoyen)} />
-    </dl>
+    <p className="estimation__tranche">
+      Vos revenus de SCPI font passer votre TMI de {formaterTmi(foyer.tmi)} à{' '}
+      {formaterTmi(avecScpi.tmi)}
+      {depassement && (
+        <>
+          {' '}
+          : {formaterEuros(Math.round(depassement.montant))} au-dessus de{' '}
+          {formaterEuros(depassement.plafond)}
+        </>
+      )}
+      .
+    </p>
   );
 }
 
@@ -90,7 +89,7 @@ function Contenu({ estimation }) {
       </dl>
       {estimation.avecInformations && (
         <>
-          <Foyer estimation={estimation} />
+          <ChangementTranche estimation={estimation} />
           <Detail estimation={estimation} />
         </>
       )}

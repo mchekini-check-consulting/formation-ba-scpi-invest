@@ -59,13 +59,15 @@ describe('bloc « Estimation fiscale de mes revenus de SCPI » (US-07)', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
-  it('avec informations fiscales : parts, TMI, taux moyen et détail France / étranger', () => {
-    afficher(AVEC_INFORMATIONS);
+  it('avec informations fiscales : détail France / étranger, parts, TMI et taux moyen dans le bandeau', () => {
+    const bloc = afficher(AVEC_INFORMATIONS);
     expect(screen.queryByRole('note')).toBeNull();
     expect(valeur('Impôt estimé')).toBe('228,96 €');
-    expect(valeur('Parts de quotient familial')).toBe('1');
-    expect(valeur('TMI')).toBe('30 %');
-    expect(valeur('Taux moyen')).toBe('13,18 %');
+    // Pas répétés ici (bandeau de l'écran), pas de changement de tranche
+    expect(screen.queryByText('Parts de quotient familial')).toBeNull();
+    expect(screen.queryByText('TMI')).toBeNull();
+    expect(screen.queryByText('Taux moyen')).toBeNull();
+    expect(texte(bloc)).not.toContain('font passer votre TMI');
     const detail = screen.getByRole('table', { name: 'Détail de l’impôt estimé' });
     const ligne = (nom) => texte(within(detail).getByRole('row', { name: new RegExp(nom) }));
     expect(ligne('Impôt sur le revenu de la part française')).toContain('60,00 €');
@@ -73,13 +75,24 @@ describe('bloc « Estimation fiscale de mes revenus de SCPI » (US-07)', () => {
     expect(ligne('Prélèvements sociaux')).toContain('34,40 €');
   });
 
-  it('changement de tranche : « 11 % → 30 % » et dépassement du plafond', () => {
-    afficher({
+  it('changement de tranche : phrase avec le dépassement du plafond', () => {
+    const bloc = afficher({
       ...AVEC_INFORMATIONS,
       foyer: { parts: 1, tmi: 11, impotFoyer: 1903, tauxMoyen: 6.58 },
       avecScpi: { tmi: 30, tauxMoyen: 7, depassement: { plafond: 29579, montant: 401 } },
     });
-    expect(valeur('TMI')).toBe('11 % → 30 %401 € au-dessus de 29 579 €');
+    expect(texte(bloc)).toContain(
+      'Vos revenus de SCPI font passer votre TMI de 11 % à 30 % : 401 € au-dessus de 29 579 €.',
+    );
+  });
+
+  it('changement de tranche sans dépassement connu : phrase seule', () => {
+    const bloc = afficher({
+      ...AVEC_INFORMATIONS,
+      foyer: { parts: 1, tmi: 11, impotFoyer: 1903, tauxMoyen: 6.58 },
+      avecScpi: { tmi: 30, tauxMoyen: 7, depassement: null },
+    });
+    expect(texte(bloc)).toContain('Vos revenus de SCPI font passer votre TMI de 11 % à 30 %.');
   });
 
   it('aucun revenu sur la période : message, pas de chiffres', () => {

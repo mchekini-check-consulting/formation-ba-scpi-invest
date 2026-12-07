@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErreurApi } from '../auth.js';
@@ -77,6 +77,17 @@ const changer = (libelle, valeur) =>
 const choisirScpi = (id) => changer('SCPI du versement', String(id));
 const parcours = (libelle) => screen.getByLabelText(libelle).checked;
 const bouton = () => screen.getByRole('button', { name: /Activer mon versement/ });
+// Pastilles du bandeau (résumé de la saisie)
+const pastilles = () => {
+  const liste = screen.queryByRole('list', { name: 'Résumé' });
+  return liste
+    ? within(liste)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent)
+    : [];
+};
+const montantEcheance = () =>
+  screen.queryByText('Montant par échéance')?.nextElementSibling.textContent.replace(/\s/g, ' ');
 const remplirPrelevement = () => {
   changer('IBAN du compte à prélever', IBAN);
   fireEvent.click(screen.getByRole('checkbox'));
@@ -226,5 +237,70 @@ describe('écran Programmer un versement (US-17)', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Oui' })));
     expect(seDeconnecter).toHaveBeenCalled();
     expect(allerA).toHaveBeenCalledWith('/');
+  });
+});
+
+describe('bandeau de l’écran (maquette « en-têtes homogènes »)', () => {
+  it('ouvert depuis une fiche : retour à la fiche, SCPI en surtitre, rythme et montant', async () => {
+    await afficher('/versements/nouveau?scpi=1');
+    expect(screen.getByRole('link', { name: /Retour à la fiche/ }).getAttribute('href')).toBe(
+      '/catalogue/1',
+    );
+    expect(texte()).toContain('Versements programmés · Iroko Zen');
+    expect(texte()).toContain(
+      'Investissez à intervalle régulier par prélèvement SEPA, en pleine propriété.',
+    );
+    expect(pastilles()).toEqual([
+      '1 part par échéance',
+      'Tous les mois',
+      '1er prélèvement le 24/11/2026',
+    ]);
+    expect(montantEcheance()).toBe('202 €');
+    expect(screen.getByRole('link', { name: 'Voir mon portefeuille' }).getAttribute('href')).toBe(
+      '/portefeuille',
+    );
+  });
+
+  it('le bandeau suit la saisie ; rien d’affirmé sur une saisie invalide', async () => {
+    await afficher('/versements/nouveau?scpi=1');
+    changer('Nombre de parts à chaque échéance', '3');
+    changer('Intervalle (en mois)', '6');
+    expect(pastilles().slice(0, 2)).toEqual(['3 parts par échéance', 'Tous les 6 mois']);
+    expect(montantEcheance()).toBe('606 €');
+    changer('Nombre de parts à chaque échéance', '');
+    changer('Intervalle (en mois)', '13');
+    changer('Date du premier prélèvement', '2026-01-01');
+    expect(pastilles()).toEqual([]);
+    expect(montantEcheance()).toBeUndefined();
+  });
+
+  it('ouvert depuis le menu : pas de retour, surtitre seul, pas de montant', async () => {
+    await afficher();
+    expect(screen.queryByRole('link', { name: /Retour à la fiche/ })).toBeNull();
+    expect(texte()).toContain('Versements programmés');
+    expect(texte()).not.toContain('Versements programmés ·');
+    expect(pastilles()).toEqual([]);
+    expect(montantEcheance()).toBeUndefined();
+  });
+
+  it('SCPI sans versement programmé : pas de résumé', async () => {
+    await afficher('/versements/nouveau?scpi=3');
+    expect(texte()).toContain('Versements programmés · Comète');
+    expect(pastilles()).toEqual([]);
+    expect(montantEcheance()).toBeUndefined();
+  });
+
+  it('confirmation : le bandeau reprend le versement créé', async () => {
+    await afficher('/versements/nouveau?scpi=1');
+    changer('Intervalle (en mois)', '3');
+    remplirPrelevement();
+    await act(async () => fireEvent.click(bouton()));
+    expect(pastilles()).toEqual([
+      '1 part par échéance',
+      'Tous les 3 mois',
+      '1er prélèvement le 05/12/2026',
+    ]);
+    expect(montantEcheance()).toBe('202 €');
+    expect(screen.getAllByRole('link', { name: 'Voir mon portefeuille' })).toHaveLength(1);
   });
 });

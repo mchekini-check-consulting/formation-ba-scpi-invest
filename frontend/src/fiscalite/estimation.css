@@ -44,18 +44,20 @@
   color: var(--encre-douce);
 }
 
-.estimation__chiffres,
-.estimation__foyer {
+.estimation__chiffres {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   margin: 0;
 }
 
-.estimation__foyer {
-  margin-top: 16px;
+/* Changement de tranche (parts, TMI et taux moyen sont dans le bandeau de l'écran) */
+.estimation__tranche {
+  margin: 16px 0 0;
   padding-top: 16px;
   border-top: 1px solid var(--ligne);
+  font-size: 14px;
+  color: var(--encre-douce);
 }
 
 .estimation__chiffre dt {
@@ -75,14 +77,6 @@
 
 .estimation__chiffre--fort dd {
   color: var(--bleu);
-}
-
-.estimation__depassement {
-  display: block;
-  margin-top: 2px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--encre-douce);
 }
 
 .estimation__detail {
@@ -122,8 +116,7 @@
     padding: 20px;
   }
 
-  .estimation__chiffres,
-  .estimation__foyer {
+  .estimation__chiffres {
     grid-template-columns: 1fr;
   }
 }

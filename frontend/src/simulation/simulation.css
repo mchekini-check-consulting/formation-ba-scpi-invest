@@ -1002,10 +1002,29 @@
 }
 
 /* Maquette de l'écran d'accueil : sous-titre, cadre « Ma fiscalité », résultat vide */
-.simulation__intro {
-  margin: -6px 0 0;
-  font-size: 15px;
-  color: var(--encre-douce);
+/* Fil d'Ariane du bandeau (sur-titre, EnteteSimulation.jsx) : lisible sur le fond bleu.
+   Sélecteurs renforcés : « .compte a:not(.logo) » (compte.css) l'emporterait sinon. */
+.compte .bandeau-page .entete-simulation__ariane a {
+  color: #fff;
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 45%);
+  text-underline-offset: 3px;
+}
+
+.compte .bandeau-page .entete-simulation__ariane a:hover {
+  color: #fff;
+  text-decoration-color: #fff;
+}
+
+.compte .bandeau-page .entete-simulation__ariane a:focus-visible {
+  outline: 2px solid #5eead4;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* « Mes simulations (N) » : icône marque-page devant le libellé */
+.entete-simulation__bouton {
+  gap: 8px;
 }
 
 .simulation__aide--saisie {
@@ -1075,7 +1094,9 @@
   min-width: 200px;
 }
 
-.simulation__bouton {
+/* Sélecteurs renforcés : « .compte a:not(.logo) » (compte.css, lien bleu souligné)
+   l'emporterait sinon sur la couleur et le soulignement */
+.compte .simulation__ma-fiscalite a.simulation__bouton {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -1083,24 +1104,26 @@
   border: 1.5px solid var(--bleu);
   border-radius: 10px;
   background: var(--bleu);
-  color: #fff;
+  color: white;
   font-size: 14.5px;
   font-weight: 700;
   text-decoration: none;
 }
 
-.simulation__bouton:hover {
+.compte .simulation__ma-fiscalite a.simulation__bouton:hover {
   background: var(--nuit);
   border-color: var(--nuit);
+  color: white;
 }
 
-.simulation__bouton--secondaire {
+.compte .simulation__ma-fiscalite a.simulation__bouton--secondaire {
   background: #fff;
   color: var(--bleu);
 }
 
-.simulation__bouton--secondaire:hover {
+.compte .simulation__ma-fiscalite a.simulation__bouton--secondaire:hover {
   background: var(--bleu-ciel);
+  color: var(--bleu);
   border-color: var(--bleu);
 }
 
