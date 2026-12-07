@@ -835,10 +835,10 @@ describe('Catalogue : filtres (US-10a, US-10b, US-10c)', () => {
     expect(document.activeElement.getAttribute('aria-label')).toBe('Fermer les filtres');
     fireEvent.click(reinitialiser);
     await waitFor(() => expect(lister).toHaveBeenLastCalledWith(1, FILTRES_VIDES, TRI_PAR_DEFAUT));
+    // Attente du rechargement de la liste (lent en CI) avant de lire le bouton
+    const voirTout = await within(panneau()).findByRole('button', { name: 'Voir les 14 SCPI' });
+    expect(voirTout.disabled).toBe(false);
     expect(within(panneau()).queryByRole('status')).toBeNull();
-    expect(within(panneau()).getByRole('button', { name: 'Voir les 14 SCPI' }).disabled).toBe(
-      false,
-    );
   });
 
   it('AN-16 : seules les valeurs d’au moins une SCPI sont proposées', async () => {
