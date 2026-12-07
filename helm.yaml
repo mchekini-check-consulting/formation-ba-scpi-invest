@@ -79,7 +79,7 @@ applications:
     # Garder une valeur par ligne, sans commentaire en fin de ligne : Kargo
     # remplace tout jusqu'à la fin de la ligne.
     tag:
-      dev: 1a168aa
+      dev: d3f54c8
       qualif: edceca8
       preprod: ""
       prod: ""
