@@ -1,4 +1,5 @@
-// Écran « Mes simulations » (/simulations, maquette A3), entrée du menu : simulations
+// Écran « Mes simulations » (/simulations, maquette A3), ouvert depuis l'écran Simulation
+// (pas d'entrée propre dans le menu : « Simulation » y reste sélectionné) : simulations
 // enregistrées depuis l'écran Simuler, recherche (nom de la simulation ou d'une SCPI), tri
 // (plus récentes par défaut), tableau (montant, revenus nets par an et durée au moment de
 // l'enregistrement, date). Pour chacune : « Ouvrir » (écran Simuler rempli,
@@ -358,7 +359,7 @@ export default function MesSimulations({
 
   return (
     <PageApplication
-      actif="mes-simulations"
+      actif="simulation"
       seDeconnecter={quitter}
       chargerIdentite={chargerIdentite}
       bandeau={<Bandeau liste={liste} />}

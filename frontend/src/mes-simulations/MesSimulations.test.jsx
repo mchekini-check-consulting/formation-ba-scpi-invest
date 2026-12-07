@@ -72,6 +72,14 @@ const menu = (nom) =>
   fireEvent.click(within(ligneDe(nom)).getByRole('button', { name: /Plus d’actions/ }));
 
 describe('écran « Mes simulations »', () => {
+  it('menu : pas d’entrée « Mes simulations », « Simulation » reste sélectionné', async () => {
+    await afficher();
+    expect(screen.queryByRole('link', { name: 'Mes simulations' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Simulation' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+  });
+
   it('tableau : nom, SCPI, note, montant, revenus nets, durée, date, plus récentes d’abord', async () => {
     await afficher();
     expect(screen.getByRole('heading', { level: 1, name: 'Mes simulations' })).toBeTruthy();
