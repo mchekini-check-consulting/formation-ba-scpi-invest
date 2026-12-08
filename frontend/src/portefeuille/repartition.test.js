@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AUCUNE_DONNEE, chiffresCles, repartitionPortefeuille } from './repartition.js';
+import { couleurPays } from '../fiche/donnees.js';
 
 const scpi = (scpiNom, montantInvesti, pays = [], secteurs = []) => ({
   scpiNom,
@@ -80,7 +81,7 @@ describe('repartitionPortefeuille (US-22)', () => {
     expect(AUCUNE_DONNEE).toBe('Aucune donnée');
   });
 
-  it('AN-50 : pays en camembert, une couleur différente par pays', () => {
+  it('pays : code ISO et couleur de la carte de la fiche, selon la part', () => {
     const scpis = [
       scpi('Alpha', 1000, [
         { pays: 'France', pourcentage: 94 },
@@ -89,8 +90,9 @@ describe('repartitionPortefeuille (US-22)', () => {
       ]),
     ];
     const [france, espagne, italie] = repartitionPortefeuille(scpis, 'pays').parts;
-    expect(new Set([france.couleur, espagne.couleur, italie.couleur]).size).toBe(3);
-    expect(france.iso).toBeUndefined();
+    expect(france).toMatchObject({ iso: 250, couleur: couleurPays(94) });
+    expect(espagne).toMatchObject({ iso: 724, couleur: couleurPays(3) });
+    expect(italie.couleur).toBe(espagne.couleur);
   });
 
   it('secteurs : une couleur différente par part, « Autres » en gris', () => {

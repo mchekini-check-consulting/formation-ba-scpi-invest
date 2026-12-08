@@ -255,12 +255,14 @@ describe('Comparateur (US-04)', () => {
     );
   });
 
-  it('liens Simuler et Investir sous chaque SCPI', async () => {
+  it('liens Simuler et Investir sous chaque SCPI, avec l’adresse du comparateur (retour)', async () => {
     await afficher('/comparaison?scpi=3');
     expect(screen.getByRole('link', { name: 'Simuler' }).getAttribute('href')).toBe(
-      '/simulation?scpi=3:1',
+      '/simulation?scpi=3:1&retour=%2Fcomparaison%3Fscpi%3D3',
     );
-    expect(screen.getByRole('link', { name: 'Investir' }).getAttribute('href')).toBe('/investir/3');
+    expect(screen.getByRole('link', { name: 'Investir' }).getAttribute('href')).toBe(
+      '/investir/3?retour=%2Fcomparaison%3Fscpi%3D3',
+    );
   });
 
   it('« Vider la sélection » vide les 3 emplacements et l’adresse', async () => {
@@ -268,22 +270,61 @@ describe('Comparateur (US-04)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Vider la sélection' }));
     expect(emplacements()).toEqual(['', '', '']);
     expect(adresse()).toBe('/comparaison');
-    expect(resume()).toEqual(['0 / 3 SCPI choisie']);
+    expect(resume()).toEqual(['0 SCPI choisie sur 3']);
   });
 
-  it('bandeau : titre, sous-titre, pastille du nombre choisi, « Vider » en contour', async () => {
+  it('bandeau (maquette BA) : sur-titre, titre, pastille du nombre choisi, « Vider » en contour', async () => {
     await afficher('/comparaison?scpi=3,7');
     const bandeau = document.querySelector('.application__haut .bandeau-page');
     expect(within(bandeau).getByRole('heading', { level: 1 }).id).toBe('titre-page');
-    expect(bandeau.textContent).toContain(
-      'Mettez jusqu’à 3 SCPI côte à côte pour un même montant investi.',
-    );
-    expect(resume()).toEqual(['2 / 3 SCPI choisies']);
+    expect(bandeau.querySelector('.fiche__gerant').textContent).toBe('Jusqu’à 3 SCPI côte à côte');
+    expect(resume()).toEqual(['2 SCPI choisies sur 3']);
     const vider = within(bandeau).getByRole('button', { name: 'Vider la sélection' });
     expect(vider.className).toBe('fiche__bouton');
-    // Montant et avertissement figés sous le bandeau
+  });
+
+  it('maquette BA : montant dans le coin en haut à gauche du tableau, « € » dans le champ', async () => {
+    await afficher('/comparaison?scpi=3,7');
+    const coin = champMontant().closest('thead td.comparateur__coin');
+    expect(coin).not.toBeNull();
+    expect(coin.querySelector('.comparateur__euro').textContent).toBe('€');
+  });
+
+  it('maquette BA : avertissement « au moins 2 SCPI » figé sous le bandeau', async () => {
+    await afficher('/comparaison?scpi=3');
     const outils = document.querySelector('.application__haut .application__outils');
-    expect(within(outils).getByLabelText('Montant que je souhaite investir (€)')).toBeDefined();
+    expect(within(outils).getByText('Choisissez au moins 2 SCPI pour les comparer.')).toBeDefined();
+  });
+
+  it('maquette BA : photo du Catalogue de chaque SCPI choisie, emplacement vide sinon', async () => {
+    await afficher('/comparaison?scpi=1');
+    const photos = () => [...document.querySelectorAll('thead .comparateur__photo')];
+    expect(photos()[0].tagName).toBe('IMG');
+    expect(photos()[0].getAttribute('alt')).toBe('');
+    expect(photos()[1].classList.contains('comparateur__photo--vide')).toBe(true);
+  });
+
+  it('maquette BA : pastille colorée devant chaque critère, nom du critère inchangé', async () => {
+    await afficher('/comparaison?scpi=1,3');
+    const ligne = screen.getByRole('rowheader', { name: 'Taux de distribution' });
+    expect(ligne.querySelector('.comparateur__icone--turquoise svg')).not.toBeNull();
+  });
+
+  it('ouvert depuis la Fiche : « Retour à la fiche » dans le bandeau, gardé si la sélection change', async () => {
+    await afficher('/comparaison?scpi=3&fiche=3');
+    const retour = screen.getByRole('link', { name: /Retour à la fiche/ });
+    expect(retour.getAttribute('href')).toBe('/catalogue/3');
+    expect(retour.closest('.fiche__bandeau')).not.toBeNull();
+    choisirScpi(2, 'Iroko Zen');
+    expect(adresse()).toBe('/comparaison?scpi=3,1&fiche=3');
+    fireEvent.click(screen.getByRole('button', { name: 'Vider la sélection' }));
+    expect(adresse()).toBe('/comparaison?fiche=3');
+    expect(screen.getByRole('link', { name: /Retour à la fiche/ })).toBeDefined();
+  });
+
+  it('ouvert par le menu : pas de « Retour à la fiche »', async () => {
+    await afficher('/comparaison?scpi=1,3');
+    expect(screen.queryByRole('link', { name: /Retour à la fiche/ })).toBeNull();
   });
 
   it('bandeau pendant le chargement : ni pastille ni action', async () => {

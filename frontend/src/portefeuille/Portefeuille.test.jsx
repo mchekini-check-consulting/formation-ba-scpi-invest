@@ -110,6 +110,7 @@ async function afficher(options = {}) {
     chargerIdentite: () => Promise.resolve({ nomComplet: '', email: '', profil: null }),
     estimerNet: vi.fn().mockResolvedValue(0.528),
     aujourdHui: '2026-11-17',
+    chargerMonde: vi.fn(() => new Promise(() => {})), // carte non chargée (tests rapides)
     ...options,
   };
   await act(async () => {

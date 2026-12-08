@@ -28,6 +28,7 @@ function FilAriane({ ouverte }) {
 }
 
 export function EnteteSimulation({
+  retour,
   ouverte,
   nombre,
   pastilles,
@@ -37,6 +38,7 @@ export function EnteteSimulation({
 }) {
   return (
     <BandeauPage
+      retour={retour}
       surtitre={<FilAriane ouverte={ouverte} />}
       titre="Simuler"
       soustitre="Estimez les revenus d’un investissement en SCPI, avant et après impôt."
@@ -50,7 +52,7 @@ export function EnteteSimulation({
           <button
             ref={bouton}
             type="button"
-            className="fiche__bouton"
+            className="fiche__bouton fiche__bouton--principal"
             disabled={!peutEnregistrer}
             onClick={ouvrirFenetre}
           >

@@ -10,9 +10,10 @@
 //   Règle 4 : sans investissement actif, aucune part (l'écran affiche « Aucune donnée »).
 // Une SCPI active sans répartition connue est exclue du calcul et signalée (comme la
 // simulation US-09, règle 12).
-// Affichage : pays et secteurs en camembert, légende couleur / nom / % / montant (AN-50 :
-// remplace la carte des pays et son échelle de couleurs par paliers).
-import { pays } from '../fiche/donnees.js';
+// Affichage (demande BA, revient sur AN-50) : pays sur la carte de la fiche SCPI (code ISO,
+// couleur selon la part, couleurPays), secteurs en camembert ; légende couleur / nom / % /
+// montant.
+import { couleurPays, pays } from '../fiche/donnees.js';
 import { AUTRES, COULEURS, GRIS, PARTS_MAX } from '../simulation/repartitions.js';
 
 export const AUCUNE_DONNEE = 'Aucune donnée';
@@ -26,7 +27,7 @@ const CHAMPS = {
 };
 
 // scpis : SCPI du portefeuille (affichées, filtres appliqués) ; cle : 'pays' ou 'secteurs'
-// -> { parts: [{ nom, part (%), montant (€), couleur }], sansRepartition: [noms de SCPI] }
+// -> { parts: [{ nom, part (%), montant (€), couleur, iso (pays) }], sansRepartition: [noms] }
 export function repartitionPortefeuille(scpis, cle) {
   const { champ, nom } = CHAMPS[cle];
   const actives = scpis.filter((s) => s.montantInvesti > 0);
@@ -54,13 +55,17 @@ export function repartitionPortefeuille(scpis, cle) {
   }
   const parts = gardees.map((p, i) => {
     const part = arrondi((p.montant / total) * 100);
-    // Une couleur par part (camembert de la simulation), « Autres » en gris
-    return {
-      nom: p.nom,
-      part,
-      montant: arrondi(p.montant),
-      couleur: p.nom === AUTRES ? GRIS : COULEURS[i],
-    };
+    const base = { nom: p.nom, part, montant: arrondi(p.montant) };
+    // Pays : carte de la fiche (code ISO, couleur selon la part), « Autres » hors carte
+    if (cle === 'pays') {
+      return {
+        ...base,
+        iso: p.nom === AUTRES ? null : pays(p.nom).iso,
+        couleur: p.nom === AUTRES ? GRIS : couleurPays(part),
+      };
+    }
+    // Secteurs : une couleur par part (camembert de la simulation), « Autres » en gris
+    return { ...base, couleur: p.nom === AUTRES ? GRIS : COULEURS[i] };
   });
   return { parts, sansRepartition };
 }

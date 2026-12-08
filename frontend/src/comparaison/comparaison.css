@@ -1,41 +1,31 @@
 /* Comparateur (US-04) : couleurs de compte.css (variables de .compte) */
 
-/* Figés sous le bandeau, sur une ligne (maquette « en-têtes homogènes ») : avertissement
-   à gauche (toute la place restante), montant à droite ; la mention dessous, à droite.
-   Quand l'avertissement disparaît, le montant ne bouge pas. */
-.comparateur__ligne {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px 12px;
+/* Maquette BA : le montant à investir dans le coin en haut à gauche du tableau, carte
+   blanche sur le fond clair de la ligne des photos */
+.comparateur__tableau thead td.comparateur__coin {
+  vertical-align: middle;
 }
 
-/* Pilule du montant : libellé puis champ, sur la même ligne */
 .comparateur__montant {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  max-width: 100%;
-  padding: 5px 6px 5px 18px;
-  border: 1px solid var(--bordure);
-  border-radius: 999px;
+  padding: 14px 14px 12px;
+  border-radius: var(--r-m);
   background: #fff;
+  box-shadow: 0 6px 18px rgb(22 44 101 / 6%);
 }
 
 .comparateur__montant label {
+  display: block;
+  margin-bottom: 8px;
   font-size: 13.5px;
   font-weight: 700;
+  color: var(--texte);
 }
 
-/* Mention sous le montant, alignée à droite */
+/* Mention sous le champ du montant */
 .comparateur__aide {
-  flex-basis: 100%;
-  margin: 0;
-  text-align: right;
+  margin: 8px 0 0;
   font-size: 12.5px;
+  font-weight: 400;
   color: var(--texte-secondaire);
 }
 
@@ -45,12 +35,12 @@
 }
 
 .comparateur__montant input {
-  width: 220px;
-  max-width: 100%;
-  min-height: 38px;
-  padding: 0 40px 0 14px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 64px 0 14px;
   border: 1px solid var(--bordure-champ);
-  border-radius: 999px;
+  border-radius: 14px;
   background: #fff;
   font: inherit;
 }
@@ -58,7 +48,7 @@
 .comparateur__effacer {
   position: absolute;
   top: 50%;
-  right: 8px;
+  right: 32px;
   transform: translateY(-50%);
   display: grid;
   place-items: center;
@@ -86,9 +76,19 @@
   stroke-linecap: round;
 }
 
-/* Même hauteur que la pilule du montant */
+/* « € » dans le champ, à droite */
+.comparateur__euro {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  transform: translateY(-50%);
+  font-weight: 700;
+  color: var(--texte-secondaire);
+  pointer-events: none;
+}
+
+/* Figé sous le bandeau tant que moins de 2 SCPI sont choisies */
 .comparateur__info {
-  flex: 1 1 260px;
   display: flex;
   align-items: center;
   min-height: 50px;
@@ -136,6 +136,32 @@
 .comparateur__tableau thead :is(th, td) {
   padding-block: 14px;
   border-bottom: 2px solid var(--bordure);
+  background: #f4f7fb;
+}
+
+/* En-tête de colonne : photo du Catalogue au-dessus de la liste de choix */
+.comparateur__photo {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 110px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  object-fit: cover;
+  background: var(--sable);
+}
+
+.comparateur__photo--vide {
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed #c9d3ea;
+  background: #fff;
+  color: #9aa8c7;
+}
+
+.comparateur__photo--vide .fiche__icone {
+  width: 28px;
+  height: 28px;
 }
 
 /* 4 colonnes de même largeur : libellés puis les 3 SCPI */
@@ -147,6 +173,62 @@
 .comparateur__tableau tbody th {
   font-weight: 600;
   color: var(--texte-secondaire);
+}
+
+/* Libellé : pastille colorée (icône de la Fiche) puis le texte */
+.comparateur__libelle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.comparateur__icone {
+  display: grid;
+  flex: 0 0 26px;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+}
+
+.comparateur__icone .fiche__icone {
+  width: 14px;
+  height: 14px;
+}
+
+.comparateur__icone--violet {
+  background: #ecebff;
+  color: #4a3fe0;
+}
+
+.comparateur__icone--orange {
+  background: #fff0e3;
+  color: #c2410c;
+}
+
+.comparateur__icone--turquoise {
+  background: #dcfaf4;
+  color: #0f766e;
+}
+
+.comparateur__icone--bleu {
+  background: #e3edff;
+  color: #1d4ed8;
+}
+
+.comparateur__icone--rose {
+  background: #ffe6f0;
+  color: #be185d;
+}
+
+.comparateur__icone--mauve {
+  background: #f1e8ff;
+  color: #6d28d9;
+}
+
+.comparateur__icone--vert {
+  background: #dcefe5;
+  color: #17603f;
 }
 
 .comparateur__detail {
@@ -178,8 +260,11 @@
 }
 
 /* Meilleure valeur de la ligne : toute la cellule sur fond vert, valeur en gras */
+/* Maquette BA : fond menthe et trait vert à gauche */
 .comparateur__tableau td.comparateur__meilleur {
-  background: #17603f57;
+  background: #dcfaf4;
+  box-shadow: inset 3px 0 0 #0f9f8a;
+  color: #0f4f47;
   font-weight: 800;
 }
 

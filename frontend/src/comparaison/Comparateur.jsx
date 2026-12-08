@@ -2,11 +2,18 @@
 // ou passées dans l'adresse (/comparaison?scpi=3,7, convention C1). La meilleure valeur
 // de chaque ligne chiffrée est mise en évidence ; le revenu brut est estimé pour le
 // montant saisi (jamais enregistré).
+// Maquette BA : photo du Catalogue au-dessus de chaque liste, critères précédés d'une icône
+// colorée, montant à investir dans le coin en haut à gauche du tableau. Ouvert depuis la
+// Fiche (?fiche=<id>, fiche/donnees.js) : « Retour à la fiche » dans le bandeau, gardé dans
+// l'adresse quand la sélection change.
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { deconnecter } from '../auth.js';
 import { formaterCapitalisation } from '../catalogue/format.js';
+import { photoScpi } from '../catalogue/photos.js';
+import Icone from '../fiche/Icone.jsx';
 import { LienInterne } from '../MiseEnPage.jsx';
+import { adresseDe, avecRetour } from '../navigation/retour.js';
 import BandeauPage from '../navigation/BandeauPage.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
 import {
@@ -44,29 +51,43 @@ function evolution({ evolutionPrix: e }) {
 
 // Lignes du tableau, sous le revenu estimé (libelle : texte, ou fonction des SCPI choisies).
 // valeur + sens : ligne où la meilleure valeur
-// est mise en évidence (sens 'max' : la plus haute, 'min' : la plus basse)
+// est mise en évidence (sens 'max' : la plus haute, 'min' : la plus basse).
+// icone + ton : pastille colorée devant le libellé (icônes et couleurs de la Fiche)
 const LIGNES = [
   {
     libelle: 'Taux de distribution',
+    icone: 'taux',
+    ton: 'turquoise',
     valeur: (s) => s.tauxDistribution,
     sens: 'max',
     texte: (s) => formaterTaux(s.tauxDistribution),
     detail: (s) => (absent(s.tauxDistribution) || absent(s.anneeTaux) ? null : `en ${s.anneeTaux}`),
   },
-  { libelle: 'Prix de part', texte: (s) => formaterEuros(s.prixPart) },
+  {
+    libelle: 'Prix de part',
+    icone: 'prix',
+    ton: 'violet',
+    texte: (s) => formaterEuros(s.prixPart),
+  },
   {
     libelle: libelleEvolution,
+    icone: 'evolution',
+    ton: 'bleu',
     texte: evolution,
     detail: ({ evolutionPrix: e }) => (e ? `de ${e.debut.annee} à ${e.fin.annee}` : null),
   },
   {
     libelle: 'Minimum à investir',
+    icone: 'minimum',
+    ton: 'turquoise',
     valeur: (s) => s.minimum,
     sens: 'min',
     texte: (s) => formaterEuros(s.minimum),
   },
   {
     libelle: 'Capitalisation',
+    icone: 'capitalisation',
+    ton: 'orange',
     valeur: (s) => s.capitalisation,
     sens: 'max',
     texte: (s) =>
@@ -74,28 +95,74 @@ const LIGNES = [
   },
   {
     libelle: 'Frais de souscription',
+    icone: 'souscription',
+    ton: 'violet',
     valeur: (s) => s.fraisSouscription,
     sens: 'min',
     texte: (s) => formaterTaux(s.fraisSouscription),
   },
   {
     libelle: 'Frais de gestion',
+    icone: 'gestion',
+    ton: 'orange',
     valeur: (s) => s.fraisGestion,
     sens: 'min',
     texte: (s) => formaterTaux(s.fraisGestion),
   },
   {
     libelle: 'Délai de jouissance',
+    icone: 'delai',
+    ton: 'rose',
     valeur: (s) => s.delaiJouissance,
     sens: 'min',
     texte: (s) => (absent(s.delaiJouissance) ? NON_COMMUNIQUE : `${s.delaiJouissance} mois`),
   },
-  { libelle: 'Fréquence des loyers', texte: (s) => texteOuNc(s.frequence) },
-  { libelle: 'Démembrement', texte: (s) => ouiNon(s.demembrement) },
-  { libelle: 'Versement programmé', texte: (s) => ouiNon(s.versementProgramme) },
-  { libelle: 'Pays principal', texte: (s) => principal(s.paysPrincipal) },
-  { libelle: 'Secteur principal', texte: (s) => principal(s.secteurPrincipal) },
+  {
+    libelle: 'Fréquence des loyers',
+    icone: 'frequence',
+    ton: 'turquoise',
+    texte: (s) => texteOuNc(s.frequence),
+  },
+  {
+    libelle: 'Démembrement',
+    icone: 'demembrement',
+    ton: 'bleu',
+    texte: (s) => ouiNon(s.demembrement),
+  },
+  {
+    libelle: 'Versement programmé',
+    icone: 'versement',
+    ton: 'mauve',
+    texte: (s) => ouiNon(s.versementProgramme),
+  },
+  {
+    libelle: 'Pays principal',
+    icone: 'pays',
+    ton: 'bleu',
+    texte: (s) => principal(s.paysPrincipal),
+  },
+  {
+    libelle: 'Secteur principal',
+    icone: 'secteur',
+    ton: 'rose',
+    texte: (s) => principal(s.secteurPrincipal),
+  },
 ];
+
+// En-tête d'une colonne : photo du Catalogue (illustration, ne représente pas les biens de
+// la SCPI) ou emplacement vide, au-dessus de la liste de choix
+function PhotoColonne({ scpi }) {
+  if (!scpi) {
+    return (
+      <span className="comparateur__photo comparateur__photo--vide" aria-hidden="true">
+        <Icone nom="capitalisation" />
+      </span>
+    );
+  }
+  return (
+    <img className="comparateur__photo" src={photoScpi(scpi.id, scpi.nom)} alt="" loading="lazy" />
+  );
+}
 
 function Cellule({ texte, detail, meilleur }) {
   return (
@@ -137,11 +204,18 @@ function CelluleRevenu({ revenu, meilleur, remplir }) {
 }
 
 // Ligne chiffrée : chaque SCPI choisie, la meilleure mise en évidence ; emplacement vide : —
-function Ligne({ libelle, choisies, valeurs, sens, cellule }) {
+function Ligne({ libelle, icone, ton, choisies, valeurs, sens, cellule }) {
   const meilleure = sens ? meilleureValeur(valeurs, sens) : null;
   return (
     <tr>
-      <th scope="row">{libelle}</th>
+      <th scope="row">
+        <span className="comparateur__libelle">
+          <span className={`comparateur__icone comparateur__icone--${ton}`}>
+            <Icone nom={icone} />
+          </span>
+          {libelle}
+        </span>
+      </th>
       {choisies.map((scpi, i) =>
         scpi ? (
           cellule(scpi, i, meilleure !== null && valeurs[i] === meilleure)
@@ -167,8 +241,12 @@ export default function Comparateur({
 }) {
   const [parametres] = useSearchParams();
   const naviguerDansLaPage = useNavigate();
+  // Adresse du comparateur (sélection comprise), pour « Retour au comparateur » sur Simuler
+  // et Investir
+  const ici = adresseDe(useLocation());
   // La sélection de l'adresse n'est lue qu'à l'ouverture
   const [selectionInitiale] = useState(() => parametres.get('scpi'));
+  const [ficheOrigine] = useState(() => parametres.get('fiche'));
   const [scpis, setScpis] = useState(null);
   const [alerte, setAlerte] = useState('');
   const [emplacements, setEmplacements] = useState(VIDE);
@@ -198,7 +276,14 @@ export default function Comparateur({
   function choisir(nouveaux) {
     setEmplacements(nouveaux);
     const ids = nouveaux.filter((id) => id !== null);
-    naviguerDansLaPage({ search: ids.length ? `?scpi=${ids.join(',')}` : '' }, { replace: true });
+    const morceaux = [
+      ids.length ? `scpi=${ids.join(',')}` : null,
+      ficheOrigine ? `fiche=${encodeURIComponent(ficheOrigine)}` : null,
+    ].filter(Boolean);
+    naviguerDansLaPage(
+      { search: morceaux.length ? `?${morceaux.join('&')}` : '' },
+      { replace: true },
+    );
   }
 
   async function quitter() {
@@ -214,43 +299,46 @@ export default function Comparateur({
   const remplirMinimum = () =>
     setSaisie(String(montantMinimalCommun(choisies.filter(Boolean)) ?? ''));
 
-  // Montant à investir et avertissement « au moins 2 SCPI » : figés sous le bandeau.
-  // L'avertissement à gauche, le montant à droite, sur la même ligne : quand
-  // l'avertissement disparaît, rien ne bouge.
-  const outils = scpis && (
-    <div className="comparateur__ligne">
-      {nombre < 2 && (
-        <p className="comparateur__info">Choisissez au moins 2 SCPI pour les comparer.</p>
-      )}
-      <div className="comparateur__montant">
-        <label htmlFor="comparateur-montant">Montant que je souhaite investir (€)</label>
-        <div className="comparateur__saisie">
-          <input
-            ref={champMontant}
-            id="comparateur-montant"
-            inputMode="numeric"
-            placeholder="Exemple : 10000 €"
-            aria-describedby="comparateur-montant-aide"
-            value={saisie}
-            onChange={(e) => setSaisie(e.target.value.replace(/\D/g, ''))}
-          />
-          {saisie && (
-            <button
-              type="button"
-              className="comparateur__effacer"
-              aria-label="Effacer le montant"
-              title="Effacer le montant"
-              onClick={() => {
-                setSaisie('');
-                champMontant.current.focus();
-              }}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
-          )}
-        </div>
+  // Avertissement « au moins 2 SCPI » : figé sous le bandeau
+  const outils = scpis && nombre < 2 && (
+    <p className="comparateur__info">Choisissez au moins 2 SCPI pour les comparer.</p>
+  );
+
+  // Montant à investir (maquette BA) : coin en haut à gauche du tableau, « € » dans le champ
+  const montantAInvestir = (
+    <div className="comparateur__montant">
+      <label htmlFor="comparateur-montant">
+        Montant que je souhaite investir<span className="sr-only"> (€)</span>
+      </label>
+      <div className="comparateur__saisie">
+        <input
+          ref={champMontant}
+          id="comparateur-montant"
+          inputMode="numeric"
+          placeholder="Exemple : 10000"
+          aria-describedby="comparateur-montant-aide"
+          value={saisie}
+          onChange={(e) => setSaisie(e.target.value.replace(/\D/g, ''))}
+        />
+        {saisie && (
+          <button
+            type="button"
+            className="comparateur__effacer"
+            aria-label="Effacer le montant"
+            title="Effacer le montant"
+            onClick={() => {
+              setSaisie('');
+              champMontant.current.focus();
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        )}
+        <span className="comparateur__euro" aria-hidden="true">
+          €
+        </span>
       </div>
       <p id="comparateur-montant-aide" className="comparateur__aide">
         Le même montant est appliqué à chaque SCPI, converti en nombre entier de parts.
@@ -265,11 +353,19 @@ export default function Comparateur({
       chargerIdentite={chargerIdentite}
       bandeau={
         <BandeauPage
+          retour={
+            ficheOrigine
+              ? {
+                  to: `/catalogue/${encodeURIComponent(ficheOrigine)}`,
+                  libelle: 'Retour à la fiche',
+                }
+              : undefined
+          }
+          surtitre="Jusqu’à 3 SCPI côte à côte"
           titre="Comparer"
-          soustitre="Mettez jusqu’à 3 SCPI côte à côte pour un même montant investi."
           pastilles={
             scpis
-              ? [{ libelle: `${nombre} / ${EMPLACEMENTS} SCPI ${accord(nombre, 'choisie')}` }]
+              ? [{ libelle: `${nombre} SCPI ${accord(nombre, 'choisie')} sur ${EMPLACEMENTS}` }]
               : []
           }
           actions={
@@ -296,9 +392,10 @@ export default function Comparateur({
             <table className="comparateur__tableau">
               <thead>
                 <tr>
-                  <td />
+                  <td className="comparateur__coin">{montantAInvestir}</td>
                   {emplacements.map((id, i) => (
                     <th key={i} scope="col">
+                      <PhotoColonne scpi={choisies[i]} />
                       <label className="sr-only" htmlFor={`comparateur-scpi-${i}`}>
                         SCPI n° {i + 1}
                       </label>
@@ -325,6 +422,8 @@ export default function Comparateur({
               <tbody>
                 <Ligne
                   libelle="Revenu annuel brut estimé"
+                  icone="revenu"
+                  ton="vert"
                   choisies={choisies}
                   valeurs={revenus.map((r) => (r?.etat === 'ok' ? r.annuel : null))}
                   sens="max"
@@ -337,10 +436,12 @@ export default function Comparateur({
                     />
                   )}
                 />
-                {LIGNES.map(({ libelle, valeur, sens, texte, detail }) => (
+                {LIGNES.map(({ libelle, icone, ton, valeur, sens, texte, detail }) => (
                   <Ligne
                     key={typeof libelle === 'function' ? libelle.name : libelle}
                     libelle={typeof libelle === 'function' ? libelle(choisies) : libelle}
+                    icone={icone}
+                    ton={ton}
                     choisies={choisies}
                     valeurs={choisies.map((s) => (s && valeur ? valeur(s) : null))}
                     sens={sens}
@@ -356,13 +457,13 @@ export default function Comparateur({
                       {s && (
                         <div className="comparateur__actions">
                           <LienInterne
-                            to={`/simulation?scpi=${s.id}:1`}
+                            to={avecRetour(`/simulation?scpi=${s.id}:1`, ici)}
                             className="comparateur__lien"
                           >
                             Simuler
                           </LienInterne>
                           <LienInterne
-                            to={`/investir/${s.id}`}
+                            to={avecRetour(`/investir/${s.id}`, ici)}
                             className="comparateur__lien comparateur__lien--principal"
                           >
                             Investir

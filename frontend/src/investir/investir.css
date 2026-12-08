@@ -68,52 +68,6 @@
   color: var(--encre-douce);
 }
 
-/* Jauge du minimum, comme les parts des répartitions de la Fiche */
-.investir__jauge {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: #f4f7fb;
-  font-size: 12.5px;
-}
-
-.investir__jauge p {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.investir__atteint {
-  color: #0f766e;
-}
-
-.investir__atteint--non {
-  color: var(--erreur);
-}
-
-.investir__barre {
-  display: block;
-  height: 5px;
-  overflow: hidden;
-  border-radius: 99px;
-  background: #e3e8f0;
-}
-
-.investir__barre span {
-  display: block;
-  height: 100%;
-  border-radius: 99px;
-  background: linear-gradient(90deg, #0f9f8a, #38bdf8);
-  transition: width 0.2s ease;
-}
-
-.investir__barre span.investir__barre--non {
-  background: linear-gradient(90deg, #e8913a, #d65745);
-}
-
 /* --- Type d'investissement : trois tuiles -------------------------------- */
 
 .investir__types {

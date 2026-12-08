@@ -10,20 +10,19 @@ import { formaterPart } from '../fiche/donnees.js';
 import { LienInterne } from '../MiseEnPage.jsx';
 
 export const MESSAGE_SANS_INFORMATIONS =
-  'Informations fiscales non renseignées : l’impôt est estimé avec le taux que vous ' +
-  'choisissez. Renseignez-les pour un calcul personnalisé (TMI, taux moyen).';
+  'Complétez vos informations fiscales pour un calcul plus précis. En attendant, un taux ' +
+  'd’imposition estimé est appliqué.';
 
 export const MESSAGE_AVEC_INFORMATIONS =
   'Informations fiscales renseignées : l’impôt est calculé avec votre TMI et votre taux ' +
   'moyen, détaillés dans le résultat.';
 
-function IconeDocument() {
+// Maquette BA : pastille orange « % » devant le titre, comme les autres blocs
+function IconePourcentage() {
   return (
-    <span className="simulation__icone-fiscalite" aria-hidden="true">
+    <span className="simulation__titre-icone simulation__titre-icone--orange" aria-hidden="true">
       <svg viewBox="0 0 24 24">
-        <path d="M7 3h7l4 4v14H7z" />
-        <path d="M14 3v4h4" />
-        <path d="M10 16.5l4-5M10.5 12h.01M13.5 16h.01" />
+        <path d="M19 5 5 19M6.5 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM17.5 20a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
       </svg>
     </span>
   );
@@ -34,9 +33,9 @@ export default function MaFiscalite({ estimation, taux, choisirTaux }) {
   const avec = estimation.avecInformations;
   return (
     <section className="simulation__ma-fiscalite" aria-labelledby="simulation-ma-fiscalite">
-      <IconeDocument />
       <div className="simulation__ma-fiscalite-texte">
         <h2 id="simulation-ma-fiscalite" className="simulation__titre">
+          <IconePourcentage />
           Ma fiscalité
         </h2>
         <p>{avec ? MESSAGE_AVEC_INFORMATIONS : MESSAGE_SANS_INFORMATIONS}</p>

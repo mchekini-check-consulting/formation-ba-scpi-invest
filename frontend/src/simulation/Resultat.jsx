@@ -1,10 +1,14 @@
-// Bloc « Résultat » de la simulation (US-09, refonte maquette A) : deux colonnes, les
-// chiffres à gauche, la contribution de chaque SCPI à droite. Selon le nombre de périodes
-// de revenus : un tableau (1 période), des cartes (jusqu'à MAX_PERIODES_EN_CARTES), sinon un
-// tableau de synthèse en fourchettes et un tableau « Détail par période » pleine largeur.
+// Bloc « Résultat » de la simulation (US-09). Maquette BA de l'écran Simuler :
+//   - 4 tuiles : montant investi, revenus bruts, après fiscalité, cumul sur la durée
+//     (plusieurs périodes de revenus : fourchettes « min → max » selon la période) ;
+//   - plusieurs périodes : des cartes (jusqu'à MAX_PERIODES_EN_CARTES), sinon un tableau
+//     « Détail par période » pleine largeur ;
+//   - « Détail par SCPI » (une barre par SCPI) ou « Votre SCPI », et à droite la fiscalité
+//     du foyer et le détail de l'impôt (informations fiscales renseignées).
 // N'affiche que des données déjà calculées (calculs.js, estimation fiscale du backend).
 import { useId } from 'react';
 import { formaterPart } from '../fiche/donnees.js';
+import Icone from '../fiche/Icone.jsx';
 import { absent, formaterEuros, formaterMontantCalcule, formaterTaux } from '../utils/format.js';
 import { pluriel } from '../utils/pluriel.js';
 import { NUE_PROPRIETE, USUFRUIT, annees } from './calculs.js';
@@ -86,6 +90,9 @@ function RevenuScpi({ ligne }) {
 
 // Au moins 2 SCPI : une ligne par SCPI ; total par an quand les revenus ne changent pas
 function DetailParScpi({ lignes, total }) {
+  const plusHaut = Math.max(...lignes.map((l) => (sansRevenu(l) ? 0 : l.revenuAnnuel)));
+  const largeur = (l) =>
+    sansRevenu(l) || plusHaut <= 0 ? 0 : Math.round((l.revenuAnnuel / plusHaut) * 100);
   return (
     <section className="simulation__encadre" aria-labelledby="simulation-detail-scpi">
       <div className="simulation__encadre-entete">
@@ -101,6 +108,9 @@ function DetailParScpi({ lignes, total }) {
               <Badge ligne={l} />
             </div>
             <RevenuScpi ligne={l} />
+            <span className="simulation__jauge" aria-hidden="true">
+              <span style={{ width: `${largeur(l)}%` }} />
+            </span>
           </li>
         ))}
       </ul>
@@ -306,51 +316,78 @@ function texteEvenement({ type, nom, annee }) {
 
 const scpisQuiVersent = (p) => (p.scpis.length ? p.scpis.join(', ') : 'aucune SCPI ne rapporte');
 
-// Règle 1 : « Bruts » et « Après fiscalité » côte à côte ; impôt dans « Après fiscalité ».
-// Plus de MAX_PERIODES_EN_CARTES périodes : fourchettes « min → max » selon la période
-function TableauRevenus({ brut, net, duree, selonPeriode = false }) {
-  const valeur = (montant) => (net ? afficher(montant) : '…');
-  const selon = selonPeriode && (
-    <>
-      {' '}
-      <span className="simulation__precision">selon la période</span>
-    </>
-  );
+// Tuile de chiffre clé (maquette) : pastille « € » colorée (CSS), libellé, valeur, précisions
+function Tuile({ ton, libelle, valeur, unite, details = [] }) {
   return (
-    <table className="simulation__tableau">
-      <thead>
-        <tr>
-          <td />
-          <th scope="col">Bruts</th>
-          <th scope="col">
-            <span>Après fiscalité</span>
-            <span className="simulation__precision">Impôt estimé, à titre indicatif</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <th scope="row">Revenus annuels{selon}</th>
-          <td>{afficher(brut.annuel)}</td>
-          <td>{valeur(net?.annuel)}</td>
-        </tr>
-        <tr>
-          <th scope="row">Revenus mensuels{selon}</th>
-          <td>{afficher(brut.mensuel)}</td>
-          <td>{valeur(net?.mensuel)}</td>
-        </tr>
-        <tr className="simulation__cumul">
-          <th scope="row">Revenus cumulés sur {ans(duree)}</th>
-          <td>{afficher(brut.cumul)}</td>
-          <td>{valeur(net?.cumul)}</td>
-        </tr>
-        <tr className="simulation__impot">
-          <th scope="row">Impôt estimé annuel</th>
-          <td aria-label="Sans objet" />
-          <td>{valeur(net?.impot)}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div className={`simulation__tuile simulation__tuile--${ton}`}>
+      <dt>{libelle}</dt>
+      <dd className="simulation__tuile-valeur">
+        {valeur}
+        {unite && <small> {unite}</small>}
+      </dd>
+      {details.filter(Boolean).map((d) => (
+        <dd key={d} className="simulation__tuile-detail">
+          {d}
+        </dd>
+      ))}
+    </div>
+  );
+}
+
+// Règle 1 : bruts et après fiscalité (impôt estimé, à titre indicatif). Une période : les
+// revenus du placement ; plusieurs : fourchettes « min → max » selon la période
+function ChiffresResultat({ lignes, total, net, duree, periodes }) {
+  const plusieurs = periodes.length > 1;
+  const brut = plusieurs
+    ? { annuel: fourchette(periodes, 'brut'), mensuel: fourchette(periodes, 'mensuel') }
+    : total;
+  const apres =
+    net &&
+    (plusieurs
+      ? {
+          annuel: fourchette(periodes, 'net'),
+          mensuel: fourchette(periodes, 'netMensuel'),
+          impot: fourchette(periodes, 'impot'),
+        }
+      : net);
+  const selon = plusieurs ? 'selon la période' : null;
+  const parts = lignes.reduce((somme, l) => somme + l.parts, 0);
+  const scpis = new Set(lignes.map((l) => l.nom)).size;
+  return (
+    <dl className="simulation__tuiles" aria-live="polite">
+      <Tuile
+        ton="violet"
+        libelle="Montant investi"
+        valeur={formaterEuros(total.montant)}
+        details={[`${pluriel(parts, 'part')} · ${scpis} SCPI`]}
+      />
+      <Tuile
+        ton="turquoise"
+        libelle="Revenus bruts"
+        valeur={afficher(brut.annuel)}
+        unite="/ an"
+        details={[`soit ${afficher(brut.mensuel)} / mois`, selon]}
+      />
+      <Tuile
+        ton="orange"
+        libelle="Après fiscalité"
+        valeur={afficher(apres?.annuel)}
+        unite="/ an"
+        details={[
+          `soit ${afficher(apres?.mensuel)} / mois`,
+          `Impôt : ${afficher(apres?.impot)} / an`,
+          'Impôt estimé, à titre indicatif',
+          selon,
+        ]}
+      />
+      <Tuile
+        ton="rose"
+        libelle={`Cumul sur ${ans(duree)}`}
+        valeur={afficher(net?.cumul)}
+        unite="nets"
+        details={[`${afficher(total.cumul)} bruts`]}
+      />
+    </dl>
   );
 }
 
@@ -408,28 +445,6 @@ function CartesPeriodes({ periodes, foyer }) {
         </li>
       ))}
     </ol>
-  );
-}
-
-// Revenus cumulés sur toute la durée (cartes de période : colonne de droite)
-function Cumul({ cumul, duree }) {
-  return (
-    <table className="simulation__tableau simulation__tableau--cumul">
-      <thead>
-        <tr>
-          <td />
-          <th scope="col">Bruts</th>
-          <th scope="col">Après fiscalité</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr className="simulation__cumul">
-          <th scope="row">Revenus cumulés sur {ans(duree)}</th>
-          <td>{afficher(cumul.brut)}</td>
-          <td>{afficher(cumul.net)}</td>
-        </tr>
-      </tbody>
-    </table>
   );
 }
 
@@ -521,6 +536,12 @@ function ResultatVide() {
   return (
     <section className="simulation__resultat" aria-labelledby="simulation-resultat">
       <h2 id="simulation-resultat" className="simulation__titre">
+        <span
+          className="simulation__titre-icone simulation__titre-icone--turquoise"
+          aria-hidden="true"
+        >
+          <Icone nom="evolution" />
+        </span>
         Résultat
       </h2>
       <div className="simulation__vide">
@@ -561,32 +582,6 @@ function encadreDesScpi(lignes, periodes, total, net) {
   return <DetailParScpi lignes={lignes} total={totalParAn} />;
 }
 
-// Revenus de la colonne de gauche : tableau simple (1 période), cartes (2 à 4 périodes)
-// ou tableau en fourchettes (plus de 4)
-function blocRevenus({ total, net, duree, periodes, foyer, cartes, tableau }) {
-  if (cartes) return <CartesPeriodes periodes={periodes} foyer={foyer} />;
-  if (!tableau) return <TableauRevenus brut={total} net={net} duree={duree} />;
-  return (
-    <TableauRevenus
-      selonPeriode
-      duree={duree}
-      brut={{
-        annuel: fourchette(periodes, 'brut'),
-        mensuel: fourchette(periodes, 'mensuel'),
-        cumul: total.cumul,
-      }}
-      net={
-        net && {
-          annuel: fourchette(periodes, 'net'),
-          mensuel: fourchette(periodes, 'netMensuel'),
-          cumul: net.cumul,
-          impot: fourchette(periodes, 'impot'),
-        }
-      }
-    />
-  );
-}
-
 // total : calculerSimulation ; net : apresFiscalite (null tant que l'impôt n'est pas connu) ;
 // periodes : periodes() ; lignes : lignes prises en compte (nom, scpi, type, démembrement,
 // durée, parts, délai, revenu annuel, taux d'impôt)
@@ -606,63 +601,52 @@ export default function Resultat({
   // TMI et taux moyen sans SCPI, point de départ de ceux de chaque période
   const foyer = estimation?.avecInformations ? estimation.foyer : null;
 
-  // Colonne de droite (maquettes 2 et 2 bis) : encadré SCPI, puis la carte « Détail de
-  // l'impôt sur N ans »
+  // À gauche : la contribution de chaque SCPI ; à droite : la fiscalité du foyer (une
+  // période) et le détail de l'impôt sur la durée (informations fiscales renseignées)
   const encadreScpi = encadreDesScpi(lignes, periodes, total, net);
+  const fiscalite = !cartes && !tableau && <Fiscalite estimation={estimation} />;
   const carteImpot = detailCumul && <DetailParts detail={detailCumul} duree={duree} />;
-  const droite = (encadreScpi || carteImpot) && (
+  const droite = (fiscalite || carteImpot) && (
     <>
-      {encadreScpi}
+      {fiscalite}
       {carteImpot}
     </>
   );
 
-  const revenus = blocRevenus({ total, net, duree, periodes, foyer, cartes, tableau });
-
   return (
     <section className="simulation__resultat" aria-labelledby="simulation-resultat">
       <h2 id="simulation-resultat" className="simulation__titre">
+        <span
+          className="simulation__titre-icone simulation__titre-icone--turquoise"
+          aria-hidden="true"
+        >
+          <Icone nom="evolution" />
+        </span>
         Résultat
       </h2>
-      <div
-        className={`simulation__resultat-grille${droite ? '' : ' simulation__resultat-grille--seule'}`}
-      >
-        {/* Haut de la colonne de gauche ; avec des cartes, l'encadré de droite commence
-            sous lui, à la hauteur de la première carte */}
-        <div className="simulation__resultat-haut">
-          <dl className="simulation__chiffres" aria-live="polite">
-            <div>
-              <dt>Montant simulé</dt>
-              <dd>{formaterEuros(total.montant)}</dd>
-            </div>
-          </dl>
-          {cartes && (
-            <p className="simulation__precision simulation__precision--frise">
-              Après fiscalité : impôt estimé, à titre indicatif
-            </p>
-          )}
-        </div>
-        <div className="simulation__resultat-colonne simulation__resultat-gauche">
-          {revenus}
-          {impotIndisponible && (
-            <p className="simulation__avertissement" role="status">
-              Impôt estimé indisponible pour le moment.
-            </p>
-          )}
-          {/* 2 à 4 périodes : sous les cartes, revenus cumulés sur la durée */}
-          {cartes && <Cumul cumul={{ brut: total.cumul, net: net?.cumul ?? null }} duree={duree} />}
-          {!cartes && !tableau && <Fiscalite estimation={estimation} />}
-        </div>
-        {droite && (
-          <div
-            className={`simulation__resultat-colonne simulation__resultat-droite${cartes ? ' simulation__resultat-droite--cartes' : ''}`}
-          >
-            {droite}
-          </div>
-        )}
-      </div>
-      {/* Plus de 4 périodes : détail par période en pleine largeur, sous les deux colonnes */}
+      <ChiffresResultat lignes={lignes} total={total} net={net} duree={duree} periodes={periodes} />
+      {impotIndisponible && (
+        <p className="simulation__avertissement" role="status">
+          Impôt estimé indisponible pour le moment.
+        </p>
+      )}
+      {/* 2 à 4 périodes : une carte par période ; plus : tableau « Détail par période » */}
+      {cartes && <CartesPeriodes periodes={periodes} foyer={foyer} />}
       {tableau && <TableauPeriodes periodes={periodes} foyer={foyer} />}
+      {(encadreScpi || droite) && (
+        <div
+          className={`simulation__resultat-grille${droite ? '' : ' simulation__resultat-grille--seule'}`}
+        >
+          {encadreScpi && (
+            <div className="simulation__resultat-colonne simulation__resultat-gauche">
+              {encadreScpi}
+            </div>
+          )}
+          {droite && (
+            <div className="simulation__resultat-colonne simulation__resultat-droite">{droite}</div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

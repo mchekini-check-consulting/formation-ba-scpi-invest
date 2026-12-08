@@ -8,9 +8,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { deconnecter } from '../auth.js';
+import { photoScpi } from '../catalogue/photos.js';
 import { chargerMonde as chargerMondeParDefaut } from '../fiche/carte.js';
 import { formaterPart } from '../fiche/donnees.js';
+import Icone from '../fiche/Icone.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
+import { lireRetour } from '../navigation/retour.js';
 import { absent, formaterEuros, formaterTaux, NON_COMMUNIQUE } from '../utils/format.js';
 import ListeAvecRecherche from '../utils/ListeAvecRecherche.jsx';
 import { pluriel } from '../utils/pluriel.js';
@@ -71,6 +74,7 @@ const decotePour = (type, decote) => (type === USUFRUIT ? 100 - decote : decote)
 // (et le nombre de parts qui l'atteint : une part ne se divise pas), délai de jouissance
 // retenu par la simulation (absent du référentiel : 0 mois, règle 6) ; en démembrement,
 // la part du prix payée pour la durée choisie
+// Maquette BA : pastilles colorées aux libellés courts (Prix de la part, Taux, Minimum, Délai)
 function Reperes({ scpi, ligne }) {
   const choisie =
     ligne.type === PLEINE_PROPRIETE
@@ -89,17 +93,17 @@ function Reperes({ scpi, ligne }) {
         <dd>{formaterEuros(scpi.prixPart)}</dd>
       </div>
       <div>
-        <dt>Dernier taux de distribution</dt>
+        <dt>Taux</dt>
         <dd>{formaterTaux(scpi.tauxDistribution)}</dd>
       </div>
       <div>
-        <dt>Minimum à investir</dt>
+        <dt>Minimum</dt>
         <dd>{minimum}</dd>
       </div>
       {/* Nue-propriété : pas de revenu avant la fin du démembrement, le délai ne joue pas */}
       {ligne.type !== NUE_PROPRIETE && (
         <div>
-          <dt>Délai de jouissance retenu</dt>
+          <dt>Délai</dt>
           <dd>
             {absent(scpi.delaiJouissance)
               ? '0 mois (non communiqué)'
@@ -215,101 +219,124 @@ function ChampParts({ id, actif, parts, changer, invalide }) {
   );
 }
 
+// Photo du Catalogue de la SCPI choisie (illustration, ne représente pas ses biens) ;
+// sans SCPI : emplacement en pointillés (maquette BA)
+function PhotoLigne({ scpi }) {
+  if (!scpi) {
+    return (
+      <span className="simulation__photo simulation__photo--vide" aria-hidden="true">
+        <Icone nom="capitalisation" />
+      </span>
+    );
+  }
+  return (
+    <img className="simulation__photo" src={photoScpi(scpi.id, scpi.nom)} alt="" loading="lazy" />
+  );
+}
+
 function LigneSimulation({ numero, ligne, scpi, scpis, resultat, changer, retirer, retirable }) {
   const id = `simulation-ligne-${ligne.cle}`;
   const types = typesProposes(scpi);
   return (
     <li className="simulation__ligne">
-      <div className="simulation__champs">
-        <div className="simulation__champ simulation__champ--scpi">
-          <label htmlFor={`${id}-scpi`}>
-            SCPI<span className="sr-only"> de la ligne {numero}</span>
-          </label>
-          <ListeAvecRecherche
-            id={`${id}-scpi`}
-            placeholder="Rechercher une SCPI du catalogue…"
-            vide="Aucune SCPI trouvée"
-            valeur={ligne.scpi}
-            changer={(choisie) =>
-              changer({ ...ligne, scpi: choisie, type: PLEINE_PROPRIETE, dureeDemembrement: null })
-            }
-            options={scpis.map((s) => ({ cle: s.id, libelle: s.nom }))}
-          />
-        </div>
-        <div className="simulation__champ simulation__champ--parts">
-          <label htmlFor={`${id}-parts`}>Nombre de parts</label>
-          <ChampParts
-            id={`${id}-parts`}
-            actif={Boolean(scpi)}
-            parts={ligne.parts}
-            invalide={['partsInvalides', 'partsTropNombreuses'].includes(resultat.etat)}
-            changer={(valeur) => changer({ ...ligne, parts: valeur })}
-          />
-        </div>
-        <div className="simulation__champ">
-          <label htmlFor={`${id}-type`}>Type d’investissement</label>
-          <select
-            id={`${id}-type`}
-            value={ligne.type}
-            disabled={!scpi}
-            onChange={(e) => changer(changerType(ligne, e.target.value, scpi))}
-          >
-            {types.map((t) => (
-              <option key={t.code} value={t.code}>
-                {t.libelle}
-              </option>
-            ))}
-          </select>
-        </div>
-        {ligne.type !== PLEINE_PROPRIETE && (
+      <PhotoLigne scpi={scpi} />
+      <div className="simulation__ligne-contenu">
+        <div className="simulation__champs">
+          <div className="simulation__champ simulation__champ--scpi">
+            <label htmlFor={`${id}-scpi`}>
+              SCPI<span className="sr-only"> de la ligne {numero}</span>
+            </label>
+            <ListeAvecRecherche
+              id={`${id}-scpi`}
+              placeholder="Rechercher une SCPI du catalogue…"
+              vide="Aucune SCPI trouvée"
+              valeur={ligne.scpi}
+              changer={(choisie) =>
+                changer({
+                  ...ligne,
+                  scpi: choisie,
+                  type: PLEINE_PROPRIETE,
+                  dureeDemembrement: null,
+                })
+              }
+              options={scpis.map((s) => ({ cle: s.id, libelle: s.nom }))}
+            />
+          </div>
+          <div className="simulation__champ simulation__champ--parts">
+            <label htmlFor={`${id}-parts`}>Nombre de parts</label>
+            <ChampParts
+              id={`${id}-parts`}
+              actif={Boolean(scpi)}
+              parts={ligne.parts}
+              invalide={['partsInvalides', 'partsTropNombreuses'].includes(resultat.etat)}
+              changer={(valeur) => changer({ ...ligne, parts: valeur })}
+            />
+          </div>
           <div className="simulation__champ">
-            <label htmlFor={`${id}-demembrement`}>Durée du démembrement</label>
+            <label htmlFor={`${id}-type`}>Type d’investissement</label>
             <select
-              id={`${id}-demembrement`}
-              value={ligne.dureeDemembrement}
-              onChange={(e) => changer(changerDemembrement(ligne, Number(e.target.value)))}
+              id={`${id}-type`}
+              value={ligne.type}
+              disabled={!scpi}
+              onChange={(e) => changer(changerType(ligne, e.target.value, scpi))}
             >
-              {scpi.decotes.map((d) => (
-                <option key={d.duree} value={d.duree}>
-                  {`${ans(d.duree)} · décote ${formaterTaux(decotePour(ligne.type, d.decote))}`}
+              {types.map((t) => (
+                <option key={t.code} value={t.code}>
+                  {t.libelle}
                 </option>
               ))}
             </select>
           </div>
-        )}
-        {/* Usufruit : pas de durée de placement, c'est celle du démembrement */}
-        {ligne.type !== USUFRUIT && (
-          <div className="simulation__champ simulation__champ--duree">
-            <label htmlFor={`${id}-duree`}>Durée de placement</label>
-            <select
-              id={`${id}-duree`}
-              value={ligne.duree}
-              onChange={(e) => changer({ ...ligne, duree: Number(e.target.value) })}
+          {ligne.type !== PLEINE_PROPRIETE && (
+            <div className="simulation__champ">
+              <label htmlFor={`${id}-demembrement`}>Durée du démembrement</label>
+              <select
+                id={`${id}-demembrement`}
+                value={ligne.dureeDemembrement}
+                onChange={(e) => changer(changerDemembrement(ligne, Number(e.target.value)))}
+              >
+                {scpi.decotes.map((d) => (
+                  <option key={d.duree} value={d.duree}>
+                    {`${ans(d.duree)} · décote ${formaterTaux(decotePour(ligne.type, d.decote))}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {/* Usufruit : pas de durée de placement, c'est celle du démembrement */}
+          {ligne.type !== USUFRUIT && (
+            <div className="simulation__champ simulation__champ--duree">
+              <label htmlFor={`${id}-duree`}>Durée de placement</label>
+              <select
+                id={`${id}-duree`}
+                value={ligne.duree}
+                onChange={(e) => changer({ ...ligne, duree: Number(e.target.value) })}
+              >
+                {DUREES.map((n) => (
+                  <option key={n} value={n}>
+                    {ans(n)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {retirable && (
+            <button
+              type="button"
+              className="simulation__retirer"
+              aria-label={`Retirer la ligne ${numero}`}
+              title="Retirer la ligne"
+              onClick={retirer}
             >
-              {DUREES.map((n) => (
-                <option key={n} value={n}>
-                  {ans(n)}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-        {retirable && (
-          <button
-            type="button"
-            className="simulation__retirer"
-            aria-label={`Retirer la ligne ${numero}`}
-            title="Retirer la ligne"
-            onClick={retirer}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
-        )}
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          )}
+        </div>
+        {scpi && <Reperes scpi={scpi} ligne={ligne} />}
+        <Messages resultat={resultat} type={ligne.type} />
       </div>
-      {scpi && <Reperes scpi={scpi} ligne={ligne} />}
-      <Messages resultat={resultat} type={ligne.type} />
     </li>
   );
 }
@@ -422,6 +449,9 @@ export default function Simulation({
   // enregistrée à rouvrir (écran « Mes simulations »)
   const [selectionInitiale] = useState(() => parametres.get('scpi'));
   const [idOuverte] = useState(() => parametres.get('simulation'));
+  // ?retour= : écran ouvert depuis un autre écran que le menu (Fiche, Investir, Comparateur,
+  // Mes simulations) : bouton « Retour … » vers cet écran dans le bandeau (navigation/retour.js)
+  const [retour] = useState(() => lireRetour(parametres.get('retour')));
   // Simulation en cours reprise (retour sur l'écran), sauf pour rouvrir une simulation
   // enregistrée ou en commencer une nouvelle (?nouvelle, « + Nouvelle simulation »)
   const [enCours] = useState(() =>
@@ -576,6 +606,7 @@ export default function Simulation({
       chargerIdentite={chargerIdentite}
       bandeau={
         <EnteteSimulation
+          retour={retour}
           ouverte={ouverte}
           nombre={enregistrement.nombre}
           pastilles={pastilles}
@@ -608,6 +639,12 @@ export default function Simulation({
           <div className="simulation">
             <section className="simulation__saisie" aria-labelledby="simulation-lignes">
               <h2 id="simulation-lignes" className="simulation__titre">
+                <span
+                  className="simulation__titre-icone simulation__titre-icone--violet"
+                  aria-hidden="true"
+                >
+                  <Icone nom="capitalisation" />
+                </span>
                 Mes SCPI
               </h2>
               <ol className="simulation__lignes">
