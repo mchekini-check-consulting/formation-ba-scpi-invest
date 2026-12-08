@@ -161,6 +161,7 @@ export default function Portefeuille({
   chargerIdentite,
   estimerNet = partNette,
   aujourdHui: jourFixe,
+  chargerMonde,
 }) {
   const [etat, setEtat] = useState({ scpis: null, erreur: '' });
   // Filtres gardés tant que l'investisseur ne quitte pas l'application (comme le Catalogue)
@@ -274,7 +275,7 @@ export default function Portefeuille({
           {recus.revenus?.length > 0 && (
             <MesRevenusRecus revenus={recus.revenus} total={recus.total} />
           )}
-          {affichees.length > 0 && <MaRepartition scpis={affichees} />}
+          {affichees.length > 0 && <MaRepartition scpis={affichees} chargerMonde={chargerMonde} />}
           {affichees.length > 0 && (
             <MesRevenus
               scpis={affichees}

@@ -130,14 +130,34 @@ async function afficher(adresse = '/simulation', options = {}) {
 const espaces = (texte) => texte.replace(/\s/g, ' ');
 const chiffre = (libelle) =>
   espaces(screen.getByText(libelle, { selector: 'dt' }).nextElementSibling.textContent);
-// Tableau « Bruts » / « Après fiscalité » (US-09) : cellule d'une ligne
-const cellule = (ligne, colonne) => {
-  const titre = screen.getByRole('rowheader', { name: ligne });
-  const cellules = titre.parentElement.querySelectorAll('td');
-  return espaces(cellules[colonne].textContent);
+// Tuiles du résultat (maquette BA) : valeur sans son unité (« / an », « nets »), et la
+// précision qui correspond au motif (« soit … / mois », « … bruts », « Impôt : … »)
+const valeurTuile = (libelle) => chiffre(libelle).replace(/ (\/ an|nets)$/, '');
+const precision = (libelle, motif) => {
+  const tuile = screen.getByText(libelle, { selector: 'dt' }).parentElement;
+  const details = [...tuile.querySelectorAll('.simulation__tuile-detail')].map((d) =>
+    espaces(d.textContent),
+  );
+  for (const d of details) {
+    const trouve = d.match(motif);
+    if (trouve) return trouve[1];
+  }
+  throw new Error(`${libelle} : pas de précision ${motif}`);
 };
-const brut = (ligne) => cellule(ligne, 0);
-const net = (ligne) => cellule(ligne, 1);
+const cumul = (ligne) => ligne.match(/^Revenus cumulés sur (.*)$/)?.[1];
+// « Bruts » (tuile « Revenus bruts ») et « Après fiscalité » (tuile du même nom) ; cumul :
+// tuile « Cumul sur … » (nets en valeur, bruts en précision)
+function brut(ligne) {
+  if (cumul(ligne)) return precision(`Cumul sur ${cumul(ligne)}`, /^(.*) bruts$/);
+  if (ligne === 'Revenus mensuels') return precision('Revenus bruts', /^soit (.*) \/ mois$/);
+  return valeurTuile('Revenus bruts');
+}
+function net(ligne) {
+  if (cumul(ligne)) return valeurTuile(`Cumul sur ${cumul(ligne)}`);
+  if (ligne === 'Revenus mensuels') return precision('Après fiscalité', /^soit (.*) \/ mois$/);
+  if (ligne === 'Impôt estimé annuel') return precision('Après fiscalité', /^Impôt : (.*) \/ an$/);
+  return valeurTuile('Après fiscalité');
+}
 const lignes = () => [...document.querySelectorAll('.simulation__ligne')];
 const champ = (n, nom) => within(lignes()[n - 1]).getByLabelText(nom, { exact: false });
 
@@ -198,13 +218,14 @@ describe('Simulation (US-08)', () => {
     expect(screen.getByText('Vos revenus s’afficheront ici')).toBeDefined();
     saisirParts(1, '1');
     expect(screen.queryByText('Vos revenus s’afficheront ici')).toBeNull();
-  });
+    // Long scénario : plus de 5 s quand toute la suite tourne avec la couverture
+  }, 15000);
 
   it('scénarios une SCPI puis deux SCPI', async () => {
     await afficher();
     choisirScpi(1, 'Transitions Europe');
     saisirParts(1, '250');
-    expect(chiffre('Montant simulé')).toBe('50 000 €');
+    expect(chiffre('Montant investi')).toBe('50 000 €');
     expect(brut('Revenus annuels')).toBe('4 175,00 €');
     expect(brut('Revenus mensuels')).toBe('347,92 €');
     expect(brut('Revenus cumulés sur 10 ans')).toBe('40 010,42 €');
@@ -213,7 +234,7 @@ describe('Simulation (US-08)', () => {
     ajouter();
     choisirScpi(2, 'Iroko Zen');
     saisirParts(2, '250');
-    expect(chiffre('Montant simulé')).toBe('100 500 €');
+    expect(chiffre('Montant investi')).toBe('100 500 €');
     expect(brut('Revenus annuels')).toBe('7 770,60 €');
     expect(brut('Revenus cumulés sur 10 ans')).toBe('74 168,62 €');
 
@@ -235,7 +256,8 @@ describe('Simulation (US-08)', () => {
     fireEvent.change(champ(2, 'Durée de placement'), { target: { value: '1' } });
     expect(screen.queryByRole('region', { name: 'Année 1' })).toBeNull();
     expect(brut('Revenus cumulés sur 1 an')).toBe('4 233,22 €');
-  });
+    // Long scénario : plus de 5 s quand toute la suite tourne avec la couverture
+  }, 15000);
 
   it('scénario sous le minimum : avertissement, ligne jamais prise en compte', async () => {
     await afficher('/simulation?scpi=1:250,2:250');
@@ -245,9 +267,10 @@ describe('Simulation (US-08)', () => {
     expect(within(lignes()[2]).getByRole('status').textContent.replace(/\s/g, ' ')).toBe(
       'En dessous du minimum de souscription (2 500 €)',
     );
-    expect(chiffre('Montant simulé')).toBe('100 500 €');
+    expect(chiffre('Montant investi')).toBe('100 500 €');
     expect(brut('Revenus annuels')).toBe('7 770,60 €');
-  });
+    // Long scénario : plus de 5 s quand toute la suite tourne avec la couverture
+  }, 15000);
 
   it('scénario nue-propriété ; usufruit', async () => {
     await afficher('/simulation?scpi=4:100');
@@ -290,7 +313,7 @@ describe('Simulation (US-08)', () => {
     expect(textesDessin()).toContain('Pas de revenu');
     fireEvent.change(screen.getByLabelText('Durée de placement'), { target: { value: '10' } });
     // Nue-propriété : le délai de jouissance ne joue pas, il n'est pas rappelé
-    expect(within(lignes()[0]).queryByText('Délai de jouissance retenu')).toBeNull();
+    expect(within(lignes()[0]).queryByText('Délai')).toBeNull();
     // Résultat par période : années 1 à 5 sans revenu, puis la nue-propriété rapporte
     const periode = (nom) => screen.getByRole('region', { name: nom });
     expect(within(periode('Années 1 à 5')).getByText('Aucun revenu pendant cette période'));
@@ -310,7 +333,7 @@ describe('Simulation (US-08)', () => {
     // celle du démembrement
     expect(within(lignes()[0]).queryByLabelText('Durée de placement')).toBeNull();
     expect(brut('Revenus cumulés sur 5 ans')).toBeDefined();
-    expect(within(lignes()[0]).getByText('Délai de jouissance retenu')).toBeDefined();
+    expect(within(lignes()[0]).getByText('Délai')).toBeDefined();
     expect(barres()).toContain(
       // placement arrêté avec l'usufruit : pas de « puis aucun revenu »
       'Démembrée — Usufruit, de l’année 1 à l’année 5 : 1 670,00 € brut',
@@ -319,7 +342,7 @@ describe('Simulation (US-08)', () => {
     expect(screen.queryByText(/Fin de l’usufruit de Démembrée/)).toBeNull();
     fireEvent.change(champ(1, 'Durée du démembrement'), { target: { value: '10' } });
     expect(brut('Revenus cumulés sur 10 ans')).toBeDefined();
-    expect(chiffre('Montant simulé')).toBe('6 000 €');
+    expect(chiffre('Montant investi')).toBe('6 000 €');
     expect(
       within(lignes()[0]).getByText('30,00 % du prix de la part', { normalizer: espaces }),
     ).toBeDefined();
@@ -331,17 +354,18 @@ describe('Simulation (US-08)', () => {
     });
     expect(within(lignes()[0]).queryByLabelText('Durée du démembrement')).toBeNull();
     expect(within(lignes()[0]).queryByText('Vous payez')).toBeNull();
-    expect(chiffre('Montant simulé')).toBe('20 000 €');
-  });
+    expect(chiffre('Montant investi')).toBe('20 000 €');
+    // Long scénario : plus de 5 s quand toute la suite tourne avec la couverture
+  }, 15000);
 
   it('repères de la SCPI choisie : prix de part, minimum en parts, délai retenu', async () => {
     await afficher('/simulation?scpi=3:4');
     const repere = (libelle) =>
       espaces(within(lignes()[0]).getByText(libelle).nextElementSibling.textContent);
     expect(repere('Prix de la part')).toBe('250 €');
-    expect(repere('Dernier taux de distribution')).toBe('8,35 %');
-    expect(repere('Minimum à investir')).toBe('2 500 € (soit 10 parts)');
-    expect(repere('Délai de jouissance retenu')).toBe('5 mois');
+    expect(repere('Taux')).toBe('8,35 %');
+    expect(repere('Minimum')).toBe('2 500 € (soit 10 parts)');
+    expect(repere('Délai')).toBe('5 mois');
     // Ligne vide : pas de repères
     ajouter();
     expect(within(lignes()[1]).queryByText('Prix de la part')).toBeNull();
@@ -358,15 +382,15 @@ describe('Simulation (US-08)', () => {
     const repere = (libelle) =>
       espaces(within(lignes()[0]).getByText(libelle).nextElementSibling.textContent);
     expect(repere('Prix de la part')).toBe('Non communiqué');
-    expect(repere('Minimum à investir')).toBe('1 000 €');
-    expect(repere('Délai de jouissance retenu')).toBe('0 mois (non communiqué)');
+    expect(repere('Minimum')).toBe('1 000 €');
+    expect(repere('Délai')).toBe('0 mois (non communiqué)');
     cleanup();
     await afficher('/simulation?scpi=1:1', {
       lire: vi.fn().mockResolvedValue([{ ...TRANSITIONS, minimum: null }]),
     });
-    expect(
-      espaces(within(lignes()[0]).getByText('Minimum à investir').nextElementSibling.textContent),
-    ).toBe('Non communiqué');
+    expect(espaces(within(lignes()[0]).getByText('Minimum').nextElementSibling.textContent)).toBe(
+      'Non communiqué',
+    );
   });
 
   it('scénario démembrement non autorisé : pleine propriété seulement', async () => {
@@ -394,7 +418,7 @@ describe('Simulation (US-08)', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Retirer la ligne 2' }));
     expect(lignes()).toHaveLength(1);
-    expect(chiffre('Montant simulé')).toBe('50 000 €');
+    expect(chiffre('Montant investi')).toBe('50 000 €');
   });
 
   it('prix ou taux non communiqué : ligne non prise en compte', async () => {
@@ -567,6 +591,32 @@ describe('Simulation : revenus après fiscalité et graphiques (US-09)', () => {
     expect(screen.queryByText('Répartition géographique')).toBeNull();
   });
 
+  it('ouvert depuis la Fiche : « Retour à la fiche » dans le bandeau, comme le Comparateur', async () => {
+    await afficher('/simulation?scpi=3:1&retour=%2Fcatalogue%2F3');
+    const retour = screen.getByRole('link', { name: /Retour à la fiche/ });
+    expect(retour.getAttribute('href')).toBe('/catalogue/3');
+    expect(retour.closest('.application__haut .bandeau-page')).not.toBeNull();
+    expect(champ(1, 'Nombre de parts').value).toBe('1');
+  });
+
+  it('ouvert depuis un autre écran : bouton retour vers cet écran', async () => {
+    for (const [origine, libelle] of [
+      ['/comparaison?scpi=3,7', 'Retour au comparateur'],
+      ['/investir/3', 'Retour à l’investissement'],
+      ['/simulations', 'Retour à mes simulations'],
+    ]) {
+      await afficher(`/simulation?scpi=3:1&retour=${encodeURIComponent(origine)}`);
+      const retour = screen.getByRole('link', { name: new RegExp(libelle) });
+      expect(retour.getAttribute('href')).toBe(origine);
+      cleanup();
+    }
+  });
+
+  it('ouvert par le menu : pas de bouton retour', async () => {
+    await afficher();
+    expect(document.querySelector('.bandeau-page .fiche__retour')).toBeNull();
+  });
+
   it('bandeau : sous-titre, pastilles durée et taux qui suivent la saisie, actions en contour', async () => {
     await afficher('/simulation?scpi=1:25');
     const bandeau = document.querySelector('.application__haut .bandeau-page');
@@ -585,7 +635,8 @@ describe('Simulation : revenus après fiscalité et graphiques (US-09)', () => {
     const actions = [...bandeau.querySelectorAll('.fiche__actions > *')];
     expect(actions.map((a) => a.className)).toEqual([
       'fiche__bouton entete-simulation__bouton',
-      'fiche__bouton',
+      // Maquette BA : « Enregistrer la simulation » en bouton principal
+      'fiche__bouton fiche__bouton--principal',
     ]);
   });
 
@@ -660,7 +711,8 @@ describe('Simulation : revenus après fiscalité et graphiques (US-09)', () => {
       fireEvent.click(boutonEnregistrer());
       fireEvent.mouseDown(fenetre().parentElement);
       expect(screen.queryByRole('dialog')).toBeNull();
-    });
+      // Long scénario : plus de 5 s quand toute la suite tourne avec la couverture
+    }, 15000);
 
     it('fenêtre : revenus nets encore inconnus ; refus du backend affiché', async () => {
       await afficher('/simulation?scpi=1:10', {

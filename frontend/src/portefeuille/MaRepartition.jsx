@@ -1,15 +1,17 @@
 // Bloc « Ma répartition » du portefeuille (US-22, SCPI-269), entre « Mes investissements » et
 // « Mes revenus » (choix du BA). Maquette H validée par le BA :
 //   - chiffres clés : investi (actif), premier pays, premier secteur, part hors de France ;
-//   - répartitions géographique et sectorielle en camembert (comme la fiche et la
-//     simulation), puis leur légende. AN-50 : la carte des pays et son échelle par paliers
-//     sont remplacées par un camembert, une couleur par pays.
+//   - répartition géographique sur la carte des pays de la fiche SCPI (demande BA : même
+//     code, CarteSimulation, bulle au survol), répartition sectorielle en camembert, puis
+//     leur légende.
 // Chaque légende : couleur, nom, pourcentage, montant, de la part la plus forte à la plus
 // faible.
 // Calcul : repartition.js. Les filtres US-24 s'appliquent (SCPI et dossiers retenus, choix du
 // BA). Les valeurs sont aussi dans les listes, lues par les lecteurs d'écran.
 import { useId, useMemo } from 'react';
+import { chargerMonde as chargerMondeParDefaut } from '../fiche/carte.js';
 import { formaterPart } from '../fiche/donnees.js';
+import CarteSimulation from '../simulation/CarteSimulation.jsx';
 import { Disque } from '../simulation/Graphiques.jsx';
 import { formaterEuros, NON_COMMUNIQUE } from '../utils/format.js';
 import { AUCUNE_DONNEE, chiffresCles, repartitionPortefeuille } from './repartition.js';
@@ -82,7 +84,7 @@ function CarteRepartition({ id, titre, repartition, children }) {
   );
 }
 
-export default function MaRepartition({ scpis }) {
+export default function MaRepartition({ scpis, chargerMonde = chargerMondeParDefaut }) {
   const id = `repartition-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`;
   // Recalculées seulement quand les SCPI affichées changent (la carte se redessine)
   const pays = useMemo(() => repartitionPortefeuille(scpis, 'pays'), [scpis]);
@@ -96,7 +98,9 @@ export default function MaRepartition({ scpis }) {
       {chiffres.investi > 0 && <ChiffresCles chiffres={chiffres} />}
       <div className="repartition__graphes">
         <CarteRepartition id={`${id}-pays`} titre="Répartition géographique" repartition={pays}>
-          <Disque parts={pays.parts} />
+          <div className="fiche__zone-carte fiche__zone-carte--pays">
+            <CarteSimulation pays={pays.parts} charger={chargerMonde} />
+          </div>
           <Liste parts={pays.parts} etiquette="Répartition géographique" />
         </CarteRepartition>
         <CarteRepartition

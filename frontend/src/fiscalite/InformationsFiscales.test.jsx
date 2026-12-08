@@ -46,16 +46,30 @@ const bouton = (nom) => screen.getByRole('button', { name: nom });
 const enfants = () =>
   within(screen.getByRole('group', { name: 'Enfants à charge' })).getByText(/^\d+$/);
 const erreurDe = (element) => document.getElementById(element.getAttribute('aria-describedby'));
-// Bandeau : pastilles du résumé (informations enregistrées) et chiffre clé (parts)
 const bandeau = () => screen.getByRole('heading', { level: 1 }).closest('header');
-const pastilles = () =>
-  within(bandeau())
-    .queryAllByRole('listitem')
-    .map((li) => texte(li));
+// Carte « Votre foyer fiscal » (maquette BA) : informations ENREGISTRÉES (AN-48), sous la
+// forme « libellé : valeur » ; parts de quotient familial (null si « — »)
+const recap = () => screen.queryByRole('complementary', { name: 'Votre foyer fiscal' });
+const resume = () =>
+  [...(recap()?.querySelectorAll('.fiscalite__recap-valeurs > div') ?? [])].map(
+    (d) => `${texte(d.querySelector('dt'))} : ${texte(d.querySelector('dd'))}`,
+  );
 const parts = () => {
-  const libelle = within(bandeau()).queryByText('Parts de quotient familial');
-  return libelle ? libelle.nextElementSibling.textContent : null;
+  const valeur = recap()?.querySelector('.fiscalite__parts strong').textContent;
+  return valeur === undefined || valeur === '—' ? null : valeur;
 };
+const VIDE = ['Revenu net imposable : —', 'Situation : —', 'Enfants à charge : —'];
+const recapDe = (revenu, situation, enfants, parentIsole = false) => [
+  `Revenu net imposable : ${revenu} €`,
+  `Situation : ${situation}`,
+  `Enfants à charge : ${enfants}`,
+  ...(parentIsole ? ['Parent isolé : Oui'] : []),
+];
+// Estimation : parts, TMI et taux moyen en petits encadrés (maquette BA)
+const foyer = () =>
+  [...document.querySelectorAll('.estimation__foyer > div')].map((d) =>
+    texte(d).replace(/^(Parts de quotient familial|TMI|Taux moyen)/, '$1 '),
+  );
 // Estimation avec informations fiscales : foyer à 11 %, 30 % avec les revenus de SCPI
 const AVEC_INFORMATIONS = {
   avecInformations: true,
@@ -91,55 +105,63 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
     expect(entree.getAttribute('aria-current')).toBe('page');
   });
 
-  it('bandeau : sous-titre, plus de carte « Votre foyer fiscal »', async () => {
+  it('maquette BA : bandeau « Infos fiscales » et titre seuls, récapitulatif à droite', async () => {
     await afficher();
-    expect(within(bandeau()).getByText(/Elles servent uniquement à estimer l’impôt/)).toBeTruthy();
-    expect(screen.queryByText('Votre foyer fiscal')).toBeNull();
-    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(texte(bandeau())).toContain('Infos fiscales');
+    expect(within(bandeau()).queryAllByRole('listitem')).toEqual([]);
+    expect(within(bandeau()).queryByRole('button')).toBeNull();
+    const carte = screen.getByRole('form', { name: 'Mes informations fiscales' });
+    expect(carte.parentElement.className).toBe('fiscalite');
+    expect(carte.nextElementSibling).toBe(recap());
   });
 
-  it('jamais renseignées : formulaire vide, « Non renseignées », pas de chiffre ni « Effacer »', async () => {
+  it('jamais renseignées : formulaire vide, récapitulatif « — », pas d’« Effacer »', async () => {
     await afficher();
     expect(revenu().value).toBe('');
     expect(bouton('Seul').getAttribute('aria-pressed')).toBe('false');
     expect(bouton('En couple').getAttribute('aria-pressed')).toBe('false');
     expect(enfants().textContent).toBe('0');
     expect(bouton('Un enfant de moins').disabled).toBe(true);
-    expect(pastilles()).toEqual(['Non renseignées']);
+    expect(resume()).toEqual(VIDE);
     expect(parts()).toBeNull();
     expect(screen.queryByRole('button', { name: 'Effacer mes informations' })).toBeNull();
   });
 
-  it('chargement en cours ou impossible : bandeau sans résumé', async () => {
+  it('chargement en cours ou impossible : pas de récapitulatif', async () => {
     await afficher({ lire: () => new Promise(() => {}) });
-    expect(pastilles()).toEqual([]);
-    expect(parts()).toBeNull();
+    expect(recap()).toBeNull();
     cleanup();
     await afficher({ lire: vi.fn().mockRejectedValue(new Error('réseau')) });
-    expect(pastilles()).toEqual([]);
+    expect(recap()).toBeNull();
     expect(screen.queryByRole('button', { name: 'Effacer mes informations' })).toBeNull();
   });
 
-  it('bandeau : situation, enfants, parent isolé, TMI, taux moyen et parts enregistrés', async () => {
+  it('récapitulatif : revenu, situation, enfants, parent isolé et parts enregistrés', async () => {
     await afficher({
       lire: vi.fn().mockResolvedValue({ ...ENREGISTREES, nombreEnfants: 1, parentIsole: true }),
       estimer: vi.fn().mockResolvedValue(AVEC_INFORMATIONS),
     });
-    expect(pastilles()).toEqual([
-      'Seul',
-      '1 enfant à charge',
-      'Parent isolé',
-      'TMI 11 % → 30 %',
-      'Taux moyen 7,00 %',
-    ]);
+    expect(resume()).toEqual(recapDe('40 000', 'Seul', '1', true));
     expect(parts()).toBe('2');
-    // Effacer : le bouton contour du bandeau
-    expect(
-      within(bandeau()).getByRole('button', { name: 'Effacer mes informations' }),
-    ).toBeTruthy();
+    expect(texte(recap().querySelector('.fiscalite__parts'))).toBe('2parts de quotient familial');
+    // « Effacer » en bas de la carte du formulaire, à gauche d'« Enregistrer »
+    const pied = bouton('Enregistrer').parentElement;
+    expect(within(pied).getByRole('button', { name: 'Effacer mes informations' })).toBeTruthy();
   });
 
-  it('bandeau : TMI sans changement de tranche, taux moyen du foyer sans revenus de SCPI', async () => {
+  it('estimation : parts, TMI (changement de tranche et dépassement) et taux moyen', async () => {
+    await afficher({
+      lire: vi.fn().mockResolvedValue(ENREGISTREES),
+      estimer: vi.fn().mockResolvedValue(AVEC_INFORMATIONS),
+    });
+    expect(foyer()).toEqual([
+      'Parts de quotient familial 1',
+      'TMI 11 % → 30 %401 € au-dessus de 29 579 €',
+      'Taux moyen 7,00 %',
+    ]);
+  });
+
+  it('estimation : TMI sans changement de tranche, taux moyen du foyer sans revenus de SCPI', async () => {
     await afficher({
       lire: vi
         .fn()
@@ -150,60 +172,9 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
         avecScpi: null,
       }),
     });
-    expect(pastilles()).toEqual([
-      'En couple',
-      '3 enfants à charge',
-      'TMI 11 %',
-      'Taux moyen 1,50 %',
-    ]);
+    expect(resume()).toEqual(recapDe('40 000', 'En couple', '3'));
     expect(parts()).toBe('4');
-  });
-
-  it('bandeau : TMI et taux moyen retirés pendant le recalcul après « Enregistrer » (AN-48)', async () => {
-    let terminer;
-    const estimer = vi
-      .fn()
-      .mockResolvedValueOnce(AVEC_INFORMATIONS)
-      .mockReturnValue(new Promise((resolve) => (terminer = resolve)));
-    await afficher({ lire: vi.fn().mockResolvedValue(ENREGISTREES), estimer });
-    expect(pastilles()).toEqual([
-      'Seul',
-      '0 enfant à charge',
-      'TMI 11 % → 30 %',
-      'Taux moyen 7,00 %',
-    ]);
-    await cliquer('En couple');
-    await cliquer('Enregistrer');
-    // Estimation de l'ancienne situation : plus affichée tant que le recalcul n'est pas fini
-    expect(pastilles()).toEqual(['En couple', '0 enfant à charge']);
-    await act(async () =>
-      terminer({
-        ...AVEC_INFORMATIONS,
-        foyer: { parts: 2, tmi: 0, impotFoyer: 0, tauxMoyen: 0 },
-        avecScpi: { tmi: 11, tauxMoyen: 1.2, depassement: null },
-      }),
-    );
-    expect(pastilles()).toEqual([
-      'En couple',
-      '0 enfant à charge',
-      'TMI 0 % → 11 %',
-      'Taux moyen 1,20 %',
-    ]);
-  });
-
-  it('bandeau : TMI et taux moyen retirés pendant le recalcul après « Effacer »', async () => {
-    let terminer;
-    const estimer = vi
-      .fn()
-      .mockResolvedValueOnce(AVEC_INFORMATIONS)
-      .mockReturnValue(new Promise((resolve) => (terminer = resolve)));
-    await afficher({ lire: vi.fn().mockResolvedValue(ENREGISTREES), estimer });
-    expect(pastilles()).toContain('TMI 11 % → 30 %');
-    await cliquer('Effacer mes informations');
-    await cliquer('Effacer');
-    expect(pastilles()).toEqual(['Non renseignées']);
-    await act(async () => terminer(SANS_REVENU));
-    expect(pastilles()).toEqual(['Non renseignées']);
+    expect(foyer()).toEqual(['Parts de quotient familial 4', 'TMI 11 %', 'Taux moyen 1,50 %']);
   });
 
   it('enregistrer : 40 000 €, Seul, 0 enfant -> message de confirmation', async () => {
@@ -233,7 +204,7 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
     expect(bouton('Effacer mes informations')).toBeTruthy();
   });
 
-  it('bandeau : valeurs enregistrées seulement, pas la saisie en cours (AN-48)', async () => {
+  it('récapitulatif : valeurs enregistrées seulement, pas la saisie en cours (AN-48)', async () => {
     await afficher();
     saisir('90000');
     fireEvent.blur(revenu());
@@ -241,37 +212,38 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
     await cliquer('En couple');
     for (let i = 0; i < 3; i++) await cliquer('Un enfant de plus');
     expect(enfants().textContent).toBe('3');
-    // Rien d'enregistré : le résumé reste vide
-    expect(pastilles()).toEqual(['Non renseignées']);
+    // Rien d'enregistré : le récapitulatif reste vide
+    expect(resume()).toEqual(VIDE);
     expect(parts()).toBeNull();
 
     await cliquer('Enregistrer');
-    expect(pastilles()).toEqual(['En couple', '3 enfants à charge']);
+    expect(resume()).toEqual(recapDe('90 000', 'En couple', '3'));
     expect(parts()).toBe('4');
 
-    // Nouvelle saisie non enregistrée : résumé inchangé
+    // Nouvelle saisie non enregistrée : récapitulatif inchangé
     await cliquer('Un enfant de moins');
     await cliquer('Seul');
     expect(enfants().textContent).toBe('2');
-    expect(pastilles()).toEqual(['En couple', '3 enfants à charge']);
+    expect(resume()).toEqual(recapDe('90 000', 'En couple', '3'));
     expect(parts()).toBe('4');
   });
 
-  it('effacer, ressaisir sans enregistrer : résumé vide (AN-48)', async () => {
+  it('effacer, ressaisir sans enregistrer : récapitulatif vide (AN-48)', async () => {
     await afficher({ lire: vi.fn().mockResolvedValue(ENREGISTREES) });
-    expect(pastilles()).toEqual(['Seul', '0 enfant à charge']);
+    expect(resume()).toEqual(recapDe('40 000', 'Seul', '0'));
     expect(parts()).toBe('1');
+    expect(texte(recap().querySelector('.fiscalite__parts'))).toBe('1part de quotient familial');
     await cliquer('Effacer mes informations');
     await cliquer('Effacer');
-    expect(pastilles()).toEqual(['Non renseignées']);
+    expect(resume()).toEqual(VIDE);
     expect(parts()).toBeNull();
 
     saisir('55000');
     await cliquer('Seul');
-    expect(pastilles()).toEqual(['Non renseignées']);
+    expect(resume()).toEqual(VIDE);
   });
 
-  it('enregistrement en échec : le résumé garde les valeurs enregistrées (AN-48)', async () => {
+  it('enregistrement en échec : le récapitulatif garde les valeurs enregistrées (AN-48)', async () => {
     await afficher({
       lire: vi.fn().mockResolvedValue(ENREGISTREES),
       enregistrer: vi.fn().mockRejectedValue(new ErreurApi(503, 'Service indisponible.')),
@@ -280,17 +252,17 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
     await cliquer('En couple');
     await cliquer('Enregistrer');
     expect(screen.getByRole('alert').textContent).toBe('Service indisponible.');
-    expect(pastilles()).toEqual(['Seul', '0 enfant à charge']);
+    expect(resume()).toEqual(recapDe('40 000', 'Seul', '0'));
   });
 
-  it('résumé alimenté par la réponse du backend, pas par la saisie (AN-48)', async () => {
+  it('récapitulatif alimenté par la réponse du backend, pas par la saisie (AN-48)', async () => {
     await afficher({
       enregistrer: vi.fn().mockResolvedValue({ ...ENREGISTREES, situationFamiliale: 'couple' }),
     });
     saisir('40000');
     await cliquer('Seul');
     await cliquer('Enregistrer');
-    expect(pastilles()).toEqual(['En couple', '0 enfant à charge']);
+    expect(resume()).toEqual(recapDe('40 000', 'En couple', '0'));
     expect(parts()).toBe('2');
   });
 
@@ -318,7 +290,7 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
       nombreEnfants: 1,
       parentIsole: true,
     });
-    expect(pastilles()).toEqual(['Seul', '1 enfant à charge', 'Parent isolé']);
+    expect(resume()).toEqual(recapDe('30 000', 'Seul', '1', true));
     expect(parts()).toBe('2');
 
     // En couple : question masquée, réponse oubliée
@@ -333,7 +305,7 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
       lire: vi.fn().mockResolvedValue({ ...ENREGISTREES, nombreEnfants: 2, parentIsole: false }),
     });
     expect(bouton('Non').getAttribute('aria-pressed')).toBe('true');
-    expect(pastilles()).toEqual(['Seul', '2 enfants à charge']);
+    expect(resume()).toEqual(recapDe('40 000', 'Seul', '2'));
     expect(parts()).toBe('2');
   });
 
@@ -496,5 +468,26 @@ describe('Mes informations fiscales : bloc d’estimation (US-07, SCPI-256)', ()
     await act(async () => terminerPremiere({ ...SANS_REVENU, lignes: null }));
     // La première réponse (arrivée après la seconde) est ignorée : pas d'erreur d'affichage
     expect(within(bloc()).getByText(/Aucun investissement actif/)).toBeTruthy();
+  });
+});
+
+describe('Mes informations fiscales : maquette BA', () => {
+  it('carte « Mon foyer fiscal » : une ligne par information, libellé puis saisie', async () => {
+    await afficher();
+    const carte = screen.getByRole('form', { name: 'Mes informations fiscales' });
+    expect(within(carte).getByRole('heading', { level: 2, name: 'Mon foyer fiscal' })).toBeTruthy();
+    const lignes = [...carte.querySelectorAll('.fiscalite__lignes > .fiscalite__ligne')];
+    expect(lignes.map((l) => l.querySelector('.fiscalite__libelle').textContent)).toEqual([
+      'Revenu net imposable du foyer',
+      'Situation familiale',
+      'Enfants à charge',
+    ]);
+    expect(lignes.every((l) => l.firstElementChild.className === 'fiscalite__intitule')).toBe(true);
+  });
+
+  it('situation familiale : interrupteur « Seul / En couple » sans icône', async () => {
+    await afficher();
+    expect(bouton('Seul').querySelector('svg')).toBeNull();
+    expect(bouton('En couple').textContent).toBe('En couple');
   });
 });

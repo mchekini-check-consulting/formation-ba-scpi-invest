@@ -107,9 +107,9 @@ describe('écran Programmer un versement (US-17)', () => {
     expect(parcours('Je détiens déjà des parts de cette SCPI')).toBe(true);
     expect(screen.queryByRole('heading', { name: 'Investissement initial' })).toBeNull();
 
-    changer('Nombre de parts à chaque échéance', '1');
+    changer('Parts à chaque échéance', '1');
     changer('Intervalle (en mois)', '3');
-    changer('Date du premier prélèvement', '2026-12-05');
+    changer('Premier prélèvement', '2026-12-05');
     expect(bouton().disabled).toBe(true);
     remplirPrelevement();
     expect(texte()).toContain('Montant prélevé : 202 € par échéance');
@@ -176,8 +176,8 @@ describe('écran Programmer un versement (US-17)', () => {
 
   it('scénario « pas de fraction de part » : 1 , 5 donne 15', async () => {
     await afficher('/versements/nouveau?scpi=1');
-    changer('Nombre de parts à chaque échéance', '1,5');
-    expect(screen.getByLabelText('Nombre de parts à chaque échéance').value).toBe('15');
+    changer('Parts à chaque échéance', '1,5');
+    expect(screen.getByLabelText('Parts à chaque échéance').value).toBe('15');
   });
 
   it('scénario « intervalle hors limites » : 13 mois refusé', async () => {
@@ -263,13 +263,13 @@ describe('bandeau de l’écran (maquette « en-têtes homogènes »)', () => {
 
   it('le bandeau suit la saisie ; rien d’affirmé sur une saisie invalide', async () => {
     await afficher('/versements/nouveau?scpi=1');
-    changer('Nombre de parts à chaque échéance', '3');
+    changer('Parts à chaque échéance', '3');
     changer('Intervalle (en mois)', '6');
     expect(pastilles().slice(0, 2)).toEqual(['3 parts par échéance', 'Tous les 6 mois']);
     expect(montantEcheance()).toBe('606 €');
-    changer('Nombre de parts à chaque échéance', '');
+    changer('Parts à chaque échéance', '');
     changer('Intervalle (en mois)', '13');
-    changer('Date du premier prélèvement', '2026-01-01');
+    changer('Premier prélèvement', '2026-01-01');
     expect(pastilles()).toEqual([]);
     expect(montantEcheance()).toBeUndefined();
   });
@@ -302,5 +302,38 @@ describe('bandeau de l’écran (maquette « en-têtes homogènes »)', () => {
     ]);
     expect(montantEcheance()).toBe('202 €');
     expect(screen.getAllByRole('link', { name: 'Voir mon portefeuille' })).toHaveLength(1);
+  });
+});
+
+describe('Programmer un versement : maquette BA', () => {
+  const reperes = () =>
+    [...document.querySelectorAll('.versement__reperes > div')].map((d) =>
+      d.textContent.replace(/\s/g, ' '),
+    );
+
+  it('SCPI choisie : photo du Catalogue et repères en pastilles', async () => {
+    await afficher();
+    expect(document.querySelector('.versement__photo--vide')).not.toBeNull();
+    choisirScpi(2);
+    expect(document.querySelector('img.versement__photo').getAttribute('src')).toBeTruthy();
+    expect(reperes()).toEqual([
+      'Prix de la part200 €',
+      'Minimum1 000 € (5 parts)',
+      'Versement programméproposé',
+    ]);
+  });
+
+  it('titres de bloc inchangés pour les lecteurs d’écran, numéro d’étape en pastille', async () => {
+    await afficher('/versements/nouveau?scpi=2');
+    const initial = screen.getByRole('heading', { name: 'Investissement initial' });
+    expect(initial.querySelector('.versement__pastille').dataset.numero).toBe('1');
+    expect(screen.getByLabelText('Intervalle (en mois)')).toBeDefined();
+    expect(document.querySelector('.versement__suffixe span').textContent).toBe('mois');
+  });
+
+  it('échéances numérotées', async () => {
+    await afficher('/versements/nouveau?scpi=2');
+    const numeros = [...document.querySelectorAll('.versement__numero')].map((n) => n.textContent);
+    expect(numeros).toEqual(['1', '2', '3']);
   });
 });

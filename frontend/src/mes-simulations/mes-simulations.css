@@ -170,8 +170,91 @@
   color: var(--succes);
 }
 
-.mes-simulations__carte {
+/* Maquette A : carte titrée (pastille colorée), tableau qui défile sur petit écran */
+.mes-simulations__entete {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.mes-simulations__entete p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--encre-douce);
+}
+
+.mes-simulations__titre {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--encre);
+}
+
+.mes-simulations__titre-icone {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #4a3fe0, #3d6ef0);
+}
+
+.mes-simulations__titre-icone svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.mes-simulations__defilement {
   overflow-x: auto;
+}
+
+/* Photo du Catalogue devant le nom */
+.mes-simulations__simulation {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.mes-simulations__photo {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--sable);
+}
+
+.mes-simulations__photo--vide {
+  display: block;
+  box-sizing: border-box;
+  border: 1.5px dashed #c9d3ea;
+  background: #fff;
+}
+
+/* Revenus nets (turquoise) et durée (violet) en pastilles */
+.mes-simulations__pastille {
+  display: inline-flex;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mes-simulations__duree {
+  background: #ecebff;
+  color: #4a3fe0;
 }
 
 .mes-simulations__tableau {
@@ -188,9 +271,15 @@
   vertical-align: middle;
 }
 
+.mes-simulations__tableau {
+  min-width: 860px;
+}
+
 .mes-simulations__tableau thead th {
-  font-size: 12px;
-  font-weight: 600;
+  border-bottom-width: 2px;
+  background: #f4f7fb;
+  font-size: 12.5px;
+  font-weight: 700;
   color: var(--encre-douce);
 }
 
@@ -205,11 +294,13 @@
 }
 
 .mes-simulations__revenus {
-  color: var(--succes);
+  background: #dcfaf4;
+  color: #0f766e;
 }
 
 .mes-simulations__nom {
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 800;
   color: var(--encre);
   text-decoration: none;
 }
@@ -220,7 +311,7 @@
 
 .mes-simulations__detail {
   margin-top: 3px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--encre-douce);
 }
 

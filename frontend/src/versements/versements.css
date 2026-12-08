@@ -147,3 +147,235 @@
 .versement__confirmation .compte__bouton {
   align-self: flex-start;
 }
+
+/* --- Maquette BA : titres à pastille, SCPI, grille, échéancier ------------ */
+
+.versement__titre {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.versement__pastille {
+  display: grid;
+  flex: 0 0 30px;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: #fff;
+  font: 800 14px var(--sans);
+}
+
+.versement__pastille::before {
+  content: attr(data-numero);
+}
+
+.versement__pastille .fiche__icone {
+  width: 16px;
+  height: 16px;
+}
+
+.versement__pastille--violet {
+  background: linear-gradient(135deg, #4a3fe0, #3d6ef0);
+}
+
+.versement__pastille--orange {
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+}
+
+.versement__pastille--turquoise {
+  background: linear-gradient(135deg, #0f9f8a, #38bdf8);
+}
+
+.versement__pastille--rose {
+  background: linear-gradient(135deg, #e11d74, #be185d);
+}
+
+/* SCPI : photo du Catalogue à gauche, liste et repères à droite */
+.versement__scpi {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.versement__photo {
+  display: block;
+  box-sizing: border-box;
+  width: 88px;
+  height: 88px;
+  border-radius: 14px;
+  object-fit: cover;
+  background: var(--sable);
+}
+
+.versement__photo--vide {
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed #c9d3ea;
+  background: #fff;
+  color: #9aa8c7;
+}
+
+.versement__photo--vide .fiche__icone {
+  width: 26px;
+  height: 26px;
+}
+
+.versement .versement__scpi select {
+  width: 100%;
+}
+
+/* Repères en pastilles, couleurs des chiffres clés de la Fiche */
+.versement__reperes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 4px 0 0;
+}
+
+.versement__reperes div {
+  display: flex;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.versement__reperes dt {
+  color: var(--encre-douce);
+}
+
+.versement__reperes dt::after {
+  content: ' :';
+}
+
+.versement__reperes dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.versement__repere--prix {
+  background: #ecebff;
+}
+
+.versement__repere--prix dd {
+  color: #4a3fe0;
+}
+
+.versement__repere--minimum {
+  background: #fff0e3;
+}
+
+.versement__repere--minimum dd {
+  color: #c2410c;
+}
+
+.versement__repere--propose {
+  background: #dcfaf4;
+}
+
+.versement__repere--propose dd {
+  color: #0f766e;
+}
+
+.versement__repere--non-propose {
+  background: #ffe6f0;
+}
+
+.versement__repere--non-propose dd {
+  color: #be185d;
+}
+
+/* Champs du versement sur deux colonnes, une seule sur petit écran */
+.versement__grille {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+}
+
+.versement__grille input,
+.versement .versement__grille input[type='date'],
+.versement .versement__grille #iban {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .versement__grille {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .versement__scpi {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Unité écrite dans le champ, à droite (« mois ») */
+.versement__suffixe {
+  position: relative;
+}
+
+.versement__suffixe input {
+  padding-right: 56px;
+}
+
+.versement__suffixe span {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
+  font-size: 13.5px;
+  color: var(--encre-douce);
+  pointer-events: none;
+}
+
+/* Mandat SEPA dans un encadré clair */
+.versement .versement__mandat {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f4f7fb;
+}
+
+/* Échéances : numéro dans une pastille, ligne sur fond clair */
+.versement .versement__echeances {
+  gap: 8px;
+}
+
+.versement .versement__echeances li {
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 0;
+  border-radius: 12px;
+  background: #f4f7fb;
+}
+
+.versement__numero {
+  display: grid;
+  flex: 0 0 22px;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: #dcfaf4;
+  color: #0f766e;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.versement__date {
+  flex: 1;
+}
+
+/* Total sur 12 mois dans un encadré mauve */
+.versement__total {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #ecebff;
+}
+
+.versement__total strong {
+  color: #4a3fe0;
+}

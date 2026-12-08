@@ -104,8 +104,8 @@ describe('Fiche SCPI (US-02) : mise en forme', () => {
   it('adresses des boutons (règle 6), « Programmer un versement » seulement si proposé', () => {
     expect(liens(FICHE)).toEqual({
       investir: '/investir/12',
-      comparer: '/comparaison?scpi=12',
-      simuler: '/simulation?scpi=12:1',
+      comparer: '/comparaison?scpi=12&fiche=12',
+      simuler: '/simulation?scpi=12:1&retour=%2Fcatalogue%2F12',
       versement: null,
     });
     expect(liens({ ...FICHE, versementProgramme: true }).versement).toBe(

@@ -28,7 +28,7 @@ function Arrivee() {
   return <p data-testid="arrivee">{`${pathname} ${state?.transmise ? 'transmise' : ''}`}</p>;
 }
 
-async function afficher(options = {}) {
+async function afficher({ adresse = '/investir/7', ...options } = {}) {
   const props = {
     lire: vi.fn().mockResolvedValue(FICHE),
     creer: vi.fn().mockResolvedValue({ id: 42 }),
@@ -39,7 +39,7 @@ async function afficher(options = {}) {
   };
   await act(async () => {
     render(
-      <MemoryRouter initialEntries={['/investir/7']}>
+      <MemoryRouter initialEntries={[adresse]}>
         <Routes>
           <Route path="/investir/:id" element={<Investir {...props} />} />
           <Route path="*" element={<Arrivee />} />
@@ -101,7 +101,7 @@ describe('écran Investir (US-11)', () => {
     await afficher();
     expect(
       screen.getByRole('link', { name: 'Simuler cet investissement' }).getAttribute('href'),
-    ).toBe('/simulation?scpi=7:1');
+    ).toBe('/simulation?scpi=7:1&retour=%2Finvestir%2F7');
     expect(screen.getByRole('link', { name: 'Comparer' }).getAttribute('href')).toBe(
       '/comparaison?scpi=7',
     );
@@ -114,7 +114,6 @@ describe('écran Investir (US-11)', () => {
     expect(ligne('Nombre de parts')).toBe('5');
     expect(ligne('Type d’investissement')).toBe('Pleine propriété');
     expect(ligne('Frais de souscription').replace(/\s/g, ' ')).toBe('10,00 %');
-    expect(texte()).toContain('Atteint');
     expect(bouton().disabled).toBe(false);
   });
 
@@ -131,7 +130,7 @@ describe('écran Investir (US-11)', () => {
     expect(screen.getByRole('alert').textContent.replace(/[  ]/g, ' ')).toBe(
       'Le minimum à investir pour cette SCPI est de 1 000 €, soit 5 parts.',
     );
-    expect(texte()).toContain('Non atteint');
+    expect(texte()).not.toContain('Non atteint'); // un seul message, plus de jauge
     expect(texte()).toContain('800 €');
     expect(champ().getAttribute('aria-invalid')).toBe('true');
     expect(bouton().disabled).toBe(true);
@@ -278,6 +277,26 @@ describe('écran Investir (US-11)', () => {
   it('chargement en cours : message d’attente', async () => {
     await afficher({ lire: vi.fn(() => new Promise(() => {})) });
     expect(texte()).toContain('Chargement…');
+  });
+
+  it('ouvert depuis le comparateur : « Retour au comparateur », vers la même sélection', async () => {
+    await afficher({ adresse: '/investir/7?retour=%2Fcomparaison%3Fscpi%3D7%2C3' });
+    const retour = screen.getByRole('link', { name: /Retour au comparateur/ });
+    expect(retour.getAttribute('href')).toBe('/comparaison?scpi=7,3');
+    expect(screen.queryByRole('link', { name: /Retour à la fiche/ })).toBeNull();
+    // « Simuler » ramènera ensuite à Investir, qui garde son propre retour
+    expect(
+      screen.getByRole('link', { name: 'Simuler cet investissement' }).getAttribute('href'),
+    ).toBe(
+      '/simulation?scpi=7:1&retour=%2Finvestir%2F7%3Fretour%3D%252Fcomparaison%253Fscpi%253D7%252C3',
+    );
+  });
+
+  it('ouvert depuis le catalogue : « Retour au catalogue »', async () => {
+    await afficher({ adresse: '/investir/7?retour=%2Fcatalogue' });
+    expect(screen.getByRole('link', { name: /Retour au catalogue/ }).getAttribute('href')).toBe(
+      '/catalogue',
+    );
   });
 
   it('« Retour à la fiche » ramène à la fiche de la SCPI', async () => {

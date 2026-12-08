@@ -155,12 +155,14 @@ describe('Fiche SCPI (US-02)', () => {
       '/investir/12',
     );
     expect(actions.getByRole('link', { name: 'Comparer' }).getAttribute('href')).toBe(
-      '/comparaison?scpi=12',
+      '/comparaison?scpi=12&fiche=12',
     );
     await act(async () => {
       fireEvent.click(actions.getByRole('link', { name: 'Simuler' }));
     });
-    expect(screen.getByTestId('adresse').textContent).toBe('/simulation?scpi=12:1');
+    expect(screen.getByTestId('adresse').textContent).toBe(
+      '/simulation?scpi=12:1&retour=%2Fcatalogue%2F12',
+    );
   });
 
   it('scénario « retour au catalogue » : lien vers le Catalogue', async () => {
@@ -223,11 +225,13 @@ describe('Fiche SCPI (US-02)', () => {
     expect(secteurs.textContent).toContain('Données non disponibles');
   });
 
-  it('carte des pays dessinée une fois les contours chargés', async () => {
+  it('carte des pays dessinée une fois les contours chargés, comme dans la simulation', async () => {
     await afficher('/catalogue/12', { chargerMonde: () => Promise.resolve(monde) });
     const carte = document.querySelector('.fiche__carte');
     expect(carte).toBeTruthy();
-    expect(carte.textContent.replace(/[  ]/g, ' ')).toContain('Royaume-Uni30 %');
+    // Pas d'étiquette posée sur les pays : nom et part dans une bulle au survol
+    expect(carte.textContent).toBe('');
+    expect(carte.querySelector('.simulation__pays')).toBeTruthy();
   });
 
   it('contours indisponibles : pas de carte, la liste reste', async () => {

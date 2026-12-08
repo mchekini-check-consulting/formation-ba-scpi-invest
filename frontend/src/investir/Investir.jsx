@@ -3,7 +3,8 @@
 // par le BA, sur le modèle de la Fiche (bandeau bleu commun, cartes) :
 //   - rappel de la SCPI dans le bandeau : société de gestion, prix de part, minimum, frais de
 //     souscription (pastilles), « Simuler cet investissement » et « Comparer » ;
-//   - nombre de parts (chiffres seulement), jauge du minimum, type d'investissement ;
+//   - nombre de parts (chiffres seulement), type d'investissement ; minimum non atteint : un
+//     seul message sous le champ (jauge en double retirée, décision BA) ;
 //   - correction US-11 : en nue-propriété ou usufruit, durée du démembrement parmi celles de
 //     la SCPI et prix de part après décote ; types démembrés grisés si la SCPI n'en propose pas ;
 //   - récapitulatif mis à jour pendant la saisie, montant dans le bandeau ;
@@ -11,11 +12,11 @@
 //     ouvre son suivi (/demandes/<id>), au statut « Demande envoyée ».
 // Les règles sont refaites par le backend (backend/src/demandes/service.ts).
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { deconnecter } from '../auth.js';
 import { lireFiche } from '../fiche/api.js';
-import { liens } from '../fiche/donnees.js';
 import { LienInterne } from '../MiseEnPage.jsx';
+import { adresseDe, avecRetour, lireRetour } from '../navigation/retour.js';
 import BandeauPage from '../navigation/BandeauPage.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
 import { formaterEuros, formaterTaux, NON_COMMUNIQUE } from '../utils/format.js';
@@ -45,15 +46,16 @@ function naviguer(url) {
 
 // Bandeau commun (maquette « en-têtes homogènes ») : rappel de la SCPI en pastilles (prix de
 // part, minimum, frais : décision PO, plus de cartes de chiffres clés dans le corps), montant
-// de la demande à droite, « Simuler » et « Comparer » vers les mêmes adresses que la Fiche
-function BandeauInvestir({ fiche, montant }) {
-  const adresses = liens(fiche);
+// de la demande à droite, « Simuler » et « Comparer » (sans « Retour à la fiche »)
+// retour : écran d'origine (?retour=, navigation/retour.js) ; sans lui (ouvert depuis la
+// Fiche), « Retour à la fiche »
+function BandeauInvestir({ fiche, montant, retour, ici }) {
   const minimum = fiche.minimumParts
     ? `Minimum ${formaterEuros(fiche.minimum)} · ${pluriel(fiche.minimumParts, 'part')}`
     : `Minimum ${formaterEuros(fiche.minimum)}`;
   return (
     <BandeauPage
-      retour={{ to: `/catalogue/${fiche.id}`, libelle: 'Retour à la fiche' }}
+      retour={retour ?? { to: `/catalogue/${fiche.id}`, libelle: 'Retour à la fiche' }}
       surtitre={
         <>
           Société de gestion · <strong>{fiche.gerant ?? NON_COMMUNIQUE}</strong>
@@ -71,40 +73,19 @@ function BandeauInvestir({ fiche, montant }) {
       chiffre={{ libelle: 'Montant de votre demande', valeur: formaterEuros(montant) }}
       actions={
         <>
-          <LienInterne to={adresses.simuler} className="fiche__bouton">
+          <LienInterne
+            to={avecRetour(`/simulation?scpi=${fiche.id}:1`, ici)}
+            className="fiche__bouton"
+          >
             Simuler cet investissement
           </LienInterne>
-          <LienInterne to={adresses.comparer} className="fiche__bouton">
+          {/* Sans « &fiche= » : « Retour à la fiche » est réservé aux écrans ouverts depuis la Fiche */}
+          <LienInterne to={`/comparaison?scpi=${fiche.id}`} className="fiche__bouton">
             Comparer
           </LienInterne>
         </>
       }
     />
-  );
-}
-
-function Jauge({ fiche, evaluation }) {
-  if (evaluation.progression === null) return null;
-  return (
-    <div className="investir__jauge">
-      <p>
-        <span>
-          Minimum à investir : <strong>{formaterEuros(fiche.minimum)}</strong>
-          {fiche.minimumParts ? `, soit ${pluriel(fiche.minimumParts, 'part')}` : ''}
-        </span>
-        <strong
-          className={evaluation.minimumAtteint ? 'investir__atteint' : 'investir__atteint--non'}
-        >
-          {evaluation.minimumAtteint ? 'Atteint' : 'Non atteint'}
-        </strong>
-      </p>
-      <span className="investir__barre" aria-hidden="true">
-        <span
-          className={evaluation.minimumAtteint ? undefined : 'investir__barre--non'}
-          style={{ width: `${evaluation.progression}%` }}
-        />
-      </span>
-    </div>
   );
 }
 
@@ -265,7 +246,7 @@ function Recapitulatif({ fiche, evaluation, type, duree, envoi, erreurEnvoi, val
   );
 }
 
-function Saisie({ fiche, envoyer, page }) {
+function Saisie({ fiche, envoyer, page, retour, ici }) {
   const [parts, setParts] = useState(() => partsInitiales(fiche));
   const [type, setType] = useState(TYPE_PAR_DEFAUT);
   const [duree, setDuree] = useState(null);
@@ -303,7 +284,7 @@ function Saisie({ fiche, envoyer, page }) {
   }
 
   return page(
-    <BandeauInvestir fiche={fiche} montant={evaluation.montant} />,
+    <BandeauInvestir fiche={fiche} montant={evaluation.montant} retour={retour} ici={ici} />,
     <div className="fiche investir">
       <div className="investir__colonnes">
         <section className="fiche__carte-blanche investir__demande" aria-labelledby="demande">
@@ -330,7 +311,6 @@ function Saisie({ fiche, envoyer, page }) {
                 {evaluation.erreur}
               </p>
             )}
-            <Jauge fiche={fiche} evaluation={evaluation} />
             <p id="parts-aide" className="investir__aide">
               Nombre entier, chiffres uniquement : une virgule, un point ou une lettre ne s’écrivent
               pas.
@@ -372,6 +352,10 @@ export default function Investir({
 }) {
   const { id } = useParams();
   const ouvrir = useNavigate();
+  // Écran d'origine, lu à l'ouverture ; adresse d'Investir pour « Simuler cet investissement »
+  const [parametres] = useSearchParams();
+  const [retour] = useState(() => lireRetour(parametres.get('retour')));
+  const ici = adresseDe(useLocation());
   const [etat, setEtat] = useState({ id: null, fiche: null, absente: '', alerte: '' });
 
   useEffect(() => {
@@ -415,7 +399,18 @@ export default function Investir({
     </PageApplication>
   );
 
-  if (fiche) return <Saisie key={fiche.id} fiche={fiche} envoyer={envoyer} page={page} />;
+  if (fiche) {
+    return (
+      <Saisie
+        key={fiche.id}
+        fiche={fiche}
+        envoyer={envoyer}
+        page={page}
+        retour={retour}
+        ici={ici}
+      />
+    );
+  }
   if (absente) {
     return page(
       <div className="fiche__absente">

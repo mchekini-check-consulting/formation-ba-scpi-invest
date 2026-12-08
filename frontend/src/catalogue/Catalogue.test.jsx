@@ -207,7 +207,7 @@ describe('Catalogue : liste des SCPI (US-08)', () => {
     const liens = [...cartes()[0].querySelectorAll('.scpi__actions a')];
     expect(liens.map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
       ['En savoir plus', '/catalogue/1'],
-      ['Investir', '/investir/1'],
+      ['Investir', '/investir/1?retour=%2Fcatalogue'],
     ]);
   });
 

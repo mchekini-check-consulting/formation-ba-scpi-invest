@@ -6,9 +6,15 @@
 // /simulation?simulation=<id>, recalculé) et le menu ⋯ : Dupliquer, Renommer, Investir dans
 // <SCPI> (/investir/<id>, C1), Supprimer (après confirmation). Sans simulation : état vide
 // en trois étapes, sans recherche, tri ni tableau.
+// Maquette A (choisie par le BA) : bandeau avec « Retour à la simulation », fil
+// « Simulation › Mes simulations », nombre de simulations et date de la dernière ; tableau
+// dans une carte titrée, photo du Catalogue de la première SCPI devant chaque nom, revenus
+// nets et durée en pastilles de couleur.
 import { useEffect, useState } from 'react';
 import { deconnecter } from '../auth.js';
+import { photoScpi } from '../catalogue/photos.js';
 import { LienInterne } from '../MiseEnPage.jsx';
+import { avecRetour } from '../navigation/retour.js';
 import BandeauPage from '../navigation/BandeauPage.jsx';
 import Confirmation from '../navigation/Confirmation.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
@@ -35,7 +41,10 @@ import './mes-simulations.css';
 export const MENTION =
   'Les revenus nets affichés sont ceux calculés au moment de l’enregistrement. À l’ouverture, la simulation est recalculée avec le dernier taux de distribution connu et vos informations fiscales actuelles.';
 
-const ouvrir = (simulation) => `/simulation?simulation=${simulation.id}`;
+// « Retour à mes simulations » sur les écrans ouverts d'ici (navigation/retour.js)
+const ouvrir = (simulation) =>
+  avecRetour(`/simulation?simulation=${simulation.id}`, '/simulations');
+const NOUVELLE = avecRetour('/simulation?nouvelle', '/simulations');
 
 function naviguer(url) {
   window.location.assign(url);
@@ -105,7 +114,9 @@ function MenuActions({ simulation, scpis, choisir }) {
           </li>
           {scpis.map((s) => (
             <li key={s.id}>
-              <LienInterne to={`/investir/${s.id}`}>{`Investir dans ${s.nom}`}</LienInterne>
+              <LienInterne
+                to={avecRetour(`/investir/${s.id}`, '/simulations')}
+              >{`Investir dans ${s.nom}`}</LienInterne>
             </li>
           ))}
           <li>
@@ -123,26 +134,50 @@ function MenuActions({ simulation, scpis, choisir }) {
   );
 }
 
+// Photo du Catalogue de la première SCPI (illustration) ; sans SCPI connue : emplacement vide
+function Photo({ scpi }) {
+  if (!scpi) return <span className="mes-simulations__photo mes-simulations__photo--vide" />;
+  return (
+    <img
+      className="mes-simulations__photo"
+      src={photoScpi(scpi.id, scpi.nom)}
+      alt=""
+      loading="lazy"
+    />
+  );
+}
+
 function Ligne({ simulation, noms, choisir }) {
   const scpis = scpisDe(simulation, noms);
   return (
     <tr>
       <td>
-        <LienInterne to={ouvrir(simulation)} className="mes-simulations__nom">
-          {simulation.nom}
-        </LienInterne>
-        <div className="mes-simulations__detail">
-          <span>{scpis.map((s) => s.nom).join(', ')}</span>
-          {simulation.note && (
-            <em className="mes-simulations__note">{`${scpis.length ? ' · ' : ''}${simulation.note}`}</em>
-          )}
+        <div className="mes-simulations__simulation">
+          <Photo scpi={scpis[0]} />
+          <div>
+            <LienInterne to={ouvrir(simulation)} className="mes-simulations__nom">
+              {simulation.nom}
+            </LienInterne>
+            <div className="mes-simulations__detail">
+              <span>{scpis.map((s) => s.nom).join(', ')}</span>
+              {simulation.note && (
+                <em className="mes-simulations__note">{`${scpis.length ? ' · ' : ''}${simulation.note}`}</em>
+              )}
+            </div>
+          </div>
         </div>
       </td>
       <td className="mes-simulations__nombre">{formaterEuros(simulation.montant)}</td>
-      <td className="mes-simulations__nombre mes-simulations__revenus">
-        {formaterMontantCalcule(simulation.revenusNetsAn)}
+      <td className="mes-simulations__nombre">
+        <span className="mes-simulations__pastille mes-simulations__revenus">
+          {formaterMontantCalcule(simulation.revenusNetsAn)} / an
+        </span>
       </td>
-      <td>{libelleAns(simulation.duree)}</td>
+      <td>
+        <span className="mes-simulations__pastille mes-simulations__duree">
+          {libelleAns(simulation.duree)}
+        </span>
+      </td>
       <td className="mes-simulations__date">{formaterJour(simulation.creeLe)}</td>
       <td className="mes-simulations__actions">
         <LienInterne to={ouvrir(simulation)} className="compte__bouton compte__bouton--secondaire">
@@ -156,30 +191,46 @@ function Ligne({ simulation, noms, choisir }) {
 
 function Tableau({ simulations, noms, choisir }) {
   return (
-    <section className="fiche__carte-blanche mes-simulations__carte">
-      <table className="mes-simulations__tableau">
-        <thead>
-          <tr>
-            <th scope="col">Simulation</th>
-            <th scope="col" className="mes-simulations__nombre">
-              Montant
-            </th>
-            <th scope="col" className="mes-simulations__nombre">
-              Revenus nets / an
-            </th>
-            <th scope="col">Durée</th>
-            <th scope="col">Enregistrée le</th>
-            <th scope="col">
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {simulations.map((s) => (
-            <Ligne key={s.id} simulation={s} noms={noms} choisir={choisir} />
-          ))}
-        </tbody>
-      </table>
+    <section
+      className="fiche__carte-blanche mes-simulations__carte"
+      aria-labelledby="titre-simulations"
+    >
+      <div className="mes-simulations__entete">
+        <h2 id="titre-simulations" className="mes-simulations__titre">
+          <span className="mes-simulations__titre-icone" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M6 3h12v18l-6-4-6 4z" />
+            </svg>
+          </span>
+          Simulations enregistrées
+        </h2>
+        <p>Cliquez sur un nom pour rouvrir la simulation</p>
+      </div>
+      <div className="mes-simulations__defilement">
+        <table className="mes-simulations__tableau">
+          <thead>
+            <tr>
+              <th scope="col">Simulation</th>
+              <th scope="col" className="mes-simulations__nombre">
+                Montant
+              </th>
+              <th scope="col" className="mes-simulations__nombre">
+                Revenus nets
+              </th>
+              <th scope="col">Durée</th>
+              <th scope="col">Enregistrée le</th>
+              <th scope="col">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {simulations.map((s) => (
+              <Ligne key={s.id} simulation={s} noms={noms} choisir={choisir} />
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
@@ -264,18 +315,21 @@ function Liste({ affichees, noms, choisir }) {
   );
 }
 
-// Bandeau commun (maquette « en-têtes homogènes ») : sous-titre, nombre de simulations en
-// pastille et « + Nouvelle simulation » ; à l'état vide, le sous-titre seul
+// Bandeau commun, maquette A : « Retour à la simulation », fil « Simulation › Mes
+// simulations », pastilles (nombre, date de la dernière) et « + Nouvelle simulation » ; à
+// l'état vide, une phrase à la place des pastilles
 function Bandeau({ liste }) {
   const vide = liste?.length === 0;
   const nombre = liste?.length > 0;
-  let soustitre;
-  if (vide) soustitre = 'Aucune simulation enregistrée pour l’instant.';
-  else if (nombre) soustitre = 'Ouvrez-en une pour la modifier ou la recalculer.';
+  const derniere = nombre
+    ? liste.reduce((a, b) => (b.creeLe.localeCompare(a.creeLe) > 0 ? b : a))
+    : null;
   return (
     <BandeauPage
+      retour={{ to: '/simulation', libelle: 'Retour à la simulation' }}
+      surtitre="Simulation › Mes simulations"
       titre="Mes simulations"
-      soustitre={soustitre}
+      soustitre={vide ? 'Aucune simulation enregistrée pour l’instant.' : undefined}
       pastilles={
         nombre
           ? [
@@ -286,12 +340,13 @@ function Bandeau({ liste }) {
                   'simulations enregistrées',
                 ),
               },
+              { libelle: `Dernière le ${formaterJour(derniere.creeLe)}` },
             ]
           : []
       }
       actions={
         nombre && (
-          <LienInterne to="/simulation?nouvelle" className="fiche__bouton">
+          <LienInterne to={NOUVELLE} className="fiche__bouton fiche__bouton--principal">
             + Nouvelle simulation
           </LienInterne>
         )

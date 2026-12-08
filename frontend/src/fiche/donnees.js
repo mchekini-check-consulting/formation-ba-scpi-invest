@@ -3,6 +3,7 @@
 import { formaterCapitalisation } from '../catalogue/format.js';
 import { absent, formaterEuros, formaterTaux, NON_COMMUNIQUE } from '../utils/format.js';
 import { pluriel } from '../utils/pluriel.js';
+import { avecRetour } from '../navigation/retour.js';
 
 const ESPACE = ' '; // insécable
 
@@ -106,8 +107,10 @@ export const textePrix = (v) => formaterEuros(v.valeur);
 export function liens(fiche) {
   return {
     investir: `/investir/${fiche.id}`,
-    comparer: `/comparaison?scpi=${fiche.id}`,
-    simuler: `/simulation?scpi=${fiche.id}:1`,
+    // fiche : le Comparateur affiche « Retour à la fiche » (ouvert depuis la Fiche) ;
+    // retour : Simuler aussi (navigation/retour.js)
+    comparer: `/comparaison?scpi=${fiche.id}&fiche=${fiche.id}`,
+    simuler: avecRetour(`/simulation?scpi=${fiche.id}:1`, `/catalogue/${fiche.id}`),
     versement: fiche.versementProgramme ? `/versements/nouveau?scpi=${fiche.id}` : null,
   };
 }

@@ -1,6 +1,7 @@
 // « Mes simulations » sans simulation enregistrée (maquette A3, état vide) : un message, le
 // bouton « Faire une simulation » et les trois étapes.
 import { LienInterne } from '../MiseEnPage.jsx';
+import { avecRetour } from '../navigation/retour.js';
 import '../fiche/fiche.css';
 import { IconeMarquePage } from './EnteteSimulation.jsx';
 
@@ -27,7 +28,10 @@ export default function EtatVide() {
           Faites une simulation, puis cliquez sur « Enregistrer la simulation » : elle apparaîtra
           ici avec son montant et ses revenus nets.
         </p>
-        <LienInterne to="/simulation?nouvelle" className="compte__bouton">
+        <LienInterne
+          to={avecRetour('/simulation?nouvelle', '/simulations')}
+          className="compte__bouton"
+        >
           Faire une simulation
         </LienInterne>
       </div>

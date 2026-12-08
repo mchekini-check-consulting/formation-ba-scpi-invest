@@ -9,9 +9,14 @@
 //   - validation -> confirmation « Votre versement programmé est actif. » (règle 13).
 // En-tête : bandeau commun (maquette « en-têtes homogènes ») qui résume la saisie en cours.
 // Les règles sont refaites par le backend (backend/src/versements/).
+// Maquette BA : fil d'Ariane « Versements programmés › Nouveau » dans le bandeau, titres de
+// bloc à pastille colorée, photo du Catalogue et repères en pastilles pour la SCPI, champs
+// du versement sur deux colonnes, mandat dans un encadré, échéances numérotées.
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { deconnecter } from '../auth.js';
+import { photoScpi } from '../catalogue/photos.js';
+import Icone from '../fiche/Icone.jsx';
 import { LienInterne } from '../MiseEnPage.jsx';
 import BandeauPage from '../navigation/BandeauPage.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
@@ -107,19 +112,47 @@ function BandeauVersement({ scpiDemandee, nom, pastilles, montant }) {
   );
 }
 
-// Champ texte avec son message d'erreur (affiché une fois le champ modifié)
-function Champ({ id, libelle, valeur, changer, erreur, aide, ...attributs }) {
+// Titre de bloc précédé de sa pastille colorée (icône de la Fiche, ou numéro d'étape écrit
+// par le CSS : le titre reste « Investissement initial » pour les lecteurs d'écran)
+function Titre({ id, ton, icone, numero, children }) {
+  return (
+    <h2 id={id} className="fiche__titre-section versement__titre">
+      <span
+        className={`versement__pastille versement__pastille--${ton}`}
+        data-numero={numero}
+        aria-hidden="true"
+      >
+        {numero ? null : <Icone nom={icone} />}
+      </span>
+      {children}
+    </h2>
+  );
+}
+
+// Champ texte avec son message d'erreur (affiché une fois le champ modifié) ; suffixe :
+// unité écrite dans le champ, à droite (« mois »)
+function Champ({ id, libelle, valeur, changer, erreur, aide, suffixe, ...attributs }) {
+  const champ = (
+    <input
+      id={id}
+      value={valeur}
+      onChange={(e) => changer(e.target.value)}
+      aria-invalid={Boolean(erreur)}
+      aria-describedby={aide ? `${id}-aide` : undefined}
+      {...attributs}
+    />
+  );
   return (
     <div className="investir__parts">
       <label htmlFor={id}>{libelle}</label>
-      <input
-        id={id}
-        value={valeur}
-        onChange={(e) => changer(e.target.value)}
-        aria-invalid={Boolean(erreur)}
-        aria-describedby={aide ? `${id}-aide` : undefined}
-        {...attributs}
-      />
+      {suffixe ? (
+        <div className="versement__suffixe">
+          {champ}
+          <span aria-hidden="true">{suffixe}</span>
+        </div>
+      ) : (
+        champ
+      )}
       {erreur && (
         <p className="investir__erreur" role="alert">
           {erreur}
@@ -169,9 +202,12 @@ const libellePrelevements = (n) => `${n} prélèvement${n > 1 ? 's' : ''}`;
 function Echeances({ dates, montant }) {
   return (
     <ol className="versement__echeances">
-      {dates.map((date) => (
+      {dates.map((date, i) => (
         <li key={date}>
-          <span>{formaterDate(date)}</span>
+          <span className="versement__numero" aria-hidden="true">
+            {i + 1}
+          </span>
+          <span className="versement__date">{formaterDate(date)}</span>
           <strong>{formaterEuros(montant)}</strong>
         </li>
       ))}
@@ -183,13 +219,13 @@ function Echeancier({ evaluation }) {
   const { echeancier } = evaluation;
   return (
     <section className="fiche__carte-blanche versement__echeancier" aria-labelledby="echeancier">
-      <h2 id="echeancier" className="fiche__titre-section">
+      <Titre id="echeancier" ton="rose" icone="frequence">
         Échéancier prévisionnel
-      </h2>
+      </Titre>
       {echeancier ? (
         <>
           <Echeances dates={echeancier.echeances} montant={evaluation.montant} />
-          <p className="investir__montant">
+          <p className="investir__montant versement__total">
             <span>{`Total sur 12 mois (${libellePrelevements(echeancier.nombreSur12Mois)})`}</span>
             <strong>{formaterMontantCalcule(echeancier.totalSur12Mois)}</strong>
           </p>
@@ -210,9 +246,9 @@ function InvestissementInitial({ scpi, saisie, evaluation, changer, erreur }) {
       className="fiche__carte-blanche investir__demande"
       aria-labelledby="investissement-initial"
     >
-      <h2 id="investissement-initial" className="fiche__titre-section">
+      <Titre id="investissement-initial" ton="orange" numero="1">
         Investissement initial
-      </h2>
+      </Titre>
       <Champ
         id="parts-initiales"
         libelle="Nombre de parts"
@@ -234,51 +270,58 @@ function SaisieVersement({ scpi, contexte, saisie, evaluation, changer, erreur }
       className="fiche__carte-blanche investir__demande"
       aria-labelledby="versement-programme"
     >
-      <h2 id="versement-programme" className="fiche__titre-section">
+      <Titre id="versement-programme" ton="turquoise" icone="versement">
         Versement programmé
-      </h2>
-      <Champ
-        id="parts-echeance"
-        libelle="Nombre de parts à chaque échéance"
-        type="text"
-        inputMode="numeric"
-        autoComplete="off"
-        valeur={saisie.nombreParts}
-        changer={(v) => changer('nombreParts', chiffresSeulement(v))}
-        erreur={erreur('nombreParts')}
-        aide={`Nombre entier, chiffres uniquement. Montant prélevé : ${formaterEuros(evaluation.montant)} par échéance, en pleine propriété.`}
-      />
-      <Champ
-        id="intervalle"
-        libelle="Intervalle (en mois)"
-        type="text"
-        inputMode="numeric"
-        autoComplete="off"
-        valeur={saisie.intervalle}
-        changer={(v) => changer('intervalle', chiffresSeulement(v))}
-        erreur={erreur('intervalle')}
-        aide="De 1 à 12 mois."
-      />
-      <Champ
-        id="date"
-        libelle="Date du premier prélèvement"
-        type="date"
-        min={contexte.datePremierPrelevementMin}
-        valeur={saisie.date}
-        changer={(v) => changer('date', v)}
-        erreur={erreur('date')}
-        aide={`Au plus tôt le ${formaterDate(contexte.datePremierPrelevementMin)}.`}
-      />
-      <Champ
-        id="iban"
-        libelle="IBAN du compte à prélever"
-        type="text"
-        autoComplete="off"
-        spellCheck={false}
-        valeur={saisie.iban}
-        changer={(v) => changer('iban', formaterIban(v))}
-        erreur={erreur('iban')}
-      />
+      </Titre>
+      <div className="versement__grille">
+        <Champ
+          id="parts-echeance"
+          libelle="Parts à chaque échéance"
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          valeur={saisie.nombreParts}
+          changer={(v) => changer('nombreParts', chiffresSeulement(v))}
+          erreur={erreur('nombreParts')}
+          aide={`Montant prélevé : ${formaterEuros(evaluation.montant)} par échéance.`}
+        />
+        <Champ
+          id="intervalle"
+          libelle={
+            <>
+              Intervalle<span className="sr-only"> (en mois)</span>
+            </>
+          }
+          suffixe="mois"
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          valeur={saisie.intervalle}
+          changer={(v) => changer('intervalle', chiffresSeulement(v))}
+          erreur={erreur('intervalle')}
+          aide="De 1 à 12 mois."
+        />
+        <Champ
+          id="date"
+          libelle="Premier prélèvement"
+          type="date"
+          min={contexte.datePremierPrelevementMin}
+          valeur={saisie.date}
+          changer={(v) => changer('date', v)}
+          erreur={erreur('date')}
+          aide={`Au plus tôt le ${formaterDate(contexte.datePremierPrelevementMin)}.`}
+        />
+        <Champ
+          id="iban"
+          libelle="IBAN du compte à prélever"
+          type="text"
+          autoComplete="off"
+          spellCheck={false}
+          valeur={saisie.iban}
+          changer={(v) => changer('iban', formaterIban(v))}
+          erreur={erreur('iban')}
+        />
+      </div>
       <label className="versement__mandat">
         <input
           type="checkbox"
@@ -314,36 +357,80 @@ function Envoi({ erreurEnvoi, desactive, envoi, valider }) {
   );
 }
 
+// Photo du Catalogue de la SCPI choisie (illustration) ; sans SCPI : emplacement vide
+function PhotoScpi({ scpi }) {
+  if (!scpi) {
+    return (
+      <span className="versement__photo versement__photo--vide" aria-hidden="true">
+        <Icone nom="capitalisation" />
+      </span>
+    );
+  }
+  return <img className="versement__photo" src={photoScpi(scpi.id, scpi.nom)} alt="" />;
+}
+
+// Repères de la SCPI choisie en pastilles colorées : prix de part, minimum, versement
+// programmé proposé ou non
+function Reperes({ scpi }) {
+  const parts = minimumParts(scpi);
+  const reperes = [
+    scpi.prixPart ? ['prix', 'Prix de la part', formaterEuros(scpi.prixPart)] : null,
+    scpi.minimum
+      ? [
+          'minimum',
+          'Minimum',
+          `${formaterEuros(scpi.minimum)}${parts ? ` (${libelleParts(parts)})` : ''}`,
+        ]
+      : null,
+    [
+      scpi.versementProgramme ? 'propose' : 'non-propose',
+      'Versement programmé',
+      scpi.versementProgramme ? 'proposé' : 'non proposé',
+    ],
+  ].filter(Boolean);
+  return (
+    <dl className="versement__reperes">
+      {reperes.map(([ton, libelle, valeur]) => (
+        <div key={libelle} className={`versement__repere--${ton}`}>
+          <dt>{libelle}</dt>
+          <dd>{valeur}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 // Choix de la SCPI (seulement celles qui proposent le versement programmé) et du parcours
 function ChoixScpi({ scpis, scpi, erreurScpi, parcours, choisirScpi, choisirParcours }) {
   return (
     <section className="fiche__carte-blanche investir__demande" aria-labelledby="choix-scpi">
-      <h2 id="choix-scpi" className="fiche__titre-section">
+      <Titre id="choix-scpi" ton="violet" icone="capitalisation">
         SCPI
-      </h2>
-      <div className="investir__parts">
-        <label htmlFor="scpi">SCPI du versement</label>
-        <select
-          id="scpi"
-          value={scpi?.id ?? ''}
-          onChange={(e) => choisirScpi(e.target.value)}
-          aria-invalid={Boolean(erreurScpi)}
-        >
-          <option value="">Choisissez une SCPI</option>
-          {scpis.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.nom}
-            </option>
-          ))}
-        </select>
-        {erreurScpi && (
-          <p className="investir__erreur" role="alert">
-            {erreurScpi}
-          </p>
-        )}
-        {Boolean(scpi?.prixPart) && (
-          <p className="investir__aide">Prix de part : {formaterEuros(scpi.prixPart)}</p>
-        )}
+      </Titre>
+      <div className="versement__scpi">
+        <PhotoScpi scpi={scpi} />
+        <div className="investir__parts">
+          <label htmlFor="scpi">SCPI du versement</label>
+          <select
+            id="scpi"
+            value={scpi?.id ?? ''}
+            onChange={(e) => choisirScpi(e.target.value)}
+            aria-invalid={Boolean(erreurScpi)}
+          >
+            <option value="">Choisissez une SCPI</option>
+            {scpis.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.nom}
+              </option>
+            ))}
+          </select>
+          {erreurScpi && (
+            <p className="investir__erreur" role="alert">
+              {erreurScpi}
+            </p>
+          )}
+          {scpi && <Reperes scpi={scpi} />}
+        </div>
       </div>
       {scpi && <SelecteurParcours parcours={parcours} choisir={choisirParcours} />}
     </section>

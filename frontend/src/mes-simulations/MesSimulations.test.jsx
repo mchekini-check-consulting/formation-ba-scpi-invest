@@ -84,12 +84,21 @@ describe('écran « Mes simulations »', () => {
     await afficher();
     expect(screen.getByRole('heading', { level: 1, name: 'Mes simulations' })).toBeTruthy();
     const bandeau = document.querySelector('.application__haut .bandeau-page');
-    expect(texte(bandeau)).toContain('Ouvrez-en une pour la modifier ou la recalculer.');
+    // Maquette A : retour à la simulation, fil, nombre et date de la dernière
+    expect(
+      within(bandeau)
+        .getByRole('link', { name: /Retour à la simulation/ })
+        .getAttribute('href'),
+    ).toBe('/simulation');
+    expect(texte(bandeau)).toContain('Simulation › Mes simulations');
     expect(
       within(within(bandeau).getByRole('list', { name: 'Résumé' }))
         .getAllByRole('listitem')
         .map((li) => li.textContent),
-    ).toEqual(['2 simulations enregistrées']);
+    ).toEqual(['2 simulations enregistrées', 'Dernière le 02/12/2026']);
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Simulations enregistrées' }),
+    ).toBeTruthy();
     // Recherche et tri figés sous le bandeau
     const outils = document.querySelector('.application__haut .application__outils');
     expect(within(outils).getByRole('searchbox')).toBeTruthy();
@@ -103,13 +112,18 @@ describe('écran « Mes simulations »', () => {
       'Iroko Zen, Transitions Europe',
       ' · À comparer avec Mistral',
       '4 020 €',
-      '193,86 €',
+      '193,86 € / an',
       '15 ans',
       '28/11/2026',
     ]) {
       expect(retraite).toContain(attendu);
     }
     expect(texte(ligneDe('Projet'))).toContain('Non communiqué');
+    // Photo du Catalogue de la première SCPI, revenus et durée en pastilles
+    expect(
+      ligneDe('Retraite').querySelector('img.mes-simulations__photo').getAttribute('alt'),
+    ).toBe('');
+    expect(ligneDe('Retraite').querySelector('.mes-simulations__duree').textContent).toBe('15 ans');
     expect(screen.getByText(MENTION)).toBeTruthy();
   });
 
@@ -117,18 +131,18 @@ describe('écran « Mes simulations »', () => {
     await afficher();
     const liens = within(ligneDe('Retraite')).getAllByRole('link');
     expect(liens.map((a) => a.getAttribute('href'))).toEqual([
-      '/simulation?simulation=7',
-      '/simulation?simulation=7',
+      '/simulation?simulation=7&retour=%2Fsimulations',
+      '/simulation?simulation=7&retour=%2Fsimulations',
     ]);
     const nouvelle = screen.getByRole('link', { name: '+ Nouvelle simulation' });
-    expect(nouvelle.getAttribute('href')).toBe('/simulation?nouvelle');
-    expect(nouvelle.className).toBe('fiche__bouton');
+    expect(nouvelle.getAttribute('href')).toBe('/simulation?nouvelle&retour=%2Fsimulations');
+    expect(nouvelle.className).toBe('fiche__bouton fiche__bouton--principal');
     expect(nouvelle.closest('.bandeau-page')).toBeTruthy();
   });
 
   it('une seule simulation : pastille au singulier', async () => {
     await afficher({ api: { lister: vi.fn().mockResolvedValue([RETRAITE]) } });
-    expect(screen.getByRole('list', { name: 'Résumé' }).textContent).toBe(
+    expect(screen.getByRole('list', { name: 'Résumé' }).firstChild.textContent).toBe(
       '1 simulation enregistrée',
     );
   });
@@ -158,7 +172,7 @@ describe('écran « Mes simulations »', () => {
     const { api } = await afficher();
     menu('Retraite');
     expect(screen.getByRole('link', { name: 'Investir dans Iroko Zen' }).getAttribute('href')).toBe(
-      '/investir/1',
+      '/investir/1?retour=%2Fsimulations',
     );
     expect(screen.getByRole('link', { name: 'Investir dans Transitions Europe' })).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Dupliquer' })));
@@ -244,7 +258,7 @@ describe('écran « Mes simulations »', () => {
     expect(texte()).toContain('Aucune simulation enregistrée pour l’instant.');
     expect(screen.getByRole('heading', { name: /pas encore enregistré/ })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Faire une simulation' }).getAttribute('href')).toBe(
-      '/simulation?nouvelle',
+      '/simulation?nouvelle&retour=%2Fsimulations',
     );
     expect(
       screen

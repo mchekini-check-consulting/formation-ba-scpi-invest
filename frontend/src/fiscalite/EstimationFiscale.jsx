@@ -2,47 +2,61 @@
 // informations fiscales », sous le formulaire. Revenus des investissements actifs sur les
 // 12 prochains mois (hors nue-propriété, rien pendant le délai de jouissance : choix du BA
 // du 30/11/2026), impôt estimé et revenus nets (règle 9). Avec informations fiscales :
-// changement de tranche éventuel (dépassement du plafond) et détail France / étranger ;
-// parts, TMI et taux moyen sont dans le bandeau de l'écran ; sans informations : bannière
-// du taux forfaitaire (règle 8).
-import { formaterEuros, formaterMontantCalcule } from '../utils/format.js';
+// parts, TMI (et dépassement du plafond si elle change), taux moyen et détail France /
+// étranger ; sans informations : bannière du taux forfaitaire (règle 8).
+// Maquette BA : titre à pastille, chiffres en tuiles à pastille colorée (revenus nets mis en
+// avant).
+import { formaterEuros, formaterMontantCalcule, formaterTaux } from '../utils/format.js';
+import Pastille from './Pastille.jsx';
 import {
   AUCUN_REVENU,
   BANNIERE_FORFAIT,
   ECHEC_ESTIMATION,
   TITRE_ESTIMATION,
-  formaterTmi,
+  libelleTmi,
   libellePeriode,
 } from './estimation.js';
 
-function Chiffre({ libelle, valeur, fort = false }) {
+// ton : couleur de la tuile (pastille « € », « % », « ↗ » ou fond des encadrés du foyer)
+function Chiffre({ libelle, valeur, ton, fort = false }) {
   return (
-    <div className={`estimation__chiffre${fort ? ' estimation__chiffre--fort' : ''}`}>
+    <div
+      className={`estimation__chiffre estimation__chiffre--${ton}${fort ? ' estimation__chiffre--fort' : ''}`}
+    >
       <dt>{libelle}</dt>
       <dd>{valeur}</dd>
     </div>
   );
 }
 
-// Changement de tranche dû aux revenus de SCPI (règle 9) ; parts, TMI et taux moyen sont
-// dans le bandeau de l'écran (maquettes « en-têtes homogènes »), pas répétés ici
-function ChangementTranche({ estimation }) {
-  const { foyer, avecScpi } = estimation;
-  if (!foyer || !avecScpi || avecScpi.tmi <= foyer.tmi) return null;
-  const { depassement } = avecScpi;
+// Maquette BA : parts de quotient familial, TMI (« 11 % → 30 % » et dépassement du plafond
+// si elle change, règle 9) et taux moyen, en petits encadrés de couleur sous les tuiles
+function Foyer({ estimation }) {
+  const { foyer } = estimation;
+  if (!foyer) return null;
+  const avecScpi = estimation.avecScpi ?? foyer;
+  const depassement = avecScpi.tmi > foyer.tmi ? avecScpi.depassement : null;
   return (
-    <p className="estimation__tranche">
-      Vos revenus de SCPI font passer votre TMI de {formaterTmi(foyer.tmi)} à{' '}
-      {formaterTmi(avecScpi.tmi)}
-      {depassement && (
-        <>
-          {' '}
-          : {formaterEuros(Math.round(depassement.montant))} au-dessus de{' '}
-          {formaterEuros(depassement.plafond)}
-        </>
-      )}
-      .
-    </p>
+    <dl className="estimation__foyer">
+      <Chiffre
+        libelle="Parts de quotient familial"
+        valeur={foyer.parts.toLocaleString('fr-FR')}
+        ton="violet"
+      />
+      <div className="estimation__chiffre estimation__chiffre--orange">
+        <dt>TMI</dt>
+        <dd>
+          {libelleTmi(foyer.tmi, avecScpi.tmi)}
+          {depassement && (
+            <span className="estimation__depassement">
+              {formaterEuros(Math.round(depassement.montant))} au-dessus de{' '}
+              {formaterEuros(depassement.plafond)}
+            </span>
+          )}
+        </dd>
+      </div>
+      <Chiffre libelle="Taux moyen" valeur={formaterTaux(avecScpi.tauxMoyen)} ton="bleu" />
+    </dl>
   );
 }
 
@@ -79,17 +93,26 @@ function Contenu({ estimation }) {
         </p>
       )}
       <dl className="estimation__chiffres">
-        <Chiffre libelle="Revenus annuels" valeur={formaterMontantCalcule(estimation.revenus)} />
-        <Chiffre libelle="Impôt estimé" valeur={formaterMontantCalcule(estimation.impot)} />
+        <Chiffre
+          libelle="Revenus annuels"
+          valeur={formaterMontantCalcule(estimation.revenus)}
+          ton="euro"
+        />
+        <Chiffre
+          libelle="Impôt estimé"
+          valeur={formaterMontantCalcule(estimation.impot)}
+          ton="pourcent"
+        />
         <Chiffre
           libelle="Revenus nets d’impôt"
           valeur={formaterMontantCalcule(estimation.net)}
+          ton="net"
           fort
         />
       </dl>
       {estimation.avecInformations && (
         <>
-          <ChangementTranche estimation={estimation} />
+          <Foyer estimation={estimation} />
           <Detail estimation={estimation} />
         </>
       )}
@@ -113,7 +136,10 @@ export default function EstimationFiscale({ etat, estimation }) {
   }
   return (
     <section className="estimation" aria-labelledby="titre-estimation">
-      <h2 id="titre-estimation" className="estimation__titre">
+      <h2 id="titre-estimation" className="fiscalite__titre">
+        <Pastille ton="turquoise">
+          <path d="m3 17 6-6 4 4 8-8M15 7h6v6" />
+        </Pastille>
         {TITRE_ESTIMATION}
       </h2>
       {estimation && (

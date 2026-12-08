@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import { deconnecter } from '../auth.js';
 import { lireQuestionnaire } from '../investisseur/api.js';
 import { LienInterne } from '../MiseEnPage.jsx';
+import { avecRetour } from '../navigation/retour.js';
 import { formulairesPassables } from '../outils/passerFormulaires.js';
 import BandeauPage from '../navigation/BandeauPage.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
@@ -166,7 +167,10 @@ function CarteScpi({ scpi, anneeTaux, photo }) {
           <Icone nom="info" />
           En savoir plus
         </LienInterne>
-        <LienInterne to={`/investir/${scpi.id}`} className="scpi__bouton scpi__bouton--principal">
+        <LienInterne
+          to={avecRetour(`/investir/${scpi.id}`, '/catalogue')}
+          className="scpi__bouton scpi__bouton--principal"
+        >
           Investir
           <Icone nom="fleche" />
         </LienInterne>

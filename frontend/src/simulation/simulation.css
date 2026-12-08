@@ -16,10 +16,98 @@
   background: #fff;
 }
 
-/* Bloc Résultat (refonte maquette A) : deux colonnes égales, empilées quand le bloc fait
-   moins de 900 px de large (tablette, mobile) */
+/* Bloc Résultat (maquette BA de l'écran Simuler) : 4 tuiles de chiffres clés, les périodes
+   s'il y en a plusieurs, puis le détail par SCPI à gauche et la fiscalité à droite (deux
+   colonnes égales, empilées quand le bloc fait moins de 900 px de large) */
 .simulation__resultat {
   container: resultat / inline-size;
+}
+
+.simulation__tuiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0 0 18px;
+}
+
+@container resultat (max-width: 900px) {
+  .simulation__tuiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container resultat (max-width: 480px) {
+  .simulation__tuiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Une tuile : pastille « € » colorée à gauche (pseudo-élément : seuls dt et dd dans un
+   groupe de dl), libellé, valeur, précisions */
+.simulation__tuile {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 12px;
+  align-content: start;
+  padding: 14px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgb(22 44 101 / 8%);
+}
+
+.simulation__tuile::before {
+  content: '€';
+  grid-row: 1 / span 4;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-weight: 800;
+  color: #fff;
+}
+
+.simulation__tuile--violet::before {
+  background: linear-gradient(135deg, #4a3fe0, #3d6ef0);
+}
+
+.simulation__tuile--turquoise::before {
+  background: linear-gradient(135deg, #0f9f8a, #38bdf8);
+}
+
+.simulation__tuile--orange::before {
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+}
+
+.simulation__tuile--rose::before {
+  background: linear-gradient(135deg, #e11d74, #be185d);
+}
+
+.simulation__tuile dt {
+  grid-column: 2;
+  font-size: 12.5px;
+  color: var(--encre-douce);
+}
+
+.simulation__tuile dd {
+  grid-column: 2;
+  margin: 0;
+}
+
+.simulation__tuile-valeur {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--encre);
+}
+
+.simulation__tuile-valeur small {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.simulation__tuile-detail {
+  font-size: 12px;
+  color: var(--encre-douce);
 }
 
 .simulation__resultat-grille {
@@ -27,46 +115,18 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 48px;
   align-items: start;
+  margin-top: 8px;
 }
 
-/* À gauche : le haut (montant simulé) puis les revenus. À droite : l'encadré, sur toute la
-   hauteur ; avec des cartes de période, il commence sous le montant, à la hauteur de la
-   première carte */
-.simulation__resultat-haut {
-  grid-row: 1;
-  grid-column: 1;
-}
-
-.simulation__resultat-gauche {
-  grid-row: 2;
-  grid-column: 1;
-}
-
-.simulation__resultat-droite {
-  grid-row: 1 / span 2;
-  grid-column: 2;
-}
-
-.simulation__resultat-droite--cartes {
-  grid-row: 2;
-  margin-top: 8px; /* même écart que celui des cartes (marge haute de la frise) */
-}
-
-/* Aucune SCPI prise en compte : rien à droite, largeur de lecture */
+/* Rien à droite (pas d'informations fiscales) : le détail par SCPI sur toute la largeur */
 .simulation__resultat-grille--seule {
-  grid-template-columns: minmax(0, 640px);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 @container resultat (max-width: 900px) {
   .simulation__resultat-grille {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .simulation__resultat-droite,
-  .simulation__resultat-droite--cartes {
-    grid-row: 3;
-    grid-column: 1;
-    margin-top: 24px;
+    row-gap: 24px;
   }
 }
 
@@ -85,10 +145,47 @@
 }
 
 .simulation__titre {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 0 0 12px;
   font-family: var(--serif);
   font-size: 20px;
   color: var(--encre);
+}
+
+/* Maquette BA : pastille colorée devant le titre d'un bloc (icônes de la Fiche) */
+.simulation__titre-icone {
+  display: grid;
+  flex: 0 0 32px;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: #fff;
+}
+
+.simulation__titre-icone .fiche__icone,
+.simulation__titre-icone svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.simulation__titre-icone--violet {
+  background: linear-gradient(135deg, #4a3fe0, #3d6ef0);
+}
+
+.simulation__titre-icone--orange {
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+}
+
+.simulation__titre-icone--turquoise {
+  background: linear-gradient(135deg, #0f9f8a, #38bdf8);
 }
 
 .simulation__entete .simulation__titre {
@@ -104,11 +201,57 @@
   list-style: none;
 }
 
+/* Maquette BA : la photo de la SCPI à gauche, les champs et repères à droite, sur fond
+   bleu très clair */
 .simulation__ligne {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
   padding: 14px;
-  border: 1px solid var(--bordure);
+  border: 1px solid #e3e8f0;
+  border-radius: 16px;
+  background: #f4f7fb;
+}
+
+.simulation__ligne-contenu {
+  min-width: 0;
+}
+
+/* Photo du Catalogue (la même que sur la carte de la SCPI) */
+.simulation__photo {
+  display: block;
+  box-sizing: border-box;
+  width: 96px;
+  height: 96px;
   border-radius: 14px;
-  background: var(--cadre);
+  object-fit: cover;
+  background: var(--sable);
+}
+
+.simulation__photo--vide {
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed #c9d3ea;
+  background: #fff;
+  color: #9aa8c7;
+}
+
+.simulation__photo--vide .fiche__icone {
+  width: 28px;
+  height: 28px;
+}
+
+/* Petit écran : la photo passe en bandeau au-dessus des champs */
+@media (max-width: 640px) {
+  .simulation__ligne {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .simulation__photo {
+    width: 100%;
+    height: 110px;
+  }
 }
 
 /* Champs d'une ligne côte à côte, la croix de retrait à droite */
@@ -280,6 +423,40 @@
   font-size: 13px;
 }
 
+/* Maquette BA : couleurs des chiffres clés de la Fiche, prix (violet), taux (turquoise),
+   minimum (orange), délai (rose) */
+.simulation__reperes div:nth-child(1) {
+  background: #ecebff;
+}
+
+.simulation__reperes div:nth-child(1) dd {
+  color: #4a3fe0;
+}
+
+.simulation__reperes div:nth-child(2) {
+  background: #dcfaf4;
+}
+
+.simulation__reperes div:nth-child(2) dd {
+  color: #0f766e;
+}
+
+.simulation__reperes div:nth-child(3) {
+  background: #fff0e3;
+}
+
+.simulation__reperes div:nth-child(3) dd {
+  color: #c2410c;
+}
+
+.simulation__reperes div:nth-child(4) {
+  background: #ffe6f0;
+}
+
+.simulation__reperes div:nth-child(4) dd {
+  color: #be185d;
+}
+
 .simulation__reperes dt {
   color: var(--encre-douce);
 }
@@ -313,10 +490,12 @@
   color: var(--erreur);
 }
 
+/* Maquette BA : pilule en pointillés */
 .simulation__ajouter {
-  padding: 10px 16px;
-  border: 1.5px dashed var(--bleu-vif);
-  border-radius: 14px;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1.5px dashed #9fb4e6;
+  border-radius: 999px;
   background: transparent;
   color: var(--bleu);
   font: inherit;
@@ -830,11 +1009,29 @@
 
 .simulation__scpis li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 12px 0;
   border-bottom: 1px solid var(--bordure);
+}
+
+/* Barre du revenu annuel de chaque SCPI (maquette), la plus haute sur toute la largeur */
+.simulation__jauge {
+  flex-basis: 100%;
+  display: block;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #e3e8f0;
+}
+
+.simulation__jauge span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #0f9f8a, #38bdf8);
 }
 
 .simulation__scpis li:last-child {
@@ -1044,18 +1241,6 @@
   gap: 14px 18px;
 }
 
-.simulation__icone-fiscalite {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: #fdecd2;
-  color: #b26a12;
-}
-
-.simulation__icone-fiscalite svg,
 .simulation__icone-vide svg {
   width: 22px;
   height: 22px;
@@ -1088,6 +1273,7 @@
   align-items: flex-end;
   gap: 12px 24px;
   align-self: center;
+  margin-left: auto;
 }
 
 .simulation__ma-fiscalite-actions .simulation__champ {

@@ -1,6 +1,6 @@
 // Carte de la répartition géographique (US-02) : pays du monde (world-atlas, 1:50 000 000),
 // zoomée sur les pays où la SCPI est présente ; chaque pays présent est coloré selon sa
-// part et porte une étiquette (nom et part). Calcul pur : le composant CartePays dessine.
+// part et porte une étiquette (nom et part). Calcul pur : CarteSimulation (simulation/) dessine.
 import { geoArea, geoBounds, geoConicConformal, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
 

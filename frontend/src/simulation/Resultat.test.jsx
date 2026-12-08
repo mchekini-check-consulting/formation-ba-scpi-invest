@@ -71,14 +71,21 @@ function afficher(lignes, { total, net, estimation = AVEC_INFORMATIONS, tauxPeri
   return lesPeriodes;
 }
 
-// Carte « Détail de l'impôt sur N ans » : colonne de droite, juste après l'encadré SCPI
+// Carte « Détail de l'impôt sur N ans » : en bas de la colonne de droite ; l'encadré SCPI
+// (« Détail par SCPI » ou « Votre SCPI ») dans la colonne de gauche
 const carteImpot = () => document.querySelector('.simulation__carte-impot');
-const carteImpotADroiteSousLEncadre = (encadre) => {
+const carteImpotADroiteEncadreAGauche = (encadre) => {
   const carte = carteImpot();
   expect(carte.parentElement.className).toContain('simulation__resultat-droite');
-  expect(carte.previousElementSibling).toBe(encadre);
   expect(carte.parentElement.lastElementChild).toBe(carte);
+  expect(encadre.parentElement.className).toContain('simulation__resultat-gauche');
 };
+// Tuiles de chiffres clés (maquette BA) : valeur et précisions
+const tuile = (libelle) => screen.getByText(libelle, { selector: 'dt' }).parentElement;
+const valeur = (libelle) => texte(tuile(libelle).querySelector('.simulation__tuile-valeur'));
+const details = (libelle) =>
+  [...tuile(libelle).querySelectorAll('.simulation__tuile-detail')].map(texte);
+const largeurBarre = (element) => element.querySelector('.simulation__jauge span').style.width;
 const colonnes = () => [...document.querySelectorAll('.simulation__resultat-colonne')];
 const detailScpi = () => screen.getByRole('region', { name: 'Détail par SCPI' });
 // Ligne d'une SCPI dans « Détail par SCPI »
@@ -100,7 +107,7 @@ function lignesParts() {
   );
 }
 
-describe('Bloc Résultat (refonte maquette A)', () => {
+describe('Bloc Résultat (maquette BA de l’écran Simuler)', () => {
   it('seuil des cartes : constante nommée', () => {
     expect(MAX_PERIODES_EN_CARTES).toBe(4);
   });
@@ -119,24 +126,35 @@ describe('Bloc Résultat (refonte maquette A)', () => {
     );
     expect(lesPeriodes).toHaveLength(1);
     const [gauche, droite] = colonnes();
-    // Gauche : montant, tableau actuel, TMI et taux moyen
-    expect(
-      within(document.querySelector('.simulation__resultat-haut')).getByText('Montant simulé'),
-    ).toBeDefined();
-    expect(cellule('Revenus annuels', 0)).toBe('1 076,75 €');
-    expect(cellule('Revenus cumulés sur 10 ans', 1)).toBe('9 502,81 €');
-    expect(cellule('Impôt estimé annuel', 1)).toBe('92,33 €');
-    expect(within(gauche).getByText('TMI retenue')).toBeDefined();
-    expect(within(gauche).getByText('Taux moyen retenu')).toBeDefined();
-    // TMI et taux moyen : petit encadré beige sous le tableau
-    expect(gauche.querySelector('.simulation__fiscal--encadre')).not.toBeNull();
-    // Droite : « Détail par SCPI » puis la carte de l'impôt sur 10 ans, sans part étrangère
-    carteImpotADroiteSousLEncadre(detailScpi());
+    // Tuiles (maquette BA) : montant investi, revenus bruts, après fiscalité, cumul
+    expect(valeur('Montant investi')).toBe('17 120 €');
+    expect(details('Montant investi')).toEqual(['90 parts · 3 SCPI']);
+    expect(valeur('Revenus bruts')).toBe('1 076,75 € / an');
+    expect(details('Revenus bruts')).toEqual(['soit 89,73 € / mois']);
+    expect(valeur('Après fiscalité')).toBe('984,42 € / an');
+    expect(details('Après fiscalité')).toEqual([
+      'soit 82,03 € / mois',
+      'Impôt : 92,33 € / an',
+      'Impôt estimé, à titre indicatif',
+    ]);
+    expect(valeur('Cumul sur 10 ans')).toBe('9 502,81 € nets');
+    expect(details('Cumul sur 10 ans')).toEqual(['10 398,29 € bruts']);
+    // Plus de tableau « Bruts / Après fiscalité »
+    expect(screen.queryByRole('rowheader', { name: 'Revenus annuels' })).toBeNull();
+    // Droite : TMI et taux moyen (petit encadré beige)
+    expect(within(droite).getByText('TMI retenue')).toBeDefined();
+    expect(within(droite).getByText('Taux moyen retenu')).toBeDefined();
+    expect(droite.querySelector('.simulation__fiscal--encadre')).not.toBeNull();
+    // Gauche : « Détail par SCPI » ; droite : la carte de l'impôt sur 10 ans, sans part étrangère
+    carteImpotADroiteEncadreAGauche(detailScpi());
     expect(screen.getByRole('heading', { name: 'Détail de l’impôt sur 10 ans' })).toBeDefined();
     expect(screen.queryByText(/Part étrangère/)).toBeNull();
-    // Droite : détail par SCPI, badges, nue-propriété sans revenu, total par an
-    expect(within(droite).getByRole('region', { name: 'Détail par SCPI' })).toBeDefined();
-    expect(droite.className).not.toContain('simulation__resultat-droite--cartes');
+    // Gauche : détail par SCPI, badges, nue-propriété sans revenu, total par an
+    expect(within(gauche).getByRole('region', { name: 'Détail par SCPI' })).toBeDefined();
+    // Barre de chaque SCPI (maquette) : la plus haute sur toute la largeur
+    expect(largeurBarre(scpi('Comète'))).toBe('100%');
+    expect(largeurBarre(scpi('Remake Live'))).toBe('79%');
+    expect(largeurBarre(scpi('Transitions Europe'))).toBe('0%');
     expect(texte(badge(scpi('Comète')))).toBe('Pleine propriété · années 1 à 10');
     expect(texte(scpi('Comète'))).toContain('600,00 € / 570,00 €');
     const nue = scpi('Transitions Europe');
@@ -203,28 +221,25 @@ describe('Bloc Résultat (refonte maquette A)', () => {
     );
     expect(document.querySelectorAll('.simulation__frise > li')).toHaveLength(4);
     expect(screen.getByRole('region', { name: 'Année 6' })).toBeDefined();
-    const [gauche, droite] = colonnes();
-    expect(within(gauche).getByRole('region', { name: 'Années 1 à 3' })).toBeDefined();
-    // Encadré de droite à la hauteur de la première carte (sous le montant simulé)
-    expect(droite.className).toContain('simulation__resultat-droite--cartes');
-    // Droite : détail par SCPI, cumul, TMI ; pas de total par an (revenus qui changent)
+    // Cartes des périodes sous les tuiles, hors des deux colonnes
+    expect(
+      screen.getByRole('region', { name: 'Années 1 à 3' }).closest('.simulation__resultat-grille'),
+    ).toBeNull();
+    // Détail par SCPI ; pas de total par an (revenus qui changent)
     expect(texte(badge(scpi('Comète')))).toBe('Usufruit 3 ans · années 1 à 3');
     expect(texte(badge(scpi('Eurovalys')))).toBe('Pleine propriété · années 1 à 6');
     expect(texte(badge(scpi('Transitions Europe')))).toBe(
       'Nue-propriété 5 ans · revenus années 6 à 10',
     );
-    expect(within(droite).queryByText('Total par an')).toBeNull();
-    // Revenus cumulés : à gauche, sous les cartes
-    expect(
-      within(droite).queryByRole('rowheader', { name: 'Revenus cumulés sur 10 ans' }),
-    ).toBeNull();
-    const cumul = within(gauche).getByRole('rowheader', { name: 'Revenus cumulés sur 10 ans' });
-    expect(texte(cumul.parentElement)).toBe('Revenus cumulés sur 10 ans6 338,94 €6 039,07 €');
-    expect(cumul.closest('table').previousElementSibling.className).toBe('simulation__frise');
-    // TMI et taux moyen avec les revenus SCPI dans chaque carte, plus sous le cumul. Flèche
+    expect(within(detailScpi()).queryByText('Total par an')).toBeNull();
+    // Revenus cumulés : tuile « Cumul sur 10 ans » (plus de tableau sous les cartes)
+    expect(valeur('Cumul sur 10 ans')).toBe('6 039,07 € nets');
+    expect(details('Cumul sur 10 ans')).toEqual(['6 338,94 € bruts']);
+    expect(screen.queryByRole('rowheader', { name: 'Revenus cumulés sur 10 ans' })).toBeNull();
+    // TMI et taux moyen avec les revenus SCPI dans chaque carte, pas en plus à droite. Flèche
     // quand la TMI change par rapport à la période d'avant (première : foyer avant les
     // loyers, 11 %) ; dépassement seulement quand elle monte depuis celle du foyer
-    expect(within(droite).queryByText('TMI retenue')).toBeNull();
+    expect(document.querySelector('.simulation__fiscal--encadre')).toBeNull();
     const taux = (annees) =>
       texte(screen.getByRole('region', { name: annees }).querySelector('.simulation__fiscal'));
     expect(taux('Années 1 à 3')).toBe(
@@ -234,8 +249,8 @@ describe('Bloc Résultat (refonte maquette A)', () => {
     expect(taux('Année 6')).toBe('TMI retenue30 % → 11 %Taux moyen retenu6,60 %');
     expect(taux('Années 7 à 10')).toBe('TMI retenue11 %Taux moyen retenu6,40 %');
     expect(screen.queryByText('Détail par période')).toBeNull();
-    // Droite : « Détail par SCPI » puis la carte de l'impôt
-    carteImpotADroiteSousLEncadre(detailScpi());
+    // Gauche : « Détail par SCPI » ; droite : la carte de l'impôt
+    carteImpotADroiteEncadreAGauche(detailScpi());
     aucuneValeurCassee();
   });
 
@@ -257,20 +272,23 @@ describe('Bloc Résultat (refonte maquette A)', () => {
     expect(lesPeriodes).toHaveLength(7);
     // Plus de cartes
     expect(document.querySelector('.simulation__frise')).toBeNull();
-    // Synthèse en fourchettes « min → max » selon la période, cumul exact
-    expect(cellule('Revenus annuels selon la période', 0)).toBe('418,00 € → 1 384,00 €');
-    expect(cellule('Revenus mensuels selon la période', 0)).toBe('34,83 € → 115,33 €');
-    expect(cellule('Revenus cumulés sur 15 ans', 0)).toBe('12 169,00 €');
-    expect(cellule('Revenus cumulés sur 15 ans', 1)).toBe('11 303,00 €');
-    expect(cellule('Impôt estimé annuel', 1)).toBe('20,90 € → 69,20 €');
+    // Tuiles en fourchettes « min → max » selon la période, cumul exact
+    expect(valeur('Revenus bruts')).toBe('418,00 € → 1 384,00 € / an');
+    expect(details('Revenus bruts')).toEqual([
+      'soit 34,83 € → 115,33 € / mois',
+      'selon la période',
+    ]);
+    expect(details('Cumul sur 15 ans')).toEqual(['12 169,00 € bruts']);
+    expect(valeur('Cumul sur 15 ans')).toBe('11 303,00 € nets');
+    expect(details('Après fiscalité')).toContain('Impôt : 20,90 € → 69,20 € / an');
     // TMI et taux moyen : colonnes du tableau des périodes, plus sous les fourchettes
     expect(within(colonnes()[0]).queryByText('TMI retenue')).toBeNull();
     // Tableau pleine largeur, hors des deux colonnes
     const tableau = screen.getByRole('region', { name: 'Détail par période' });
     expect(tableau.closest('.simulation__resultat-grille')).toBeNull();
-    expect(tableau.parentElement.lastElementChild).toBe(tableau);
-    // Carte de l'impôt sur 15 ans : à droite, sous « Détail par SCPI »
-    carteImpotADroiteSousLEncadre(detailScpi());
+    expect(tableau.nextElementSibling.className).toContain('simulation__resultat-grille');
+    // Carte de l'impôt sur 15 ans : à droite ; « Détail par SCPI » à gauche
+    carteImpotADroiteEncadreAGauche(detailScpi());
     expect(
       within(carteImpot()).getByRole('heading', { name: 'Détail de l’impôt sur 15 ans' }),
     ).toBeDefined();
@@ -324,8 +342,8 @@ describe('Bloc Résultat (refonte maquette A)', () => {
       ],
       { total: { cumul: 12169 }, net: null },
     );
-    expect(cellule('Revenus annuels selon la période', 0)).toBe('418,00 € → 1 384,00 €');
-    expect(cellule('Revenus annuels selon la période', 1)).toBe('…');
+    expect(valeur('Revenus bruts')).toBe('418,00 € → 1 384,00 € / an');
+    expect(valeur('Après fiscalité')).toBe('… / an');
     expect(texte(scpi('Comète'))).toContain('600,00 € / …');
     aucuneValeurCassee();
   });
@@ -337,7 +355,7 @@ describe('Bloc Résultat (refonte maquette A)', () => {
     });
     expect(screen.queryByRole('region', { name: 'Détail par SCPI' })).toBeNull();
     const encadre = screen.getByRole('region', { name: 'Votre SCPI : Comète' });
-    expect(within(colonnes()[1]).getByRole('region', { name: 'Votre SCPI : Comète' })).toBe(
+    expect(within(colonnes()[0]).getByRole('region', { name: 'Votre SCPI : Comète' })).toBe(
       encadre,
     );
     expect(texte(badge(encadre))).toBe('Pleine propriété · années 1 à 10');
@@ -351,8 +369,8 @@ describe('Bloc Résultat (refonte maquette A)', () => {
     ]);
     expect(within(encadre).queryByText('Revenus par an')).toBeNull();
     // Puis la carte de l'impôt
-    carteImpotADroiteSousLEncadre(encadre);
-    expect(cellule('Revenus annuels', 0)).toBe('600,00 €');
+    carteImpotADroiteEncadreAGauche(encadre);
+    expect(valeur('Revenus bruts')).toBe('600,00 € / an');
     aucuneValeurCassee();
   });
 
@@ -381,8 +399,8 @@ describe('Bloc Résultat (refonte maquette A)', () => {
     expect(encadre.querySelectorAll('.simulation__reperes-scpi > div')).toHaveLength(3);
     // Sans informations fiscales : pas de carte de l'impôt
     expect(carteImpot()).toBeNull();
-    expect(cellule('Revenus annuels', 0)).toBe('0,00 €');
-    expect(cellule('Revenus cumulés sur 10 ans', 1)).toBe('0,00 €');
+    expect(valeur('Revenus bruts')).toBe('0,00 € / an');
+    expect(valeur('Cumul sur 10 ans')).toBe('0,00 € nets');
     // Sans informations fiscales : le taux se choisit dans « Ma fiscalité », pas ici
     expect(screen.queryByLabelText('Taux d’imposition estimé')).toBeNull();
     aucuneValeurCassee();
@@ -496,8 +514,8 @@ describe('Bloc Résultat (refonte maquette A)', () => {
       ['Part étrangère i' + INFOBULLE_PART_ETRANGERE, '51 630,40 €', '8 615,01 €', '—'],
       ['Total', '322 690,00 €', '61 492,74 €', '46 622,25 €'],
     ]);
-    // Total des revenus = revenus cumulés sur 10 ans, colonne Bruts
-    expect(cellule('Revenus cumulés sur 10 ans', 0)).toBe('322 690,00 €');
+    // Total des revenus = revenus cumulés bruts sur 10 ans (tuile « Cumul »)
+    expect(details('Cumul sur 10 ans')).toEqual(['322 690,00 € bruts']);
     expect(cellule('Total', 0)).toBe('322 690,00 €');
   });
 

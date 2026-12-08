@@ -70,6 +70,15 @@
   align-self: center;
 }
 
+/* Carte des pays (comme la fiche SCPI) : toute la largeur, même hauteur que le camembert */
+.repartition__carte {
+  container-type: inline-size;
+}
+
+.repartition__carte > .fiche__zone-carte--pays {
+  align-self: stretch;
+}
+
 .repartition__liste {
   display: flex;
   flex-direction: column;
