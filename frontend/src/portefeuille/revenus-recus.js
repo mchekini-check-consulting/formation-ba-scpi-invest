@@ -1,5 +1,6 @@
 // Textes du bloc « Revenus reçus » du portefeuille (US-18, SCPI-266) : revenus réellement
-// versés par les SCPI (à côté des revenus estimés de « Mes indicateurs » et « Mes revenus »).
+// versés par les SCPI (repris par le « versé » de « Mes indicateurs » et « Mes revenus »,
+// dont l'acquis reste estimé).
 
 export const ERREUR_REVENUS_RECUS =
   'Vos revenus reçus ne peuvent pas être affichés pour le moment. Réessayez dans quelques instants.';

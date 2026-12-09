@@ -5,12 +5,13 @@ import type { CanalKafka } from '../kafka/producteur.js';
 import { decrireErreur } from '../logging/erreur.js';
 import { businessLog, logger } from '../logging/logger.js';
 
-// US-12 : transmission des dossiers toutes les minutes, plus un passage au démarrage.
-// DOSSIER_TRANSMISSION_CRON permet un autre rythme. Plusieurs serveurs (preprod, prod :
+// US-12 : transmission des dossiers toutes les 15 secondes (décision du référent,
+// 09/12/2026 ; une minute auparavant), plus un passage au démarrage. Horaire à 6 champs,
+// le premier pour les secondes. DOSSIER_TRANSMISSION_CRON permet un autre rythme. Plusieurs serveurs (preprod, prod :
 // 2 réplicas) : chacun lance ses passages, un dossier n'est jamais pris par deux à la fois
 // (depotTransmission : for update skip locked). protect : un passage encore en cours sur
 // ce serveur n'est pas relancé.
-export const HORAIRE_TRANSMISSION = '* * * * *';
+export const HORAIRE_TRANSMISSION = '*/15 * * * * *';
 
 // Canal Kafka désactivé (KAFKA_BOOTSTRAP_SERVERS absente : qualif, preprod, prod pour
 // l'instant, poste sans Kafka) : rien n'est planifié, les dossiers restent « non

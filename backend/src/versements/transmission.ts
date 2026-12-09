@@ -7,7 +7,7 @@ import { construireMessageMandat, type VersementATransmettre } from './message.j
 import { numeroVersement } from './service.js';
 
 // US-17 (SCPI-265), règle 13 : mandats des versements programmés transmis à la SCPI
-// partenaire une seule fois, avec les règles de reprise de US-12, lancé toutes les minutes
+// partenaire une seule fois, avec les règles de reprise de US-12, lancé toutes les 15 secondes
 // avec la transmission des dossiers (transmission/planification.ts) :
 //   - transmis_le écrit dans la même transaction que la publication ;
 //   - Kafka indisponible : rien n'est écrit, reprise au passage suivant, même idMessage ;

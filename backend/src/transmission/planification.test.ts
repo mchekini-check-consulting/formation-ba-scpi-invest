@@ -18,11 +18,15 @@ describe('planification de la transmission (US-12)', () => {
     ]);
   });
 
-  it('Kafka actif : toutes les minutes, plus un passage tout de suite', async () => {
+  it('Kafka actif : toutes les 15 secondes, plus un passage tout de suite', async () => {
     const { log } = captureLogs();
     const transmettre = vi.fn().mockResolvedValue(undefined);
     tache = demarrerTransmission({ active: true }, transmettre, log, {});
+    expect(HORAIRE_TRANSMISSION).toBe('*/15 * * * * *');
     expect(tache?.getPattern()).toBe(HORAIRE_TRANSMISSION);
+    // Deux passages planifiés de suite sont espacés de 15 secondes
+    const [premier, second] = tache?.nextRuns(2) ?? [];
+    expect(second.getTime() - premier.getTime()).toBe(15_000);
     await vi.waitFor(() => expect(transmettre).toHaveBeenCalledTimes(1));
   });
 

@@ -3,8 +3,9 @@ import { detaillerAction } from '../logging/logger.js';
 import { loggable } from '../logging/service.js';
 
 // US-18 (SCPI-266), bloc « Revenus reçus » de l'écran « Mon portefeuille » : les revenus
-// réellement versés par les SCPI à l'investisseur connecté (table revenu_recu), à côté des
-// revenus estimés de US-19 et US-23, qui restent inchangés (décision du BA, 02/12/2026).
+// réellement versés par les SCPI à l'investisseur connecté (table revenu_recu). L'écran en
+// tire aussi le « versé » de US-19 et US-23 (décision du référent, 09/12/2026, qui remplace
+// celle du 02/12/2026) ; l'acquis de ces deux blocs reste estimé.
 //   - une ligne par versement : date, SCPI, période, dossier, parts, montant ;
 //   - du plus récent au plus ancien (date de versement, puis le dernier reçu) ;
 //   - total de tous les revenus reçus ; liste vide si aucun (l'écran cache alors le bloc).

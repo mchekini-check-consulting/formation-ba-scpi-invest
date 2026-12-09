@@ -19,7 +19,8 @@ import { numeroDossier, type StatutDossier, type TypeInvestissement } from '../d
 // recalcule les chiffres de chaque SCPI sur les dossiers retenus. Il reçoit donc aussi le
 // revenu mensuel de chaque dossier et l'exposition de chaque SCPI (pays et secteurs, en %).
 // US-23 « Suivre mes revenus mois par mois » (SCPI-270) : l'écran calcule les revenus de chaque
-// mois à partir de ces revenus mensuels et de la fréquence de versement de chaque SCPI.
+// mois (acquis estimé) à partir de ces revenus mensuels ; le versé vient des revenus reçus
+// (US-18, décision du référent du 09/12/2026) et non plus de la fréquence de versement.
 // Données personnelles : jamais dans les logs (loggable ne journalise ni arguments ni retour).
 
 export type LigneInvestissement = {

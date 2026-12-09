@@ -1,8 +1,9 @@
 // Bloc « Revenus reçus » du portefeuille (US-18, SCPI-266), sous « Mes versements
 // programmés » : les revenus réellement versés par les SCPI (date, SCPI, période, dossier,
-// parts, montant), du plus récent au plus ancien, avec leur total. Les blocs « Mes
-// indicateurs » (US-19) et « Mes revenus » (US-23) gardent leurs revenus estimés (décision
-// du BA). Les filtres (US-24) ne s'y appliquent pas. Caché sans revenu (Portefeuille.jsx).
+// parts, montant), du plus récent au plus ancien, avec leur total. Le « versé » des blocs
+// « Mes indicateurs » (US-19) et « Mes revenus » (US-23) vient de ces mêmes revenus (décision
+// du référent, 09/12/2026) ; leur acquis reste estimé. Les filtres (US-24) ne s'appliquent
+// pas à ce tableau. Caché sans revenu (Portefeuille.jsx).
 import { formaterDate } from '../investir/demande.js';
 import { formaterMontantCalcule } from '../utils/format.js';
 import { libelleParts, libellePeriode } from './revenus-recus.js';

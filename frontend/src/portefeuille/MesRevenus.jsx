@@ -3,9 +3,12 @@
 // brut, total versé net, reste à verser) puis deux graphes côte à côte :
 //   « Versé chaque mois, brut et net » : barres groupées versé brut / versé net / acquis ;
 //   « Cumul des revenus » : aires superposées des cumuls acquis / versé / versé net.
-// Calcul : revenus.js (modèle C). Les filtres US-24 s'appliquent (SCPI et dossiers retenus,
-// période d'affichage des revenus). Net : part nette de l'estimation fiscale (null : inconnu,
-// le net n'est alors pas affiché). Le détail d'un mois s'affiche au survol.
+// Calcul : revenus.js (modèle C). Le versé vient des revenus réellement reçus (US-18), l'acquis
+// et le net sont des estimations, libellées « estimé » (décision du référent, 09/12/2026).
+// Les filtres US-24 s'appliquent (SCPI et dossiers retenus, période d'affichage des revenus).
+// Net : part nette de l'estimation fiscale (null : inconnu, le net n'est alors pas affiché).
+// Revenus reçus inconnus (versements null : chargement, erreur) : le versé n'est pas affiché.
+// Le détail d'un mois s'affiche au survol.
 import { useId } from 'react';
 import { Icone } from '../investir/Elements.jsx';
 import { formaterEuros, NON_COMMUNIQUE } from '../utils/format.js';
@@ -18,18 +21,31 @@ const TURQUOISE = ['#14b8a6', '#7fe3d6'];
 const DEGRADES = { bleu: BLEU, nuit: NUIT, turquoise: TURQUOISE };
 
 const SERIES_MOIS = [
-  { cle: 'verse', libelle: 'Versé brut', degrade: 'bleu', couleur: BLEU[0] },
-  { cle: 'verseNet', libelle: 'Versé net', degrade: 'nuit', couleur: NUIT[0], net: true },
-  { cle: 'acquis', libelle: 'Acquis', degrade: 'turquoise', couleur: TURQUOISE[0] },
-];
-const SERIES_CUMUL = [
-  { cle: 'cumulAcquis', libelle: 'Cumul acquis', degrade: 'turquoise', couleur: TURQUOISE[0] },
-  { cle: 'cumulVerse', libelle: 'Cumul versé', degrade: 'bleu', couleur: BLEU[0] },
+  { cle: 'verse', libelle: 'Versé brut', degrade: 'bleu', couleur: BLEU[0], verse: true },
   {
-    cle: 'cumulVerseNet',
-    libelle: 'Cumul versé net',
+    cle: 'verseNet',
+    libelle: 'Versé net estimé',
     degrade: 'nuit',
     couleur: NUIT[0],
+    verse: true,
+    net: true,
+  },
+  { cle: 'acquis', libelle: 'Acquis estimé', degrade: 'turquoise', couleur: TURQUOISE[0] },
+];
+const SERIES_CUMUL = [
+  {
+    cle: 'cumulAcquis',
+    libelle: 'Cumul acquis estimé',
+    degrade: 'turquoise',
+    couleur: TURQUOISE[0],
+  },
+  { cle: 'cumulVerse', libelle: 'Cumul versé', degrade: 'bleu', couleur: BLEU[0], verse: true },
+  {
+    cle: 'cumulVerseNet',
+    libelle: 'Cumul versé net estimé',
+    degrade: 'nuit',
+    couleur: NUIT[0],
+    verse: true,
     net: true,
   },
 ];
@@ -237,10 +253,11 @@ function Chiffre({ icone, ton, libelle, valeur }) {
   );
 }
 
-export default function MesRevenus({ scpis, aujourdHui, periode, partNette = null }) {
+export default function MesRevenus({ scpis, versements, aujourdHui, periode, partNette = null }) {
   const id = `revenus-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`;
-  const { mois } = revenusParMois(scpis, aujourdHui, periode, partNette);
-  const avecNet = partNette !== null;
+  const { mois } = revenusParMois(scpis, versements, aujourdHui, periode, partNette);
+  const avecVerse = versements !== null;
+  const avecNet = avecVerse && partNette !== null;
   if (mois.length === 0) {
     return (
       <section className="revenus" aria-labelledby={`${id}-titre`}>
@@ -255,8 +272,11 @@ export default function MesRevenus({ scpis, aujourdHui, periode, partNette = nul
   }
   const fin = mois.at(-1);
   const net = (cle) => (avecNet ? formaterEuros(fin[cle]) : NON_COMMUNIQUE);
-  const seriesMois = SERIES_MOIS.filter((s) => avecNet || !s.net);
-  const seriesCumul = SERIES_CUMUL.filter((s) => avecNet || !s.net);
+  const affichee = (s) => (avecVerse || !s.verse) && (avecNet || !s.net);
+  const seriesMois = SERIES_MOIS.filter(affichee);
+  const seriesCumul = SERIES_CUMUL.filter(affichee);
+  // formaterEuros(null) : « Non communiqué » (revenus reçus inconnus)
+  const reste = avecVerse ? Math.max(0, fin.cumulAcquis - fin.cumulVerse) : null;
   return (
     <section className="revenus" aria-labelledby={`${id}-titre`}>
       <h2 id={`${id}-titre`} className="portefeuille__titre-bloc">
@@ -266,7 +286,7 @@ export default function MesRevenus({ scpis, aujourdHui, periode, partNette = nul
         <Chiffre
           icone="horloge"
           ton="turquoise"
-          libelle="Total acquis"
+          libelle="Total acquis estimé"
           valeur={formaterEuros(fin.cumulAcquis)}
         />
         <Chiffre
@@ -278,14 +298,14 @@ export default function MesRevenus({ scpis, aujourdHui, periode, partNette = nul
         <Chiffre
           icone="pleine_propriete"
           ton="rose"
-          libelle="Total versé net"
+          libelle="Total versé net estimé"
           valeur={net('cumulVerseNet')}
         />
         <Chiffre
           icone="dossier"
           ton="orange"
-          libelle="Reste à verser"
-          valeur={formaterEuros(Math.max(0, fin.cumulAcquis - fin.cumulVerse))}
+          libelle="Reste à verser estimé"
+          valeur={formaterEuros(reste)}
         />
       </ul>
       <div className="revenus__graphes">
@@ -300,7 +320,7 @@ export default function MesRevenus({ scpis, aujourdHui, periode, partNette = nul
         <Carte
           titre="Cumul des revenus"
           chiffre={formaterEuros(fin.cumulVerse)}
-          detail={avecNet ? `dont ${formaterEuros(fin.cumulVerseNet)} net` : 'versés'}
+          detail={avecNet ? `dont ${formaterEuros(fin.cumulVerseNet)} net estimé` : 'versés'}
         >
           <Legende series={seriesCumul} trait />
           <Aires id={`${id}-cumul`} mois={mois} series={seriesCumul} />

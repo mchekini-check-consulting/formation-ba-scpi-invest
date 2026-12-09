@@ -188,7 +188,7 @@ const outilsKafka = creerOutilsKafkaService({
 });
 
 // US-12 (SCPI-260) : dossiers « Demande envoyée » transmis à la SCPI partenaire toutes les
-// minutes (désactivé sans Kafka)
+// 15 secondes (désactivé sans Kafka)
 const transmission = creerTransmissionService(depotTransmission(db), kafka, topics().dossier);
 // US-17 (SCPI-265) : mandats des versements programmés, au même rythme, après les dossiers
 const transmissionVersements = creerTransmissionVersementsService(
