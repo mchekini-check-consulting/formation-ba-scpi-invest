@@ -1,17 +1,14 @@
-// Page d'accueil SCPI Invest+ (SCPI-18 US-01a, SCPI-29 US-01b) : visuel du modèle retenu
-// « bleu éditorial » (mockups/accueil.html). Sections dans l'ordre : en-tête, accroche,
-// problème, comment ça marche (3 étapes), avantages, offres, FAQ (3 questions), appel à
-// l'action final, pied de page. Tous les boutons d'inscription mènent à /inscription
-// (le catalogue n'est ouvert qu'après l'inscription) ; session ouverte : « Accéder à mon
-// espace » dans l'accroche, sans les autres boutons d'inscription.
-// Recette AN-06 : comparateur à 3 SCPI (EMPLACEMENTS, comparaison/calculs.js) ; pas de
-// « commission identique » (le cashback varie selon la SCPI) ; pas d'import de relevés.
+// Page d'accueil SCPI Invest+ : textes de la maquette « 0 · Landing page »,
+// visuel du modèle retenu « bleu éditorial » (mockups/accueil.html) ;
+// présente la plateforme ; un bouton d'inscription dans le héros, la connexion dans l'en-tête
 import './App.css';
 import { jeton } from './auth.js';
 import { ESPACE, EnTete, Fleche, LienCompte, LienInterne, Logo } from './MiseEnPage.jsx';
 import LiensLegaux from './legal/LiensLegaux.jsx';
 import LienOutilsPied from './outils/LienOutilsPied.jsx';
 
+// « Comment ça marche » décrit le parcours ; « Pourquoi choisir » ne garde que ce qui
+// distingue la plateforme, sans répéter les étapes
 const ETAPES = [
   {
     n: '01',
@@ -21,49 +18,66 @@ const ETAPES = [
   {
     n: '02',
     titre: 'Comparez',
-    texte: 'Jusqu’à 3 SCPI côte à côte, la meilleure valeur mise en avant.',
+    texte: 'Jusqu’à 4 SCPI côte à côte, la meilleure valeur mise en avant.',
   },
   {
     n: '03',
-    titre: 'Soyez accompagné',
+    titre: 'Souscrivez',
     texte:
-      'Gratuitement jusqu’à la souscription, faite directement auprès de la société de gestion.',
+      'Directement auprès de la société de gestion : aucun fonds ne transite par la plateforme.',
+  },
+  {
+    n: '04',
+    titre: 'Suivez',
+    texte: 'Importez vos relevés : tout votre portefeuille réuni sur un seul tableau de bord.',
   },
 ];
 
+// Icônes reprises dans le panneau santé du héros et dans les avantages
+const ICONE_IMPORT = (
+  <>
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <path d="M17 8l-5-5-5 5" />
+    <path d="M12 3v12" />
+  </>
+);
 const ICONE_BOUCLIER = <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />;
 
-// Grille éditoriale : un bloc bleu ciel et un bloc sombre, puis deux cartes
+// Grille éditoriale : un grand bloc bleu ciel, un bloc sombre, puis trois cartes
 const AVANTAGES = [
   {
     style: 'grand',
-    titre: 'Recherche par critères',
+    titre: 'La santé des SCPI, pas seulement leur rendement',
     texte:
-      'Rendement, stratégie, zone géographique, ticket d’entrée, frais : trouvez les SCPI qui correspondent à votre projet. Le classement dépend uniquement des critères que vous choisissez.',
-    icone: (
-      <>
-        <circle cx="11" cy="11" r="7" />
-        <path d="M20 20l-4-4" />
-      </>
-    ),
+      'Endettement, réserves, parts en attente : un code couleur vous montre en un coup d’œil si une SCPI est solide ou à surveiller.',
+    icone: <path d="M3 12h4l3-8 4 16 3-8h4" />,
+    jauges: [
+      { texte: 'Solide', couleur: 'var(--vert)' },
+      { texte: 'À surveiller', couleur: 'var(--orange)' },
+    ],
   },
   {
     style: 'sombre',
-    titre: 'Comparateur côte à côte',
+    titre: 'Une commission identique pour toutes',
     texte:
-      'Jusqu’à 3 SCPI sur les mêmes indicateurs, avec les mêmes définitions : la meilleure valeur de chaque ligne est mise en avant.',
-    lien: { href: '/indicateurs', texte: 'Voir les définitions des indicateurs' },
+      'Nous percevons la même commission sur chaque SCPI partenaire. Elle est affichée, et elle n’influence donc pas le classement.',
     icone: <path d="M12 3v18M5 7h14M5 7l-3 6h6zM19 7l-3 6h6z" />,
   },
   {
-    titre: 'Accompagnement gratuit',
-    texte: 'Un accompagnement jusqu’à la souscription, sans frais pour vous.',
+    titre: 'Indicateurs expliqués',
+    texte: 'Rendement, TOF, WALT, report à nouveau : chaque indicateur est défini simplement.',
+    lien: { href: '/indicateurs', texte: 'Voir les définitions des indicateurs' },
     icone: (
       <>
-        <circle cx="12" cy="8" r="4" />
-        <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 16v-4M12 8h.01" />
       </>
     ),
+  },
+  {
+    titre: 'Import automatique des relevés',
+    texte: 'Vos PDF sont lus automatiquement, sans saisie, quelle que soit la société de gestion.',
+    icone: ICONE_IMPORT,
   },
   {
     titre: 'Votre argent reste chez vous',
@@ -72,51 +86,28 @@ const AVANTAGES = [
   },
 ];
 
-// Offres (SCPI-29) : le prix de Premium n'est pas encore fixé par le métier
-const OFFRES = [
-  {
-    nom: 'Essentiel',
-    prix: 'Gratuit',
-    inclus: [
-      'Recherche et fiches des SCPI partenaires',
-      'Comparateur jusqu’à 3 SCPI',
-      'Accompagnement jusqu’à la souscription',
-    ],
-    bouton: { texte: 'Créer mon compte', origine: 'offre-essentiel' },
-  },
-  {
-    nom: 'Premium',
-    badge: 'Investisseurs avertis',
-    prix: 'Prix à venir',
-    inclus: [
-      'Toute l’offre Essentiel',
-      'Indicateurs avancés (TOF, WALT, report à nouveau)',
-      'Accès à l’ensemble du marché',
-      'Alertes et exports PDF',
-    ],
-    bouton: { texte: 'Essayer Premium', origine: 'offre-premium' },
-  },
-];
-
 const FAQ = [
   {
-    q: 'L’accompagnement est-il vraiment gratuit ?',
-    r: 'Oui. L’accompagnement ne vous est pas facturé : SCPI INVEST+ est rémunérée par les sociétés de gestion partenaires, sur les frais de souscription déjà prévus par chaque SCPI. Rien ne s’ajoute au prix que vous payez.',
+    q: 'Pourquoi investir en SCPI ?',
+    r: 'Une SCPI permet d’investir dans l’immobilier (bureaux, commerces, santé, logistique…) sans gérer de biens soi-même. Vous achetez des parts, la société de gestion s’occupe des locataires et de l’entretien, et vous percevez une partie des loyers.',
   },
   {
-    q: 'Est-ce que je verse mon argent à SCPI INVEST+ ?',
-    r: 'Non. Aucun fonds ne transite par la plateforme : vous réglez directement la société de gestion de la SCPI choisie.',
+    q: 'Quels sont les avantages et les risques ?',
+    r: 'Côté avantages : des revenus potentiellement réguliers, une diversification sur de nombreux immeubles et locataires, et aucune gestion locative. Côté risques : une perte en capital est possible, les revenus et la valeur des parts ne sont pas garantis, et la revente des parts peut prendre du temps. C’est un placement à envisager sur le long terme.',
   },
   {
-    q: 'Quelles SCPI sont proposées ?',
-    r: 'Les SCPI de nos sociétés de gestion partenaires, présentées dans le catalogue sur les mêmes indicateurs, avec les mêmes définitions ; l’offre Premium ouvre l’accès à l’ensemble du marché. Aucune SCPI ne peut payer pour être mieux classée : le classement dépend uniquement des critères que vous choisissez.',
+    q: 'Puis-je suivre des SCPI achetées ailleurs ?',
+    r: 'Oui. Importez vos relevés en PDF : nous reconnaissons la SCPI, vos parts et vos revenus, quelle que soit la société de gestion.',
+  },
+  {
+    q: 'Comment s’assurer que la plateforme est neutre ?',
+    r: 'Toutes les SCPI sont présentées et comparées sur les mêmes indicateurs, avec les mêmes définitions, consultables par tous. Nous percevons la même commission sur chaque SCPI partenaire, et elle est affichée : elle n’influence donc pas le classement, qui dépend uniquement des critères que vous choisissez.',
   },
 ];
 
 const MENU = [
   { href: '#fonctionnement', texte: 'Comment ça marche' },
   { href: '#avantages', texte: 'Avantages' },
-  { href: '#offres', texte: 'Offres' },
   { href: '#faq', texte: 'FAQ' },
 ];
 
@@ -132,8 +123,8 @@ const AVANT = [
     ),
   },
   {
-    titre: 'Seul face à la décision',
-    texte: 'Personne pour vous aider à choisir la SCPI adaptée à votre projet.',
+    titre: 'Des indicateurs obscurs',
+    texte: 'TOF, WALT, report à nouveau : des termes techniques rarement expliqués.',
     icone: (
       <>
         <path d="M12 3l9 16H3z" />
@@ -141,11 +132,23 @@ const AVANT = [
       </>
     ),
   },
+  {
+    titre: 'Un portefeuille éclaté',
+    texte: 'Un espace client par société de gestion, aucune vue d’ensemble.',
+    icone: (
+      <>
+        <rect x="3" y="4" width="7" height="7" rx="1" />
+        <rect x="14" y="13" width="7" height="7" rx="1" />
+        <path d="M10 7.5h4v5.5" />
+      </>
+    ),
+  },
 ];
 
 const CHIFFRES = [
-  { valeur: '3', texte: 'SCPI comparées côte à côte' },
+  { valeur: '4', texte: 'SCPI comparées côte à côte' },
   { valeur: '37', texte: 'indicateurs définis simplement' },
+  { valeur: '1', texte: 'commission identique pour toutes les SCPI partenaires' },
   { valeur: '0 €', texte: 'ne transite par la plateforme' },
 ];
 
@@ -187,6 +190,12 @@ function Sante() {
       <div className="heros__sante-bas">
         <p className="mini">
           <span className="mini__icone">
+            <Icone>{ICONE_IMPORT}</Icone>
+          </span>
+          Vos PDF sont lus automatiquement, sans saisie.
+        </p>
+        <p className="mini">
+          <span className="mini__icone">
             <Icone>{ICONE_BOUCLIER}</Icone>
           </span>
           Vous réglez directement la SCPI.
@@ -196,17 +205,7 @@ function Sante() {
   );
 }
 
-// Bouton d'inscription (origine : nom unique de la transition dans la page)
-function Inscription({ origine, className, fleche = false, children }) {
-  return (
-    <LienCompte vers="inscription" origine={origine} className={className} fleche={fleche}>
-      {children}
-    </LienCompte>
-  );
-}
-
 function App() {
-  const connecte = Boolean(jeton());
   return (
     <div className="cadre accueil">
       <EnTete menu={MENU} />
@@ -221,41 +220,33 @@ function App() {
             <div>
               <p className="surtitre">La plateforme des investisseurs en SCPI</p>
               <h1 className="titre">
-                Choisissez vos SCPI <em>en confiance.</em>
+                Choisissez vos SCPI <em>en confiance.</em> Suivez-les toutes au même endroit.
               </h1>
               <p className="heros__chapeau">
-                Comparez les SCPI selon vos critères et faites-vous accompagner jusqu’à la
-                souscription.
+                Comparez les SCPI selon vos critères, comprenez leurs indicateurs et regroupez tout
+                votre portefeuille grâce à l’import automatique de vos relevés.
               </p>
               <div className="heros__cta">
-                {connecte ? (
+                {jeton() ? (
                   <LienInterne to={ESPACE} className="btn btn--bleu btn--lg">
                     <span>Accéder à mon espace</span>
                     <Fleche />
                   </LienInterne>
                 ) : (
-                  <>
-                    <Inscription
-                      origine="heros-inscription"
-                      className="btn btn--bleu btn--lg"
-                      fleche
-                    >
-                      Créer mon compte gratuit
-                    </Inscription>
-                    <Inscription origine="heros-explorer" className="btn btn--contour btn--lg">
-                      Explorer les SCPI
-                    </Inscription>
-                  </>
+                  <LienCompte
+                    vers="inscription"
+                    origine="heros-inscription"
+                    className="btn btn--bleu btn--lg"
+                    fleche
+                  >
+                    Créer mon compte
+                  </LienCompte>
                 )}
               </div>
               <ul className="heros__notes">
                 <li>
                   <Coche />
                   Sans engagement
-                </li>
-                <li>
-                  <Coche />
-                  Accompagnement gratuit
                 </li>
                 <li>
                   <Coche />
@@ -276,14 +267,14 @@ function App() {
           ))}
         </ul>
 
-        <section id="probleme" className="section section--probleme">
+        <section className="section section--probleme">
           <div className="intro">
             <h2 className="titre-section">
               Investir en SCPI ne devrait pas être <em>un casse-tête.</em>
             </h2>
             <p>
-              Des centaines de SCPI, des indicateurs difficiles à comparer… SCPI INVEST+ remet de la
-              clarté à chaque étape.
+              Des centaines de SCPI, des indicateurs difficiles à comparer, des relevés éparpillés
+              chez plusieurs sociétés de gestion… SCPI INVEST+ remet de la clarté à chaque étape.
             </p>
           </div>
           <div className="avant">
@@ -305,7 +296,7 @@ function App() {
         <section id="fonctionnement" className="etapes-bloc">
           <p className="surtitre">Comment ça marche</p>
           <h2 className="titre-section">
-            De la recherche à la souscription, <em>en 3 étapes</em>
+            De la recherche au suivi, <em>en 4 étapes</em>
           </h2>
           <ol className="etapes">
             {ETAPES.map((e, i) => (
@@ -336,44 +327,19 @@ function App() {
                 </span>
                 <h3>{a.titre}</h3>
                 <p>{a.texte}</p>
+                {a.jauges && (
+                  <ul className="jauges">
+                    {a.jauges.map((j) => (
+                      <li key={j.texte} style={{ '--c': j.couleur }}>
+                        {j.texte}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {a.lien && (
                   <a href={a.lien.href} className="avantage__lien">
                     {a.lien.texte} →
                   </a>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section id="offres" className="section section--offres">
-          <p className="surtitre">Offres</p>
-          <h2 className="titre-section">
-            Une offre pour <em>chaque investisseur</em>
-          </h2>
-          <div className="offres">
-            {OFFRES.map((o) => (
-              <div key={o.nom} className={o.badge ? 'offre offre--premium' : 'offre'}>
-                <div className="offre__haut">
-                  <h3>{o.nom}</h3>
-                  {o.badge && <span className="offre__badge">{o.badge}</span>}
-                </div>
-                <p className="offre__prix">{o.prix}</p>
-                <ul className="offre__inclus">
-                  {o.inclus.map((ligne) => (
-                    <li key={ligne}>
-                      <Coche />
-                      {ligne}
-                    </li>
-                  ))}
-                </ul>
-                {!connecte && (
-                  <Inscription
-                    origine={o.bouton.origine}
-                    className={o.badge ? 'btn btn--bleu' : 'btn btn--sombre'}
-                  >
-                    {o.bouton.texte}
-                  </Inscription>
                 )}
               </div>
             ))}
@@ -389,8 +355,8 @@ function App() {
               </h2>
             </div>
             <div>
-              {FAQ.map((f) => (
-                <details key={f.q}>
+              {FAQ.map((f, i) => (
+                <details key={f.q} open={i === 0}>
                   <summary>{f.q}</summary>
                   <p>{f.r}</p>
                 </details>
@@ -398,18 +364,6 @@ function App() {
             </div>
           </div>
         </section>
-
-        {!connecte && (
-          <section id="cta-final" className="panneau cta-final">
-            <h2 className="titre-section">
-              Prêt à investir <em>plus sereinement ?</em>
-            </h2>
-            <p>Créez votre compte en 2 minutes.</p>
-            <Inscription origine="cta-final-inscription" className="btn btn--bleu btn--lg" fleche>
-              Créer mon compte
-            </Inscription>
-          </section>
-        )}
       </main>
 
       <footer className="pied">
