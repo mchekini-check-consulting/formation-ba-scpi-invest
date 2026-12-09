@@ -57,7 +57,7 @@ describe('création de compte (e2e)', () => {
     await postgres?.stop();
   });
 
-  it('crée le compte, connecte l’utilisateur 45 minutes, puis le déconnecte', async () => {
+  it('crée le compte, connecte l’utilisateur 4 heures, puis le déconnecte', async () => {
     const creation = await request(app).post('/comptes').send(COMPTE).expect(201);
     const { utilisateur, jeton } = creation.body;
     expect(utilisateur.email).toBe('jean.dupont@exemple.fr');
@@ -70,7 +70,7 @@ describe('création de compte (e2e)', () => {
       .set('Authorization', bearer)
       .expect(200);
     const duree = new Date(session.body.session.expiresAt).getTime() - Date.now();
-    expect(duree / 60_000).toBeCloseTo(45, 0);
+    expect(duree / 60_000).toBeCloseTo(240, 0);
 
     // Mot de passe haché, session et acceptation des CGU en base
     const { rows: comptes } = await pool.query(
@@ -126,7 +126,7 @@ describe('création de compte (e2e)', () => {
       .expect(401, message);
   });
 
-  it('US-03b : chaque appel connecté repousse la fin de session à 45 min ; sans appel, elle expire', async () => {
+  it('US-03b : chaque appel connecté repousse la fin de session à 4 h ; sans appel, elle expire', async () => {
     const connexion = await request(app)
       .post('/comptes/connexion')
       .send({ email: COMPTE.email, motDePasse: COMPTE.motDePasse })
@@ -144,17 +144,17 @@ describe('création de compte (e2e)', () => {
         [minutes * 60, connexion.body.jeton],
       );
 
-    // 2 minutes sans activité (il reste 43 min) : l'appel suivant repousse à 45 min
-    await finDansMinutes(43);
+    // 2 minutes sans activité (il reste 238 min) : l'appel suivant repousse à 4 h (240 min)
+    await finDansMinutes(238);
     await request(app).get('/comptes/moi').set('Authorization', bearer).expect(200);
-    expect(await finDeSession()).toBeCloseTo(45, 0);
+    expect(await finDeSession()).toBeCloseTo(240, 0);
 
     // Moins d'une minute depuis la dernière prolongation : pas d'écriture en base
-    await finDansMinutes(44.5);
+    await finDansMinutes(239.5);
     await request(app).get('/comptes/moi').set('Authorization', bearer).expect(200);
-    expect(await finDeSession()).toBeCloseTo(44.5, 0);
+    expect(await finDeSession()).toBeCloseTo(239.5, 0);
 
-    // Plus de 45 minutes sans activité : session expirée
+    // Plus de 4 heures sans activité : session expirée
     await finDansMinutes(-0.1);
     await request(app).get('/comptes/moi').set('Authorization', bearer).expect(401);
   });

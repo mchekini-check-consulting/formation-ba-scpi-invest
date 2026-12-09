@@ -57,7 +57,7 @@ function erreurDe(status, corps) {
   return new ErreurApi(status, message, corps?.debloqueA);
 }
 
-// US-03b : session expirée (45 minutes sans appel au backend) ou fermée ailleurs.
+// US-03b : session expirée (4 heures sans appel au backend) ou fermée ailleurs.
 // Une réponse 401 alors qu'une session existait : session oubliée, « session expirée »
 // retenu pour l'écran de connexion, et l'évènement EVENEMENT_SESSION_EXPIREE prévient le routeur
 // qui y renvoie. Sans session au départ : rien (l'écran gère l'accès non connecté).
@@ -97,7 +97,7 @@ async function erreur(reponse) {
 }
 
 // Envoie la demande, mémorise la session renvoyée par le backend (jusqu'à la fermeture
-// du navigateur ; côté backend, 45 minutes prolongées à chaque appel connecté)
+// du navigateur ; côté backend, 4 heures prolongées à chaque appel connecté)
 async function ouvrirSession(url, demande) {
   const reponse = await fetch(url, {
     method: 'POST',

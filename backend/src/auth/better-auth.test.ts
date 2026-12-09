@@ -19,8 +19,8 @@ describe('creerAuth', () => {
     captureLogs().log,
   );
 
-  it('US-03b : sessions de 45 minutes, prolongées au plus une fois par minute', () => {
-    expect(auth.options.session).toEqual({ expiresIn: 2_700, updateAge: 60 });
+  it('US-03b : sessions de 4 heures, prolongées au plus une fois par minute', () => {
+    expect(auth.options.session).toEqual({ expiresIn: 14_400, updateAge: 60 });
   });
 
   it('mot de passe de 12 caractères minimum, connexion automatique après inscription', () => {
