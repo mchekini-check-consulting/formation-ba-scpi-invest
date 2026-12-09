@@ -11,10 +11,10 @@ import { EmailDejaUtilise, type FournisseurIdentite } from './fournisseur.js';
 
 const MINUTE = 60;
 
-// US-03b : session valable 45 minutes, repoussée à 45 minutes à chaque appel d'une route
+// US-03b : session valable 4 heures, repoussée à 4 heures à chaque appel d'une route
 // réservée aux utilisateurs connectés (exigerConnexion -> getSession). Une écriture en
-// base au plus par minute : la session expire après 44 à 45 minutes sans activité.
-export const DUREE_SESSION = 45 * MINUTE;
+// base au plus par minute : la session expire après 3 h 59 à 4 h sans activité.
+export const DUREE_SESSION = 4 * 60 * MINUTE;
 export const PROLONGATION_SESSION = MINUTE;
 
 // Better-Auth : email + mot de passe (haché scrypt), sessions stockées en base
