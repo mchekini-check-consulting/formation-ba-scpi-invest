@@ -7,7 +7,7 @@ import { loggable } from '../logging/service.js';
 import { construireMessage, type DossierATransmettre } from './message.js';
 
 // US-12 (SCPI-260) : transmission des dossiers « Demande envoyée » à la SCPI partenaire,
-// lancée toutes les minutes (planification.ts), sans action de l'investisseur.
+// lancée toutes les 15 secondes (planification.ts), sans action de l'investisseur.
 // - RG1 : dossiers ponctuels au statut « Demande envoyée » pas encore transmis, SCPI avec
 //   un code ; le plus ancien d'abord.
 // - RG3 : un dossier n'est publié qu'une fois : transmis_le est écrit dans la même
@@ -31,7 +31,7 @@ export type BilanTransmission = {
   erreur: string | null;
 };
 
-// Garde-fou : nombre de dossiers au plus par passage (les suivants attendent une minute)
+// Garde-fou : nombre de dossiers au plus par passage (les suivants attendent le passage suivant)
 export const MAX_PAR_PASSAGE = 200;
 
 export function creerTransmissionService(

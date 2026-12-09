@@ -20,7 +20,9 @@
 // (C1) dans le bandeau, toujours visible.
 // US-18 (SCPI-266) : bloc « Revenus reçus » sous « Mes versements programmés » : revenus
 // réellement versés par les SCPI, chargés à part (GET /portefeuille/revenus), cachés sans
-// revenu ; les filtres ne s'y appliquent pas. US-19 et US-23 restent des estimations.
+// revenu ; les filtres ne s'y appliquent pas. Décision du référent (09/12/2026) : le « versé »
+// de US-19 et US-23 vient de ces revenus reçus (ceux des dossiers retenus par les filtres) ;
+// l'acquis et le net restent des estimations, libellées « estimé ».
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { deconnecter } from '../auth.js';
 import { LienInterne } from '../MiseEnPage.jsx';
@@ -48,7 +50,7 @@ import MesInvestissements from './MesInvestissements.jsx';
 import MesRevenus from './MesRevenus.jsx';
 import MesRevenusRecus from './MesRevenusRecus.jsx';
 import MesVersements from './MesVersements.jsx';
-import { lignesEstimation } from './revenus.js';
+import { lignesEstimation, versementsRetenus } from './revenus.js';
 import { ERREUR_REVENUS_RECUS } from './revenus-recus.js';
 import { ERREUR_VERSEMENTS } from './versements-programmes.js';
 import '../fiche/fiche.css';
@@ -214,6 +216,11 @@ export default function Portefeuille({
   const avecFiltres = scpis && scpis.length > 0;
   const total = affichees?.reduce((n, s) => n + s.nombreDossiers, 0) ?? 0;
   const part = usePartNette(affichees, estimerNet);
+  // Revenus reçus des dossiers affichés (versé de US-19 et US-23) ; null s'ils sont inconnus
+  const versements = useMemo(
+    () => versementsRetenus(recus.revenus, affichees ?? []),
+    [recus.revenus, affichees],
+  );
   return (
     <PageApplication
       titre="Mon portefeuille"
@@ -252,7 +259,9 @@ export default function Portefeuille({
               onFermer={fermerFiltres}
             />
           )}
-          {affichees.length > 0 && <MesIndicateurs scpis={affichees} aujourdHui={aujourdHui} />}
+          {affichees.length > 0 && (
+            <MesIndicateurs scpis={affichees} versements={versements} aujourdHui={aujourdHui} />
+          )}
           <MesInvestissements
             scpis={affichees}
             toutes={scpis}
@@ -279,6 +288,7 @@ export default function Portefeuille({
           {affichees.length > 0 && (
             <MesRevenus
               scpis={affichees}
+              versements={versements}
               aujourdHui={aujourdHui}
               periode={filtres.periodeRevenus}
               partNette={part}

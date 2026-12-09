@@ -341,7 +341,7 @@ export const dossierInvestissement = pgTable(
   },
   (t) => [
     index('dossier_investissement_utilisateur_id_idx').on(t.utilisateurId),
-    // US-12 : dossiers encore à transmettre à la SCPI (lus toutes les minutes)
+    // US-12 : dossiers encore à transmettre à la SCPI (lus toutes les 15 secondes)
     index('dossier_investissement_a_transmettre_idx')
       .on(t.demandeLe)
       .where(sql`transmis_le is null`),
@@ -398,7 +398,7 @@ export const versementProgramme = pgTable(
   },
   (t) => [
     index('versement_programme_utilisateur_id_idx').on(t.utilisateurId),
-    // Mandats encore à transmettre à la SCPI (lus toutes les minutes)
+    // Mandats encore à transmettre à la SCPI (lus toutes les 15 secondes)
     index('versement_programme_a_transmettre_idx')
       .on(t.creeLe)
       .where(sql`transmis_le is null`),

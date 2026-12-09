@@ -10,21 +10,26 @@ const SCPIS = [
   {
     scpiId: 1,
     gerant: 'Gestion',
-    frequence: 'Mensuelle',
     dossiers: [{ revenuMensuel: 70, jouissanceLe: '2025-11-01' }],
   },
   {
     scpiId: 2,
     gerant: 'Gestion',
-    frequence: 'Trimestrielle',
     dossiers: [{ revenuMensuel: 40, jouissanceLe: '2026-02-01' }],
   },
+];
+// Revenus réellement reçus (US-18) : 268,50 €
+const RECUS = [
+  { verseLe: '2026-03-10', montant: 70 },
+  { verseLe: '2026-03-31', montant: 80 },
+  { verseLe: '2026-06-30', montant: 118.5 },
 ];
 
 function afficher(props = {}) {
   render(
     <MesRevenus
       scpis={SCPIS}
+      versements={RECUS}
       aujourdHui="2026-11-17"
       periode="depuis_debut"
       partNette={0.528}
@@ -45,32 +50,57 @@ describe('Bloc « Mes revenus » (US-23, maquette 2)', () => {
       screen.getByRole('heading', { name: 'Mes revenus · de novembre 2025 à octobre 2026' }),
     ).toBeTruthy();
     expect(chiffres()).toEqual([
-      'Total acquis1 200 €',
-      'Total versé brut1 160 €',
-      'Total versé net612,48 €',
-      'Reste à verser40 €',
+      'Total acquis estimé1 200 €',
+      'Total versé brut268,50 €',
+      'Total versé net estimé141,77 €',
+      'Reste à verser estimé931,50 €',
     ]);
     expect(screen.getByRole('img', { name: 'Versé chaque mois, brut et net' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Cumul des revenus' })).toBeTruthy();
-    expect(screen.getByText('dont 612,48 € net')).toBeTruthy();
+    expect(
+      screen.getByText((t) => t.replaceAll(/\s/g, ' ') === 'dont 141,77 € net estimé'),
+    ).toBeTruthy();
   });
 
-  it('détail d’un mois au survol : versé brut, net et acquis', () => {
+  it('détail d’un mois au survol : versé brut, net estimé et acquis estimé', () => {
     afficher();
     const titres = [...document.querySelectorAll('title')].map((t) =>
       t.textContent.replaceAll(/\s/g, ' '),
     );
-    expect(titres).toContain('mars 2026 : versé brut 150 €, versé net 79,20 €, acquis 110 €');
     expect(titres).toContain(
-      'octobre 2026 : cumul acquis 1 200 €, cumul versé 1 160 €, cumul versé net 612,48 €',
+      'mars 2026 : versé brut 150 €, versé net estimé 79,20 €, acquis estimé 110 €',
     );
+    expect(titres).toContain(
+      'octobre 2026 : cumul acquis estimé 1 200 €, cumul versé 268,50 €, cumul versé net estimé 141,77 €',
+    );
+  });
+
+  it('versement reçu ce mois-ci : la période va jusqu’au mois en cours', () => {
+    afficher({ versements: [...RECUS, { verseLe: '2026-11-05', montant: 30 }] });
+    expect(
+      screen.getByRole('heading', { name: 'Mes revenus · de novembre 2025 à novembre 2026' }),
+    ).toBeTruthy();
+    expect(chiffres()[1]).toBe('Total versé brut298,50 €');
   });
 
   it('net inconnu (estimation indisponible) : brut et acquis seulement', () => {
     afficher({ partNette: null });
-    expect(chiffres()[2]).toBe('Total versé netNon communiqué');
-    expect(screen.queryByText('Versé net')).toBeNull();
+    expect(chiffres()[2]).toBe('Total versé net estiméNon communiqué');
+    expect(screen.queryByText('Versé net estimé')).toBeNull();
     expect(screen.getByText('versés')).toBeTruthy();
+  });
+
+  it('revenus reçus inconnus (chargement, erreur) : acquis estimé seulement, pas de 0 € versé', () => {
+    afficher({ versements: null });
+    expect(chiffres()).toEqual([
+      'Total acquis estimé1 200 €',
+      'Total versé brutNon communiqué',
+      'Total versé net estiméNon communiqué',
+      'Reste à verser estiméNon communiqué',
+    ]);
+    expect(screen.queryByText('Versé brut')).toBeNull();
+    expect(screen.queryByText('Cumul versé')).toBeNull();
+    expect(screen.getByText('Acquis estimé')).toBeTruthy();
   });
 
   it('beaucoup de mois : un libellé de mois sur deux sous l’axe', () => {
@@ -82,7 +112,7 @@ describe('Bloc « Mes revenus » (US-23, maquette 2)', () => {
   });
 
   it('aucun revenu : message de la story', () => {
-    afficher({ scpis: [] });
+    afficher({ scpis: [], versements: [] });
     expect(screen.getByRole('heading', { name: 'Mes revenus' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe(AUCUN_REVENU);
   });

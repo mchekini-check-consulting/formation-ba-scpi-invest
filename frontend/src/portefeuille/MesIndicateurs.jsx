@@ -27,8 +27,14 @@ function Indicateur({ icone, ton, couleur, libelle, valeur, detail }) {
   );
 }
 
-export default function MesIndicateurs({ scpis, aujourdHui }) {
-  const { investi, mois, revenusMensuels, verse, enAttente } = indicateurs(scpis, aujourdHui);
+// versements : revenus reçus des dossiers affichés (US-18), null s'ils ne sont pas connus
+// (« Non communiqué »). Tout ce qui vient de l'acquis est libellé « estimé ».
+export default function MesIndicateurs({ scpis, versements, aujourdHui }) {
+  const { investi, mois, revenusMensuels, verse, enAttente } = indicateurs(
+    scpis,
+    versements,
+    aujourdHui,
+  );
   return (
     <section aria-labelledby="mes-indicateurs">
       <h2 id="mes-indicateurs" className="sr-only">
@@ -47,7 +53,7 @@ export default function MesIndicateurs({ scpis, aujourdHui }) {
           icone="horloge"
           ton="turquoise"
           couleur="turquoise"
-          libelle="Revenus mensuels"
+          libelle="Revenus mensuels estimés"
           valeur={formaterMontantCalcule(revenusMensuels)}
           detail={`${majuscule(moisLong(mois))} · avant fiscalité`}
         />
@@ -57,7 +63,7 @@ export default function MesIndicateurs({ scpis, aujourdHui }) {
           couleur="ocre"
           libelle="Revenus versés"
           valeur={formaterMontantCalcule(verse)}
-          detail={`En attente de versement : ${formaterMontantCalcule(enAttente)}`}
+          detail={`En attente de versement (estimé) : ${formaterMontantCalcule(enAttente)}`}
         />
       </ul>
     </section>

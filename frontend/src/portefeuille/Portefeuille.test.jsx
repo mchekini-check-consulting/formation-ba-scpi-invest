@@ -515,9 +515,27 @@ describe('Mon portefeuille : mes revenus (US-23, SCPI-270)', () => {
       .getAllByRole('listitem')
       .map((li) => li.textContent.replaceAll(/\s/g, ' '));
 
-  it('bloc sous les investissements, net de l’estimation fiscale', async () => {
+  // Revenus réellement reçus (US-18) : 80 € sur le dossier du portefeuille, versés en octobre
+  const RECUS = {
+    revenus: [
+      {
+        id: 1,
+        scpiNom: 'Iroko Zen',
+        numeroDossier: 'BS-2026-000201',
+        periodeDebut: '2026-09',
+        periodeFin: '2026-10',
+        nombreParts: 25,
+        montant: 80,
+        verseLe: '2026-10-28',
+      },
+    ],
+    total: 80,
+  };
+
+  it('bloc sous les investissements : versé = revenus reçus, net de l’estimation fiscale', async () => {
     const { estimerNet } = await afficher({
       lister: vi.fn().mockResolvedValue(AVEC_REVENUS),
+      listerRevenus: vi.fn().mockResolvedValue(RECUS),
       estimerNet: vi.fn().mockResolvedValue(0.5),
     });
     expect(estimerNet).toHaveBeenCalledWith([{ scpiId: 7, revenuAnnuel: 504 }]);
@@ -525,11 +543,76 @@ describe('Mon portefeuille : mes revenus (US-23, SCPI-270)', () => {
       screen.getByRole('heading', { name: 'Mes revenus · de septembre 2026 à octobre 2026' }),
     ).toBeTruthy();
     expect(totaux()).toEqual([
-      'Total acquis84 €',
-      'Total versé brut84 €',
-      'Total versé net42 €',
-      'Reste à verser0 €',
+      'Total acquis estimé84 €',
+      'Total versé brut80 €',
+      'Total versé net estimé40 €',
+      'Reste à verser estimé4 €',
     ]);
+    // Même chiffre dans les indicateurs et dans le bloc « Revenus reçus »
+    const texte = (libelle) =>
+      screen.getByText(libelle).closest('li, p').textContent.replaceAll(/\s/g, ' ');
+    expect(texte('Revenus versés')).toContain('80,00 €');
+    expect(texte('Revenus versés')).toContain('En attente de versement (estimé) : 4,00 €');
+    expect(texte('Total reçu')).toContain('80,00 €');
+  });
+
+  it('filtre actif : le versé ne compte que les revenus reçus des dossiers retenus', async () => {
+    const programme = dossier({
+      id: 202,
+      numero: 'BS-2026-000202',
+      demandeLe: '2026-07-12T10:00:00.000Z',
+      mode: 'programme',
+      nombreParts: 5,
+      montant: 1000,
+      statut: 'investissement_actif',
+      jouissanceLe: '2026-09-01',
+      revenuMensuel: 10,
+    });
+    const [scpi] = AVEC_REVENUS.scpis;
+    const deuxDossiers = { scpis: [{ ...scpi, dossiers: [...scpi.dossiers, programme] }] };
+    const recus = {
+      revenus: [
+        ...RECUS.revenus,
+        {
+          ...RECUS.revenus[0],
+          id: 2,
+          numeroDossier: 'BS-2026-000202',
+          nombreParts: 5,
+          montant: 15,
+        },
+      ],
+      total: 95,
+    };
+    sessionStorage.setItem(
+      'scpi-invest.portefeuille.filtres',
+      JSON.stringify({ modes: ['programme'] }),
+    );
+    await afficher({
+      lister: vi.fn().mockResolvedValue(deuxDossiers),
+      listerRevenus: vi.fn().mockResolvedValue(recus),
+      estimerNet: vi.fn().mockResolvedValue(0.5),
+    });
+    expect(totaux()).toEqual([
+      'Total acquis estimé20 €',
+      'Total versé brut15 €',
+      'Total versé net estimé7,50 €',
+      'Reste à verser estimé5 €',
+    ]);
+    const texte = (libelle) =>
+      screen.getByText(libelle).closest('li, p').textContent.replaceAll(/\s/g, ' ');
+    expect(texte('Revenus versés')).toContain('15,00 €');
+    // Le tableau « Revenus reçus » n'est pas filtré
+    expect(texte('Total reçu')).toContain('95,00 €');
+  });
+
+  it('revenus reçus indisponibles : versé non communiqué, jamais 0 €', async () => {
+    await afficher({
+      lister: vi.fn().mockResolvedValue(AVEC_REVENUS),
+      listerRevenus: vi.fn().mockRejectedValue(new ErreurApi(503, 'indisponible')),
+    });
+    expect(totaux()[0]).toBe('Total acquis estimé84 €');
+    expect(totaux()[1]).toBe('Total versé brutNon communiqué');
+    expect(totaux()[3]).toBe('Reste à verser estiméNon communiqué');
   });
 
   it('estimation fiscale indisponible : net non communiqué', async () => {
@@ -537,7 +620,7 @@ describe('Mon portefeuille : mes revenus (US-23, SCPI-270)', () => {
       lister: vi.fn().mockResolvedValue(AVEC_REVENUS),
       estimerNet: vi.fn().mockRejectedValue(new ErreurApi(503, 'Indisponible')),
     });
-    expect(totaux()[2]).toBe('Total versé netNon communiqué');
+    expect(totaux()[2]).toBe('Total versé net estiméNon communiqué');
   });
 
   it('aucun revenu sur un mois terminé : message de la story', async () => {
@@ -609,7 +692,7 @@ describe('Indicateurs en tête du portefeuille (US-19, SCPI-272)', () => {
     // eslint-disable-next-line no-bitwise
     expect(bloc.compareDocumentPosition(liste) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(nombre('Montant total investi')).toContain('7 000 €');
-    expect(nombre('Revenus mensuels')).toContain('Octobre 2026');
+    expect(nombre('Revenus mensuels estimés')).toContain('Octobre 2026');
   });
 
   it('aucun dossier : pas d’indicateurs, « Vous n’avez encore rien investi. »', async () => {
