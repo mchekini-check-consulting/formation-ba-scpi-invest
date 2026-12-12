@@ -13,7 +13,7 @@ applications:
     # remplace tout jusqu'à la fin de la ligne.
     tag:
       dev: 89288c8
-      qualif: 7cf04c8
+      qualif: 89288c8
       preprod: ""
       prod: ""
     containerPort: 8080
@@ -80,7 +80,7 @@ applications:
     # remplace tout jusqu'à la fin de la ligne.
     tag:
       dev: fbc9ab1
-      qualif: edceca8
+      qualif: fbc9ab1
       preprod: ""
       prod: ""
     containerPort: 8080
@@ -102,7 +102,7 @@ applications:
     # remplace tout jusqu'à la fin de la ligne.
     tag:
       dev: 1a168aa
-      qualif: 7cf04c8
+      qualif: 1a168aa
       preprod: ""
       prod: ""
     containerPort: 8080
@@ -136,7 +136,7 @@ applications:
     # remplace tout jusqu'à la fin de la ligne.
     tag:
       dev: 578a08b
-      qualif: ""
+      qualif: 578a08b
       preprod: ""
       prod: ""
     containerPort: 8080
