@@ -12,6 +12,7 @@ import {
   changerType,
   horizon,
   lignesAEstimer,
+  lignesExclues,
   lireLignes,
   moisProductifs,
   nouvelleLigne,
@@ -86,7 +87,7 @@ describe('Simulation (US-08) : calculs', () => {
 
   it('scénario sous le minimum : ligne jamais prise en compte', () => {
     const sous = calculerLigne(ligne(4), CHERE, 10);
-    expect(sous).toEqual({ etat: 'sousMinimum', minimum: 2500 });
+    expect(sous).toEqual({ etat: 'sousMinimum', minimum: 2500, valeur: 1000, partsMinimum: 10 });
     const resultats = [
       calculerLigne(ligne(250), TRANSITIONS, 10),
       calculerLigne(ligne(250), IROKO, 10),
@@ -369,5 +370,36 @@ describe('impôt année par année et taux par ligne (changement de TMI)', () =>
     ];
     expect(tauxParLigne(3, lesPeriodes, estimees)).toEqual([0.3, 0, 0]);
     expect(tauxParLigne(2, lesPeriodes, null)).toEqual([null, null]);
+  });
+});
+
+describe('lignesExclues', () => {
+  it('liste les SCPI choisies mais non prises en compte, avec leur raison', () => {
+    const parId = new Map([
+      [1, { nom: 'Transitions Europe' }],
+      [3, { nom: 'Chère' }],
+    ]);
+    const lignes = [
+      { cle: 'a', scpi: 1 },
+      { cle: 'b', scpi: 3 },
+      { cle: 'c', scpi: null },
+      { cle: 'd', scpi: 1 },
+      { cle: 'e', scpi: 1 },
+      { cle: 'f', scpi: 9 },
+    ];
+    const resultats = [
+      { etat: 'ok' },
+      { etat: 'sousMinimum' },
+      { etat: 'vide' },
+      { etat: 'partsInvalides' },
+      { etat: 'partsTropNombreuses' },
+      { etat: 'nonCommunique' },
+    ];
+    expect(lignesExclues(lignes, resultats, parId)).toEqual([
+      { cle: 'b', numero: 2, nom: 'Chère', raison: 'en dessous du minimum de souscription' },
+      { cle: 'd', numero: 4, nom: 'Transitions Europe', raison: 'nombre de parts invalide' },
+      { cle: 'e', numero: 5, nom: 'Transitions Europe', raison: 'nombre de parts trop élevé' },
+      { cle: 'f', numero: 6, nom: '', raison: 'prix de part ou taux non communiqué' },
+    ]);
   });
 });

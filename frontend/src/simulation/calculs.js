@@ -116,7 +116,9 @@ export function revenusParAnnee(lignes) {
 //   partsInvalides : nombre de parts qui n'est pas un entier > 0
 //   partsTropNombreuses : plus de PARTS_MAX parts (AN-35)
 //   nonCommunique  : prix de part ou taux de distribution absent du référentiel
-//   sousMinimum    : valeur en pleine propriété sous le minimum de la SCPI (règle 8)
+//   sousMinimum    : valeur en pleine propriété sous le minimum de la SCPI (règle 8) ; avec
+//                    cette valeur et le nombre de parts qui atteint le minimum (bouton
+//                    « Passer à N parts » de la ligne)
 //   ok             : prise en compte dans le résultat
 // Seules les lignes « ok » comptent dans le montant simulé et les revenus.
 export function calculerLigne(ligne, scpi, duree = ligne.duree) {
@@ -129,7 +131,13 @@ export function calculerLigne(ligne, scpi, duree = ligne.duree) {
   const parts = Number(ligne.parts);
   const valeur = parts * scpi.prixPart;
   if (!absent(scpi.minimum) && valeur < scpi.minimum) {
-    return { etat: 'sousMinimum', minimum: scpi.minimum };
+    return {
+      etat: 'sousMinimum',
+      minimum: scpi.minimum,
+      valeur: arrondir(valeur),
+      // Une part ne se divise pas : nombre entier de parts qui atteint le minimum
+      partsMinimum: Math.ceil(scpi.minimum / scpi.prixPart - 1e-9),
+    };
   }
   // Délai absent du référentiel : 0 mois (règle 6)
   const delai = scpi.delaiJouissance ?? 0;
@@ -154,6 +162,31 @@ export function calculerLigne(ligne, scpi, duree = ligne.duree) {
     demembrement,
     duree,
   };
+}
+
+// États d'une ligne dont la SCPI est choisie mais qui n'entre pas dans le résultat, avec la
+// raison affichée dans l'encadré du Résultat et la barre résumé
+export const RAISONS_EXCLUSION = {
+  sousMinimum: 'en dessous du minimum de souscription',
+  partsInvalides: 'nombre de parts invalide',
+  partsTropNombreuses: 'nombre de parts trop élevé',
+  nonCommunique: 'prix de part ou taux non communiqué',
+};
+
+// Lignes choisies mais non prises en compte : { cle, numero, nom, raison }
+export function lignesExclues(lignes, resultats, parId) {
+  return lignes.flatMap((ligne, i) => {
+    const raison = RAISONS_EXCLUSION[resultats[i].etat];
+    return raison
+      ? [{ cle: ligne.cle, numero: i + 1, nom: parId.get(ligne.scpi)?.nom ?? '', raison }]
+      : [];
+  });
+}
+
+// Phrase de l'encadré : « 1 SCPI sur 3 n'est pas prise en compte »
+export function phraseExclusions(exclues, choisies) {
+  const une = exclues === 1;
+  return `${exclues} SCPI sur ${choisies} ${une ? 'n’est' : 'ne sont'} pas prise${une ? '' : 's'} en compte`;
 }
 
 // Résultat de la simulation (règle 7) : somme des lignes prises en compte
