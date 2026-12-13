@@ -6,7 +6,14 @@ import ChampVille from './ChampVille.jsx';
 afterEach(cleanup);
 
 // Ville contrôlée par un état, comme dans les formulaires
-function Ville({ initiale = '', codePostal, actif = true, chercher, surChangement = () => {} }) {
+function Ville({
+  initiale = '',
+  codePostal,
+  actif = true,
+  chercher,
+  surChangement = () => {},
+  signalerInconnu,
+}) {
   const [ville, setVille] = useState(initiale);
   return (
     <>
@@ -21,6 +28,7 @@ function Ville({ initiale = '', codePostal, actif = true, chercher, surChangemen
         codePostal={codePostal}
         actif={actif}
         chercher={chercher}
+        signalerInconnu={signalerInconnu}
       />
     </>
   );
@@ -122,5 +130,34 @@ describe('ChampVille : ville proposée d’après le code postal', () => {
       premiere(['Lyon']);
     });
     expect(screen.getByRole('combobox', { name: 'Ville' }).value).toBe('Paris');
+  });
+});
+
+describe('ChampVille : code postal inconnu (rectificatifs KYC)', () => {
+  it('aucune commune : code signalé ; autre code avec communes : signalement retiré', async () => {
+    const signalerInconnu = vi.fn();
+    const chercher = vi.fn(async (code) => (code === '75999' ? [] : ['Paris']));
+    let rendu;
+    await act(async () => {
+      rendu = render(
+        <Ville codePostal="75999" chercher={chercher} signalerInconnu={signalerInconnu} />,
+      );
+    });
+    expect(signalerInconnu).toHaveBeenLastCalledWith('75999');
+    await act(async () => {
+      rendu.rerender(
+        <Ville codePostal="75001" chercher={chercher} signalerInconnu={signalerInconnu} />,
+      );
+    });
+    expect(signalerInconnu).toHaveBeenLastCalledWith(undefined);
+    expect(signalerInconnu).toHaveBeenCalledTimes(2);
+  });
+
+  it('service en panne : rien n’est signalé', async () => {
+    const signalerInconnu = vi.fn();
+    const chercher = vi.fn().mockRejectedValue(new Error('panne'));
+    await afficher({ codePostal: '75999', chercher, signalerInconnu });
+    expect(chercher).toHaveBeenCalled();
+    expect(signalerInconnu).not.toHaveBeenCalled();
   });
 });

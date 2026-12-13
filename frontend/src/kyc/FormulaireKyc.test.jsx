@@ -642,3 +642,50 @@ describe('Nationalité américaine : « US Person » imposé à « Oui »', () =
     });
   });
 });
+
+describe('rectificatifs KYC : code postal', () => {
+  const COORDONNEES = {
+    ...IDENTITE,
+    adresse: '12 rue des Lilas',
+    ville: 'Paris',
+    telephone: '06 12 34 56 78',
+  };
+
+  it('00000 refusé même sans service des communes', async () => {
+    const { enregistrer } = afficher({
+      etapeInitiale: 2,
+      reponsesInitiales: { ...COORDONNEES, codePostal: '00000' },
+    });
+    await cliquer('Suivant');
+    expect(enregistrer).not.toHaveBeenCalled();
+    expect(document.getElementById('kyc-codePostal-erreur').textContent).toContain(
+      'Code postal invalide : il ne correspond à aucun département français.',
+    );
+  });
+
+  it('code postal sans commune refusé ; corrigé : enregistré, sans la réponse de l’écran', async () => {
+    const chercherCommunes = vi.fn(async (code) => (code === '75999' ? [] : ['Paris']));
+    let props;
+    await act(async () => {
+      props = afficher({
+        etapeInitiale: 2,
+        reponsesInitiales: { ...COORDONNEES, codePostal: '75999' },
+        chercherCommunes,
+      });
+    });
+    await cliquer('Suivant');
+    expect(props.enregistrer).not.toHaveBeenCalled();
+    expect(document.getElementById('kyc-codePostal-erreur').textContent).toContain(
+      'Code postal inconnu : aucune commune ne correspond à ce code postal.',
+    );
+    await act(async () => {
+      saisir('Code postal', '75001');
+    });
+    await cliquer('Suivant');
+    expect(props.enregistrer).toHaveBeenCalledWith(
+      3,
+      expect.objectContaining({ codePostal: '75001', ville: 'Paris' }),
+    );
+    expect(props.enregistrer.mock.calls[0][1]).not.toHaveProperty('codePostalInconnu');
+  });
+});

@@ -28,6 +28,7 @@ import {
   PAYS_RESIDENCE,
   reponsesAEnregistrer,
   VOIE_SANS_NUMERO,
+  CODE_POSTAL_INCONNU,
 } from './etapes.js';
 import { indicatifDe } from './indicatifs.js';
 import { paysParNom } from './pays.js';
@@ -38,7 +39,10 @@ import './kyc.css';
 
 const idChamp = (nom) => `kyc-${nom}`;
 const AUCUNE_ADRESSE = async () => [];
-const AUCUNE_COMMUNE = async () => [];
+// Pas de service des communes : traité comme une panne (aucun code postal déclaré inconnu)
+const AUCUNE_COMMUNE = async () => {
+  throw new Error('Service des communes non fourni');
+};
 const CHAMPS_LIES = {
   pays: ['codePostal', 'telephone'],
   nationalite: ['usPerson'],
@@ -216,6 +220,7 @@ function Saisie({
           codePostal={reponses.codePostal}
           actif={paysParNom(reponses.pays)?.code === 'fr'}
           chercher={chercherCommunes}
+          signalerInconnu={(code) => changer(CODE_POSTAL_INCONNU, code)}
           invalide={Boolean(erreur)}
           decritPar={commun['aria-describedby']}
           autoComplete={champ.autoComplete}

@@ -7,6 +7,9 @@ import {
   chiffresCodePostal,
   chiffresNationaux,
   codePostalValide,
+  erreurCodePostal,
+  MESSAGE_CODE_POSTAL_INCONNU,
+  MESSAGE_DEPARTEMENT,
   filtrerCodePostal,
   filtrerTelephone,
   messageCodePostal,
@@ -143,5 +146,28 @@ describe('adresse : numéro de la voie (AN-27)', () => {
     expect(erreurNumeroVoie('2 Rue de la Gare', 'Rue de la Gare')).toBeNull();
     expect(erreurNumeroVoie('Lieu-dit Le Bourg', 'Rue de la Gare')).toBeNull();
     expect(erreurNumeroVoie('Lieu-dit Le Bourg', undefined)).toBeNull();
+  });
+});
+
+describe('rectificatifs KYC : code postal français', () => {
+  it('département existant obligatoire, même sans réponse du service des communes', () => {
+    for (const code of ['00000', '00100', '96000', '99999']) {
+      expect(erreurCodePostal(code, 'France')).toBe(MESSAGE_DEPARTEMENT);
+    }
+    for (const code of ['01000', '20000', '69003', '75001', '95360', '97400', '98000']) {
+      expect(erreurCodePostal(code, 'France')).toBeNull();
+    }
+  });
+
+  it('format vérifié d’abord ; code inconnu du service des communes refusé', () => {
+    expect(erreurCodePostal('6900', 'France')).toBe(messageCodePostal('France'));
+    expect(erreurCodePostal('75999', 'France', '75999')).toBe(MESSAGE_CODE_POSTAL_INCONNU);
+    // Signalement d'un autre code (saisie changée depuis) : ignoré
+    expect(erreurCodePostal('75001', 'France', '75999')).toBeNull();
+  });
+
+  it('autres pays : format seulement', () => {
+    expect(erreurCodePostal('00000', 'Allemagne', '00000')).toBeNull();
+    expect(erreurCodePostal('123', 'Allemagne')).toBe(messageCodePostal('Allemagne'));
   });
 });
