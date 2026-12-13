@@ -24,6 +24,7 @@ import {
   NUE_PROPRIETE,
   PARTS_MAX,
   PLEINE_PROPRIETE,
+  RAISONS_EXCLUSION,
   USUFRUIT,
   apresFiscalite,
   calculerLigne,
@@ -32,6 +33,7 @@ import {
   changerType,
   horizon,
   lignesAEstimer,
+  lignesExclues,
   lireLignes,
   nouvelleLigne,
   periodes,
@@ -39,6 +41,7 @@ import {
   tauxParLigne,
   typesProposes,
 } from './calculs.js';
+import BarreResume from './BarreResume.jsx';
 import { Barres, Carte, Disque, Legende } from './Graphiques.jsx';
 import { repartition, revenusParScpi } from './repartitions.js';
 import MaFiscalite from './MaFiscalite.jsx';
@@ -64,6 +67,17 @@ const ans = (n) => pluriel(n, 'an');
 const parts = (n) => pluriel(n, 'part');
 
 const ENTIER = new Intl.NumberFormat('fr-FR');
+
+const idLigne = (cle) => `simulation-ligne-${cle}`;
+
+// « Corriger » (encadré du Résultat) : remonte jusqu'à la ligne et place le curseur dans le
+// champ à revoir (nombre de parts, ou SCPI si son prix ou son taux manque)
+function allerALigne({ cle, raison }) {
+  const id = idLigne(cle);
+  document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  const champ = raison === RAISONS_EXCLUSION.nonCommunique ? 'scpi' : 'parts';
+  document.getElementById(`${id}-${champ}`)?.focus({ preventScroll: true });
+}
 
 // Décote = réduction par rapport au prix en pleine propriété : celle du référentiel en
 // nue-propriété, son complément en usufruit
@@ -121,14 +135,28 @@ function Reperes({ scpi, ligne }) {
   );
 }
 
-// Message sous une ligne, selon son résultat
-function Messages({ resultat, type }) {
+// Message sous une ligne, selon son résultat. Sous le minimum (retours utilisateurs) : la
+// valeur, le minimum, la conséquence et un bouton qui passe au nombre de parts suffisant
+function Messages({ resultat, type, changerParts }) {
   switch (resultat.etat) {
     case 'sousMinimum':
       return (
-        <p className="simulation__avertissement" role="status">
-          En dessous du minimum de souscription ({formaterEuros(resultat.minimum)})
-        </p>
+        <div className="simulation__exclusion">
+          <p className="simulation__avertissement" role="status">
+            Montant de {formaterEuros(resultat.valeur)} en dessous du minimum de souscription (
+            {formaterEuros(resultat.minimum)}) : cette SCPI n’est pas prise en compte dans le
+            résultat.
+          </p>
+          {resultat.partsMinimum <= PARTS_MAX && (
+            <button
+              type="button"
+              className="simulation__corriger"
+              onClick={() => changerParts(String(resultat.partsMinimum))}
+            >
+              Passer à {parts(resultat.partsMinimum)}
+            </button>
+          )}
+        </div>
       );
     case 'partsInvalides':
       return (
@@ -235,12 +263,15 @@ function PhotoLigne({ scpi }) {
 }
 
 function LigneSimulation({ numero, ligne, scpi, scpis, resultat, changer, retirer, retirable }) {
-  const id = `simulation-ligne-${ligne.cle}`;
+  const id = idLigne(ligne.cle);
   const types = typesProposes(scpi);
+  // SCPI choisie mais non prise en compte : carte en rouge et étiquette (retours utilisateurs)
+  const exclue = resultat.etat in RAISONS_EXCLUSION;
   return (
-    <li className="simulation__ligne">
+    <li id={id} className={`simulation__ligne${exclue ? ' simulation__ligne--exclue' : ''}`}>
       <PhotoLigne scpi={scpi} />
       <div className="simulation__ligne-contenu">
+        {exclue && <p className="simulation__etiquette-exclue">Non prise en compte</p>}
         <div className="simulation__champs">
           <div className="simulation__champ simulation__champ--scpi">
             <label htmlFor={`${id}-scpi`}>
@@ -335,7 +366,11 @@ function LigneSimulation({ numero, ligne, scpi, scpis, resultat, changer, retire
           )}
         </div>
         {scpi && <Reperes scpi={scpi} ligne={ligne} />}
-        <Messages resultat={resultat} type={ligne.type} />
+        <Messages
+          resultat={resultat}
+          type={ligne.type}
+          changerParts={(valeur) => changer({ ...ligne, parts: valeur })}
+        />
       </div>
     </li>
   );
@@ -496,6 +531,8 @@ export default function Simulation({
   const { ouverte } = enregistrement;
   const [fenetre, setFenetre] = useState(false);
   const boutonEnregistrer = useRef(null);
+  // Bloc Résultat, suivi par la barre résumé (affichée tant qu'il n'est pas visible)
+  const zoneResultat = useRef(null);
 
   // Simulation gardée à chaque modification, pour la retrouver en revenant sur l'écran
   useEffect(() => {
@@ -510,6 +547,8 @@ export default function Simulation({
   const parId = new Map((scpis ?? []).map((s) => [s.id, s]));
   const resultats = lignes.map((l) => calculerLigne(l, parId.get(l.scpi) ?? null));
   const total = calculerSimulation(resultats);
+  // SCPI choisies mais non prises en compte (encadré du Résultat, barre résumé)
+  const exclues = lignesExclues(lignes, resultats, parId);
   // Lignes prises en compte (sans impôt) et leurs périodes de revenus
   const lignesBase = lignes
     .map((l, i) => ({ ligne: l, scpi: parId.get(l.scpi), resultat: resultats[i] }))
@@ -681,16 +720,30 @@ export default function Simulation({
 
             <MaFiscalite estimation={estimation?.donnees} taux={taux} choisirTaux={setTaux} />
 
-            <Resultat
-              total={total}
-              net={net}
-              duree={duree}
-              periodes={lesPeriodes}
-              lignes={lignesOk}
-              estimation={estimation?.donnees}
-              impotIndisponible={erreurFiscale === cle}
-            />
+            <div ref={zoneResultat} className="simulation__zone-resultat">
+              <Resultat
+                total={total}
+                net={net}
+                duree={duree}
+                periodes={lesPeriodes}
+                lignes={lignesOk}
+                estimation={estimation?.donnees}
+                impotIndisponible={erreurFiscale === cle}
+                exclues={exclues}
+                corriger={allerALigne}
+              />
+            </div>
           </div>
+          {(total.lignes > 0 || exclues.length > 0) && (
+            <BarreResume
+              zone={zoneResultat}
+              montant={total.montant}
+              net={net?.annuel}
+              brut={total.annuel}
+              impotIndisponible={erreurFiscale === cle}
+              exclues={exclues.length}
+            />
+          )}
           {lignesOk.length > 0 && (
             <GraphiquesSimulation lignes={lignesOk} chargerMonde={chargerMonde} />
           )}

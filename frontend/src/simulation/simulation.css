@@ -1401,3 +1401,233 @@
   background: var(--bleu);
   color: #fff;
 }
+
+/* Retours utilisateurs : SCPI choisie mais non prise en compte dans le résultat */
+.simulation__ligne--exclue {
+  border: 2px solid var(--erreur);
+  background: #fdf1f0;
+}
+
+.simulation__etiquette-exclue {
+  display: inline-block;
+  margin: 0 0 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--erreur);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.simulation__exclusion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.simulation__corriger {
+  min-height: 32px;
+  margin-top: 10px;
+  padding: 4px 14px;
+  border: 1px solid var(--erreur);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--erreur);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.simulation__corriger:hover,
+.simulation__corriger:focus-visible {
+  background: var(--erreur);
+  color: #fff;
+}
+
+/* Encadré en haut du Résultat : SCPI non prises en compte */
+.simulation__exclusions {
+  margin: 0 0 18px;
+  padding: 14px 18px;
+  border: 1px solid var(--erreur);
+  border-left-width: 6px;
+  border-radius: 12px;
+  background: #fdf1f0;
+  color: var(--encre);
+}
+
+.simulation__exclusions-titre {
+  margin: 0;
+  font-weight: 700;
+  color: var(--erreur);
+}
+
+.simulation__exclusions ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.simulation__exclusions li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+
+.simulation__exclusions .simulation__corriger {
+  margin-top: 6px;
+}
+
+/* « Voir le résultat » : le titre du bloc reste visible sous le haut de l'écran */
+.simulation__zone-resultat {
+  scroll-margin-top: 16px;
+}
+
+/* Barre résumé collée en bas de l'écran tant que le Résultat n'est pas vu (retours
+   utilisateurs) : bandeau dégradé bleu vif → turquoise, très différent du pied de page bleu
+   nuit, gros bouton blanc à flèche animée, halo qui pulse pour attirer l'œil */
+.simulation__barre {
+  position: sticky;
+  bottom: 16px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  align-items: center;
+  margin: 20px 0 0;
+  padding: 16px 18px 16px 22px;
+  border-radius: var(--r-m);
+  background: linear-gradient(110deg, var(--bleu-vif), #0f9f8a);
+  color: #fff;
+  box-shadow: 0 16px 40px rgb(30 58 138 / 40%);
+  animation:
+    simulation-barre-entree 0.3s ease-out,
+    simulation-barre-halo 2.4s ease-in-out 0.3s infinite;
+}
+
+@keyframes simulation-barre-entree {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+@keyframes simulation-barre-halo {
+  0%,
+  100% {
+    box-shadow:
+      0 16px 40px rgb(30 58 138 / 40%),
+      0 0 0 0 rgb(59 111 212 / 45%);
+  }
+
+  50% {
+    box-shadow:
+      0 16px 40px rgb(30 58 138 / 40%),
+      0 0 0 10px rgb(59 111 212 / 0%);
+  }
+}
+
+.simulation__barre-titre {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.simulation__barre-icone {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 22%);
+}
+
+.simulation__barre-icone svg {
+  width: 22px;
+  height: 22px;
+}
+
+.simulation__barre-chiffres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 32px;
+  margin: 0;
+  padding-left: 24px;
+  border-left: 1px solid rgb(255 255 255 / 40%);
+}
+
+.simulation__barre-chiffres dt {
+  font-size: 13px;
+  color: rgb(255 255 255 / 85%);
+}
+
+.simulation__barre-chiffres dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.simulation__barre-alerte {
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--erreur);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.simulation__barre-bouton {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 52px;
+  margin-left: auto;
+  padding: 12px 28px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--bleu);
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgb(14 26 51 / 25%);
+  transition: transform 0.15s;
+}
+
+.simulation__barre-bouton:hover,
+.simulation__barre-bouton:focus-visible {
+  transform: translateY(-2px);
+}
+
+.simulation__barre-fleche {
+  display: inline-block;
+  font-size: 20px;
+  animation: simulation-barre-fleche 1.2s ease-in-out infinite;
+}
+
+@keyframes simulation-barre-fleche {
+  0%,
+  100% {
+    transform: translateY(-2px);
+  }
+
+  50% {
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .simulation__barre,
+  .simulation__barre-fleche {
+    animation: none;
+  }
+}

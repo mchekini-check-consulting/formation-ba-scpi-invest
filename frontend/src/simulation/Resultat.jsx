@@ -11,7 +11,7 @@ import { formaterPart } from '../fiche/donnees.js';
 import Icone from '../fiche/Icone.jsx';
 import { absent, formaterEuros, formaterMontantCalcule, formaterTaux } from '../utils/format.js';
 import { pluriel } from '../utils/pluriel.js';
-import { NUE_PROPRIETE, USUFRUIT, annees } from './calculs.js';
+import { NUE_PROPRIETE, USUFRUIT, annees, phraseExclusions } from './calculs.js';
 
 // Au-delà de ce nombre de périodes, les cartes laissent place au tableau pleine largeur
 export const MAX_PERIODES_EN_CARTES = 4;
@@ -532,7 +532,35 @@ const ETAPES = [
   },
 ];
 
-function ResultatVide() {
+// Retours utilisateurs : SCPI choisies mais non prises en compte, signalées en haut du
+// Résultat (sinon on ne voit pas qu'elles manquent), avec un bouton vers chaque ligne
+function EncadreExclusions({ exclues, choisies, corriger }) {
+  if (!exclues?.length) return null;
+  return (
+    <div className="simulation__exclusions" role="alert">
+      <p className="simulation__exclusions-titre">{phraseExclusions(exclues.length, choisies)}</p>
+      <ul>
+        {exclues.map((e) => (
+          <li key={e.cle}>
+            <span>
+              <strong>{e.nom || `Ligne ${e.numero}`}</strong> : {e.raison}
+            </span>
+            <button
+              type="button"
+              className="simulation__corriger"
+              aria-label={`Corriger la ligne ${e.numero}`}
+              onClick={() => corriger(e)}
+            >
+              Corriger
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ResultatVide({ exclusions }) {
   return (
     <section className="simulation__resultat" aria-labelledby="simulation-resultat">
       <h2 id="simulation-resultat" className="simulation__titre">
@@ -544,6 +572,7 @@ function ResultatVide() {
         </span>
         Résultat
       </h2>
+      {exclusions}
       <div className="simulation__vide">
         <span className="simulation__icone-vide" aria-hidden="true">
           <svg viewBox="0 0 24 24">
@@ -593,8 +622,17 @@ export default function Resultat({
   lignes,
   estimation,
   impotIndisponible,
+  exclues = [],
+  corriger = () => {},
 }) {
-  if (total.lignes === 0) return <ResultatVide />;
+  const exclusions = (
+    <EncadreExclusions
+      exclues={exclues}
+      choisies={total.lignes + exclues.length}
+      corriger={corriger}
+    />
+  );
+  if (total.lignes === 0) return <ResultatVide exclusions={exclusions} />;
   const cartes = periodes.length > 1 && periodes.length <= MAX_PERIODES_EN_CARTES;
   const tableau = periodes.length > MAX_PERIODES_EN_CARTES;
   const detailCumul = estimation?.avecInformations ? estimation.detailCumul : null;
@@ -624,6 +662,7 @@ export default function Resultat({
         </span>
         Résultat
       </h2>
+      {exclusions}
       <ChiffresResultat lignes={lignes} total={total} net={net} duree={duree} periodes={periodes} />
       {impotIndisponible && (
         <p className="simulation__avertissement" role="status">

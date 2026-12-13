@@ -264,11 +264,28 @@ describe('Simulation (US-08)', () => {
     ajouter();
     choisirScpi(3, 'Chère');
     saisirParts(3, '4');
-    expect(within(lignes()[2]).getByRole('status').textContent.replace(/\s/g, ' ')).toBe(
-      'En dessous du minimum de souscription (2 500 €)',
+    // Retours utilisateurs : ligne en rouge, étiquette, message qui dit la conséquence
+    expect(espaces(within(lignes()[2]).getByRole('status').textContent)).toBe(
+      'Montant de 1 000 € en dessous du minimum de souscription (2 500 €) : cette SCPI n’est ' +
+        'pas prise en compte dans le résultat.',
     );
+    expect(lignes()[2].className).toContain('simulation__ligne--exclue');
+    expect(within(lignes()[2]).getByText('Non prise en compte')).toBeDefined();
+    expect(lignes()[0].className).not.toContain('simulation__ligne--exclue');
     expect(chiffre('Montant investi')).toBe('100 500 €');
     expect(brut('Revenus annuels')).toBe('7 770,60 €');
+    // Encadré en haut du Résultat, avec un bouton vers la ligne
+    const encadre = screen.getByRole('alert');
+    expect(espaces(encadre.textContent)).toContain('1 SCPI sur 3 n’est pas prise en compte');
+    expect(espaces(encadre.textContent)).toContain('Chère : en dessous du minimum de souscription');
+    fireEvent.click(within(encadre).getByRole('button', { name: 'Corriger la ligne 3' }));
+    expect(document.activeElement).toBe(champ(3, 'Nombre de parts'));
+    // « Passer à 10 parts » : minimum atteint, ligne prise en compte, encadré retiré
+    fireEvent.click(within(lignes()[2]).getByRole('button', { name: 'Passer à 10 parts' }));
+    expect(champ(3, 'Nombre de parts').value).toBe('10');
+    expect(lignes()[2].className).not.toContain('simulation__ligne--exclue');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(chiffre('Montant investi')).toBe('103 000 €');
     // Long scénario : plus de 5 s quand toute la suite tourne avec la couverture
   }, 15000);
 
@@ -427,6 +444,14 @@ describe('Simulation (US-08)', () => {
     });
     expect(within(lignes()[0]).getByRole('status').textContent).toMatch(/non communiqué/);
     expect(screen.getByText('Vos revenus s’afficheront ici')).toBeDefined();
+    // Encadré du Résultat même sans ligne prise en compte ; « Corriger » : champ SCPI
+    const encadre = screen.getByRole('alert');
+    expect(espaces(encadre.textContent)).toContain('1 SCPI sur 1 n’est pas prise en compte');
+    expect(espaces(encadre.textContent)).toContain(
+      'Transitions Europe : prix de part ou taux non communiqué',
+    );
+    fireEvent.click(within(encadre).getByRole('button', { name: 'Corriger la ligne 1' }));
+    expect(document.activeElement).toBe(champ(1, 'SCPI de la ligne'));
   });
 
   it('quitter l’écran (ex. saisir ses informations fiscales) puis revenir par le menu : sélection et taux gardés', async () => {
