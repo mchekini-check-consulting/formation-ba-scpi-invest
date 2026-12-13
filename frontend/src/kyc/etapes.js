@@ -8,9 +8,8 @@
 // L'enregistrement, la reprise et la validation relèvent de l'US-04b (SCPI-37).
 
 import {
-  codePostalValide,
+  erreurCodePostal,
   erreurNumeroVoie,
-  messageCodePostal,
   telephoneE164,
   telephoneLisible,
   telephoneValide,
@@ -25,6 +24,9 @@ export const MESSAGE_DATE = 'Merci de saisir une date de naissance valide.';
 export const MESSAGE_PAYS = 'Choisissez un pays dans la liste.';
 // Nom de la voie choisie sans numéro dans les suggestions d'adresse (AN-27)
 export const VOIE_SANS_NUMERO = 'voieAdresseSansNumero';
+// Rectificatifs KYC : code postal pour lequel le service des communes a répondu « aucune
+// commune » (ChampVille.jsx) ; réponse de l'écran seulement, jamais enregistrée
+export const CODE_POSTAL_INCONNU = 'codePostalInconnu';
 // Seuls les résidents en France peuvent investir : pays de l'adresse fixé, et résidence
 // fiscale « Autre pays » refusée (même règle côté backend, backend/src/kyc/champs.ts)
 export const PAYS_RESIDENCE = 'France';
@@ -387,7 +389,7 @@ const FORMATS = {
   // VOIE_SANS_NUMERO : réponse de l'écran seulement, jamais enregistrée (pas un champ)
   adresse: (valeur, reponses) => erreurNumeroVoie(valeur, reponses[VOIE_SANS_NUMERO]),
   codePostal: (valeur, reponses) =>
-    codePostalValide(valeur, reponses.pays) ? null : messageCodePostal(reponses.pays),
+    erreurCodePostal(valeur, reponses.pays, reponses[CODE_POSTAL_INCONNU]),
 };
 
 // AN-22 : noms et prénoms en lettres (accents compris), espaces, tirets et apostrophes ;

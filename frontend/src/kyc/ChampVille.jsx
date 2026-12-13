@@ -4,6 +4,9 @@
 // remplit seule si elle est vide ou ne correspond pas au code postal.
 // Même modèle « combobox » que l'adresse (ChampAdresse.jsx) : flèches, Entrée, Échap.
 // Hors France, ou si le service ne répond pas : saisie libre.
+// Rectificatifs KYC : quand le service répond qu'aucune commune n'a ce code postal,
+// `signalerInconnu(code)` le signale au formulaire (code postal refusé au « Suivant ») ;
+// autre réponse, panne ou nouvelle saisie : `signalerInconnu(undefined)`.
 import { useEffect, useId, useRef, useState } from 'react';
 import { attributsCombobox } from './combobox.js';
 import ListeSuggestions from './ListeSuggestions.jsx';
@@ -11,22 +14,29 @@ import ListeSuggestions from './ListeSuggestions.jsx';
 const CODE_POSTAL = /^\d{5}$/;
 
 // Communes du code postal ; une réponse arrivée après un autre code postal est ignorée,
-// une panne donne une liste vide
+// une panne donne une liste vide (marquée `panne` : elle ne dit pas que le code est inconnu)
 function useCommunes(codePostal, actif, chercher) {
-  const [trouvees, setTrouvees] = useState({ pour: null, liste: [] });
+  const [trouvees, setTrouvees] = useState({ pour: null, liste: [], panne: false });
   const code = (codePostal ?? '').trim();
   const aChercher = actif && CODE_POSTAL.test(code);
   useEffect(() => {
     if (!aChercher) return undefined;
     let courante = true;
     chercher(code)
-      .catch(() => [])
-      .then((liste) => courante && setTrouvees({ pour: code, liste }));
+      .then(
+        (liste) => ({ liste, panne: false }),
+        () => ({ liste: [], panne: true }),
+      )
+      .then(({ liste, panne }) => courante && setTrouvees({ pour: code, liste, panne }));
     return () => {
       courante = false;
     };
   }, [code, aChercher, chercher]);
-  return aChercher && trouvees.pour === code ? trouvees.liste : [];
+  const recue = aChercher && trouvees.pour === code;
+  return {
+    communes: recue ? trouvees.liste : [],
+    inconnu: recue && !trouvees.panne && trouvees.liste.length === 0 ? code : undefined,
+  };
 }
 
 export default function ChampVille({
@@ -39,9 +49,23 @@ export default function ChampVille({
   invalide,
   decritPar,
   autoComplete,
+  signalerInconnu = () => {},
 }) {
   const idListe = `${useId()}-liste`;
-  const communes = useCommunes(codePostal, actif, chercher);
+  const { communes, inconnu } = useCommunes(codePostal, actif, chercher);
+
+  // Signalé seulement quand il change (la fonction reçue change à chaque affichage) ;
+  // rien à l'ouverture tant qu'aucun code postal inconnu n'a été trouvé
+  const signaler = useRef(signalerInconnu);
+  useEffect(() => {
+    signaler.current = signalerInconnu;
+  });
+  const dernier = useRef(undefined);
+  useEffect(() => {
+    if (dernier.current === inconnu) return;
+    dernier.current = inconnu;
+    signaler.current(inconnu);
+  }, [inconnu]);
   const [position, setPosition] = useState(0);
   const [ferme, setFerme] = useState(true);
   const remplie = useRef(null);

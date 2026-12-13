@@ -42,6 +42,24 @@ export function codePostalValide(valeur, nomPays) {
   return /^(?=.*\d)[A-Z0-9 -]{2,10}$/.test(valeur.trim());
 }
 
+// Rectificatifs KYC : en France, les 2 premiers chiffres sont ceux d'un département
+// (01 à 95, 97 outre-mer, 98 collectivités d'outre-mer et Monaco) : 00000 est refusé
+const DEPARTEMENT = /^(0[1-9]|[1-8]\d|9[0-578])/;
+export const MESSAGE_DEPARTEMENT =
+  'Code postal invalide : il ne correspond à aucun département français.';
+export const MESSAGE_CODE_POSTAL_INCONNU =
+  'Code postal inconnu : aucune commune ne correspond à ce code postal.';
+
+// Erreur du code postal, sinon null : format du pays ; en France, département existant
+// (toujours vérifié), puis commune connue : `inconnu` = code postal pour lequel le service
+// des communes a répondu « aucune commune » (rien si le service ne répond pas)
+export function erreurCodePostal(valeur, nomPays, inconnu) {
+  if (!codePostalValide(valeur, nomPays)) return messageCodePostal(nomPays);
+  if (paysParNom(nomPays)?.code !== 'fr') return null;
+  if (!DEPARTEMENT.test(valeur)) return MESSAGE_DEPARTEMENT;
+  return inconnu === valeur ? MESSAGE_CODE_POSTAL_INCONNU : null;
+}
+
 export function messageCodePostal(nomPays) {
   const chiffres = chiffresCodePostal(nomPays);
   return chiffres
