@@ -531,7 +531,7 @@ describe('Simulation : revenus après fiscalité et graphiques (US-09)', () => {
       screen
         .getByRole('link', { name: 'Renseigner mes informations fiscales' })
         .getAttribute('href'),
-    ).toBe('/fiscalite');
+    ).toBe(`/fiscalite?retour=${encodeURIComponent('/simulation?scpi=1%3A250')}`);
     expect(screen.getByText('Impôt estimé, à titre indicatif')).toBeDefined();
   });
 

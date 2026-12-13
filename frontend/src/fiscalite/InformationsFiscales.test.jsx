@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErreurApi } from '../auth.js';
 import InformationsFiscales from './InformationsFiscales.jsx';
@@ -23,7 +24,7 @@ const SANS_REVENU = {
   periode: { debut: '2026-12-01', fin: '2027-11-30' },
 };
 
-async function afficher(proprietes = {}) {
+async function afficher(proprietes = {}, adresse = '/fiscalite') {
   const props = {
     lire: vi.fn().mockResolvedValue(null),
     enregistrer: vi.fn().mockImplementation((informations) => Promise.resolve(informations)),
@@ -34,7 +35,11 @@ async function afficher(proprietes = {}) {
     ...proprietes,
   };
   await act(async () => {
-    render(<InformationsFiscales {...props} />);
+    render(
+      <MemoryRouter initialEntries={[adresse]}>
+        <InformationsFiscales {...props} />
+      </MemoryRouter>,
+    );
   });
   return props;
 }
@@ -113,6 +118,23 @@ describe('Mes informations fiscales (US-06, SCPI-255)', () => {
     const carte = screen.getByRole('form', { name: 'Mes informations fiscales' });
     expect(carte.parentElement.className).toBe('fiscalite');
     expect(carte.nextElementSibling).toBe(recap());
+    // Ouvert par le menu : pas de bouton retour
+    expect(within(bandeau()).queryByRole('link')).toBeNull();
+  });
+
+  it('ouvert depuis Simuler : « ← Retour à la simulation » vers la simulation en cours', async () => {
+    const simulation = '/simulation?scpi=1%3A250';
+    await afficher({}, `/fiscalite?retour=${encodeURIComponent(simulation)}`);
+    const lien = within(bandeau()).getByRole('link', { name: /Retour à la simulation/ });
+    expect(lien.getAttribute('href')).toBe(simulation);
+    // Même bouton que « ← Retour au catalogue » de la fiche SCPI (mêmes couleurs)
+    expect(lien.className).toBe('fiche__retour');
+    expect(lien.querySelector('.fiche__retour-fleche').textContent).toBe('←');
+  });
+
+  it('?retour= vers un autre site : ignoré, pas de bouton retour', async () => {
+    await afficher({}, '/fiscalite?retour=https%3A%2F%2Fexemple.org');
+    expect(within(bandeau()).queryByRole('link')).toBeNull();
   });
 
   it('jamais renseignées : formulaire vide, récapitulatif « — », pas d’« Effacer »', async () => {

@@ -17,3 +17,14 @@ export function garderSimulation(simulation) {
 export function oublierSimulation() {
   enCours = null;
 }
+
+// Adresse de l'écran Simuler pour y revenir et reprendre la simulation en cours (bouton
+// « ← Retour à la simulation » de « Mes informations fiscales ») : sans ?simulation= ni
+// ?nouvelle, qui la remplaceraient par une simulation enregistrée ou vide
+export function adresseReprise({ pathname, search }) {
+  const parametres = new URLSearchParams(search);
+  parametres.delete('simulation');
+  parametres.delete('nouvelle');
+  const reste = parametres.toString();
+  return reste ? `${pathname}?${reste}` : pathname;
+}
