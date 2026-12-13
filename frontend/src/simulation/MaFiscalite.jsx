@@ -6,8 +6,13 @@
 //     dans le résultat), et lien pour les modifier.
 // Rien tant que la première estimation n'est pas reçue (on ne sait pas encore si le foyer a
 // renseigné ses informations).
+// Le lien vers « Mes informations fiscales » lui passe l'adresse de cet écran (?retour=,
+// navigation/retour.js) : « ← Retour à la simulation » dans son bandeau (demande BA).
+import { useLocation } from 'react-router';
 import { formaterPart } from '../fiche/donnees.js';
 import { LienInterne } from '../MiseEnPage.jsx';
+import { avecRetour } from '../navigation/retour.js';
+import { adresseReprise } from './memoire.js';
 
 export const MESSAGE_SANS_INFORMATIONS =
   'Complétez vos informations fiscales pour un calcul plus précis. En attendant, un taux ' +
@@ -29,6 +34,7 @@ function IconePourcentage() {
 }
 
 export default function MaFiscalite({ estimation, taux, choisirTaux }) {
+  const location = useLocation();
   if (!estimation) return null;
   const avec = estimation.avecInformations;
   return (
@@ -58,7 +64,7 @@ export default function MaFiscalite({ estimation, taux, choisirTaux }) {
           </div>
         )}
         <LienInterne
-          to="/fiscalite"
+          to={avecRetour('/fiscalite', adresseReprise(location))}
           className={`simulation__bouton${avec ? ' simulation__bouton--secondaire' : ''}`}
         >
           {avec ? 'Modifier mes informations fiscales' : 'Renseigner mes informations fiscales'}

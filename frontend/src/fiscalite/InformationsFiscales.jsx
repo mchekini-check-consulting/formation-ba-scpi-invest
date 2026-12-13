@@ -16,10 +16,12 @@
 // (EstimationFiscale.jsx), calculé à l'ouverture puis après chaque enregistrement ou
 // effacement (choix du BA : il reflète les informations enregistrées, pas la saisie).
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { deconnecter } from '../auth.js';
 import BandeauPage from '../navigation/BandeauPage.jsx';
 import Confirmation from '../navigation/Confirmation.jsx';
 import PageApplication from '../navigation/PageApplication.jsx';
+import { lireRetour } from '../navigation/retour.js';
 import { accord } from '../utils/pluriel.js';
 import EstimationFiscale from './EstimationFiscale.jsx';
 import { estimerPortefeuille } from './estimation.js';
@@ -135,6 +137,11 @@ export default function InformationsFiscales({
   seDeconnecter = quitterParDefaut,
   chargerIdentite,
 }) {
+  // ?retour= : écran ouvert depuis Simuler (cadre « Ma fiscalité ») : « ← Retour à la
+  // simulation » dans le bandeau, comme « ← Retour au catalogue » de la fiche SCPI. Ouvert
+  // par le menu : pas de bouton (navigation/retour.js)
+  const [parametres] = useSearchParams();
+  const [retour] = useState(() => lireRetour(parametres.get('retour')));
   const [chargement, setChargement] = useState(true);
   const [echecChargement, setEchecChargement] = useState(false);
   const [valeurs, setValeurs] = useState(VIDE);
@@ -442,7 +449,7 @@ export default function InformationsFiscales({
       chargerIdentite={chargerIdentite}
       bandeau={
         // Maquette BA : sur-titre et titre seuls ; le résumé est dans « Votre foyer fiscal »
-        <BandeauPage titre={TITRE} surtitre="Infos fiscales" />
+        <BandeauPage retour={retour} titre={TITRE} surtitre="Infos fiscales" />
       }
     >
       {contenu}

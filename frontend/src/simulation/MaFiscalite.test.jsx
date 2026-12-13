@@ -10,10 +10,13 @@ afterEach(cleanup);
 
 const SANS = { avecInformations: false, tauxProposes: [0, 11, 30, 41, 45], tauxParDefaut: 30 };
 
-function afficher(estimation, taux = null) {
+// Lien attendu : « Mes informations fiscales » avec « ← Retour à la simulation »
+const VERS_FISCALITE = `/fiscalite?retour=${encodeURIComponent('/simulation')}`;
+
+function afficher(estimation, taux = null, adresse = '/simulation') {
   const choisirTaux = vi.fn();
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[adresse]}>
       <MaFiscalite estimation={estimation} taux={taux} choisirTaux={choisirTaux} />
     </MemoryRouter>,
   );
@@ -35,7 +38,7 @@ describe('Cadre « Ma fiscalité » de la simulation', () => {
     fireEvent.change(liste, { target: { value: '11' } });
     expect(choisirTaux).toHaveBeenCalledWith(11);
     const lien = screen.getByRole('link', { name: 'Renseigner mes informations fiscales' });
-    expect(lien.getAttribute('href')).toBe('/fiscalite');
+    expect(lien.getAttribute('href')).toBe(VERS_FISCALITE);
     expect(lien.className).toBe('simulation__bouton');
   });
 
@@ -49,7 +52,15 @@ describe('Cadre « Ma fiscalité » de la simulation', () => {
     expect(screen.getByText(MESSAGE_AVEC_INFORMATIONS)).toBeDefined();
     expect(screen.queryByLabelText('Taux d’imposition estimé')).toBeNull();
     const lien = screen.getByRole('link', { name: 'Modifier mes informations fiscales' });
-    expect(lien.getAttribute('href')).toBe('/fiscalite');
+    expect(lien.getAttribute('href')).toBe(VERS_FISCALITE);
     expect(lien.className).toContain('simulation__bouton--secondaire');
+  });
+
+  it('retour : adresse de la simulation, sans rouvrir une simulation enregistrée ou vide', () => {
+    afficher(SANS, null, '/simulation?scpi=3,7&simulation=12&retour=%2Fcomparaison');
+    const lien = screen.getByRole('link', { name: 'Renseigner mes informations fiscales' });
+    const retour = new URLSearchParams(lien.getAttribute('href').split('?')[1]).get('retour');
+    expect(new URLSearchParams(retour.split('?')[1]).get('scpi')).toBe('3,7');
+    expect(retour).not.toContain('simulation=');
   });
 });
