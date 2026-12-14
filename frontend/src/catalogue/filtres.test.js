@@ -262,6 +262,19 @@ describe('filtres du Catalogue (US-10)', () => {
     ).toEqual(['x']);
   });
 
+  it('valeursVisibles : société de gestion avec une faute de frappe, exactes d’abord', () => {
+    const gerants = ['Corum', 'Primonial REIM', 'Iroko', 'Coruna Gestion'];
+    expect(valeursVisibles(gerants, { choisies: [], texte: 'Corun' })).toEqual({
+      visibles: ['Coruna Gestion', 'Corum'],
+      cachees: 0,
+    });
+    expect(valeursVisibles(gerants, { choisies: [], texte: 'reim primonail' }).visibles).toEqual([
+      'Primonial REIM',
+    ]);
+    // Seulement des séparateurs : comme un champ vide
+    expect(valeursVisibles(gerants, { choisies: [], texte: ' - ' }).cachees).toBe(0);
+  });
+
   it('règle affichée sous un filtre selon son mode', () => {
     expect(regle('au-moins-un')).toBe('Plusieurs cases : au moins une (OU)');
     expect(regle('tous', 'secteurs')).toBe('Plusieurs cases : toutes présentes (ET)');

@@ -9,6 +9,7 @@ import {
   lireFiltres,
 } from './filtres.js';
 import { RECHERCHE_MIN } from './normalisation.js';
+import { type Candidat, classer } from './recherche-approchee.js';
 import { type TriCatalogue, lireTri } from './tri.js';
 
 // US-08 : liste des SCPI du Catalogue. Une donnée non renseignée reste null (affichée
@@ -82,18 +83,18 @@ export type DepotCatalogue = {
   ): Promise<ScpiCatalogue[]>;
   valeursFiltres(anneeTaux: number): Promise<ValeursFiltres>;
   dateDernierImport(): Promise<Date | null>;
-  // SCPI dont le nom ou la société de gestion contient le texte recherché (accents et
-  // majuscules ignorés, AN-12) et qui satisfont les filtres (US-12), même carte et même tri
-  // que le Catalogue
-  rechercher(
+  // Recherche (US-12) : nom et société de gestion des SCPI qui satisfont les filtres, pour
+  // les comparer au texte tapé (recherche-approchee.ts)
+  candidatsRecherche(anneeTaux: number, filtres: FiltresCatalogue): Promise<Candidat[]>;
+  // Cartes des SCPI trouvées (limite au plus) : exactes d'abord, puis approchantes, chaque
+  // groupe dans l'ordre du tri choisi ; même carte que le Catalogue
+  cartesRecherche(
     anneeTaux: number,
-    texte: string,
+    exacts: number[],
+    approchants: number[],
     limite: number,
-    filtres: FiltresCatalogue,
     tri: TriCatalogue,
   ): Promise<ScpiCatalogue[]>;
-  // AN-14 : nombre de SCPI trouvées par la recherche, sans la limite d'affichage
-  compterRecherche(anneeTaux: number, texte: string, filtres: FiltresCatalogue): Promise<number>;
 };
 
 // Résultat de la recherche par nom : SCPI trouvées (LIMITE_RECHERCHE au plus), leur
@@ -176,11 +177,18 @@ export function creerCatalogueService(depot: DepotCatalogue, maintenant = () => 
       detaillerAction({ resultats: 0 });
       return { scpis: [], total: 0, anneeTaux };
     }
-    const [scpis, total] = await Promise.all([
-      depot.rechercher(anneeTaux, texte, LIMITE_RECHERCHE, filtres, tri),
-      depot.compterRecherche(anneeTaux, texte, filtres),
-    ]);
-    detaillerAction({ resultats: total });
+    // Tolérance aux erreurs de saisie : exactes, puis approchantes (recherche-approchee.ts)
+    const { exacts, approchants } = classer(
+      texte,
+      await depot.candidatsRecherche(anneeTaux, filtres),
+    );
+    // AN-14 : nombre total de SCPI trouvées, au-delà des LIMITE_RECHERCHE affichées
+    const total = exacts.length + approchants.length;
+    const scpis =
+      total === 0
+        ? []
+        : await depot.cartesRecherche(anneeTaux, exacts, approchants, LIMITE_RECHERCHE, tri);
+    detaillerAction({ resultats: total, approchantes: approchants.length });
     return { scpis, total, anneeTaux };
   }
 

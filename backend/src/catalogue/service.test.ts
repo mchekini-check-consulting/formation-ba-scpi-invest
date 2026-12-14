@@ -32,14 +32,21 @@ const VALEURS = {
 
 const MAJ = new Date('2026-11-05T02:00:00Z');
 
+// Nom et société de gestion des SCPI qui satisfont les filtres (recherche)
+const CANDIDATS = [
+  { id: 1, nom: 'Pierre Plus', gerant: 'Gestion & Co' },
+  { id: 2, nom: 'Rivoli Avenir', gerant: null },
+  { id: 3, nom: 'Upéka', gerant: 'Corum' },
+];
+
 function preparer(total = 30, scpis = [SCPI], misAJourLe: Date | null = MAJ) {
   const depot = {
     compter: vi.fn().mockResolvedValue(total),
     lister: vi.fn().mockResolvedValue(scpis),
     dateDernierImport: vi.fn().mockResolvedValue(misAJourLe),
     valeursFiltres: vi.fn().mockResolvedValue(VALEURS),
-    rechercher: vi.fn().mockResolvedValue([SCPI]),
-    compterRecherche: vi.fn().mockResolvedValue(1),
+    candidatsRecherche: vi.fn().mockResolvedValue(CANDIDATS),
+    cartesRecherche: vi.fn().mockResolvedValue([SCPI]),
   };
   const service = creerCatalogueService(depot, () => new Date('2026-11-06T10:00:00Z'));
   return { service, depot };
@@ -186,36 +193,61 @@ describe('CatalogueService (US-08)', () => {
         total: 1,
         anneeTaux: 2025,
       });
-      expect(depot.rechercher).toHaveBeenCalledWith(
-        2025,
-        'pierre',
-        20,
-        AUCUN_FILTRE,
-        TRI_PAR_DEFAUT,
-      );
+      expect(depot.candidatsRecherche).toHaveBeenCalledWith(2025, AUCUN_FILTRE);
+      expect(depot.cartesRecherche).toHaveBeenCalledWith(2025, [1], [], 20, TRI_PAR_DEFAUT);
     });
 
     it('AN-14 : nombre total de SCPI trouvées, au-delà des 20 affichées', async () => {
       const { service, depot } = preparer();
-      depot.compterRecherche.mockResolvedValue(27);
+      const nombreuses = Array.from({ length: 27 }, (_, i) => ({
+        id: i + 1,
+        nom: `SCPI ${i + 1}`,
+        gerant: null,
+      }));
+      depot.candidatsRecherche.mockResolvedValue(nombreuses);
       const resultat = await service.rechercher('scpi', { pays: 'France' });
       expect(resultat).toMatchObject({ scpis: [SCPI], total: 27 });
-      expect(depot.compterRecherche).toHaveBeenCalledWith(2025, 'scpi', {
+      expect(depot.candidatsRecherche).toHaveBeenCalledWith(2025, {
         ...AUCUN_FILTRE,
         pays: ['France'],
       });
+      expect(depot.cartesRecherche.mock.lastCall?.[1]).toHaveLength(27);
     });
 
     it('US-12 : filtres et tri de l’URL transmis avec le texte', async () => {
       const { service, depot } = preparer();
       await service.rechercher('pierre', { tri: 'nom-desc', pays: 'France', tauxMin: '4' });
-      expect(depot.rechercher).toHaveBeenCalledWith(
-        2025,
-        'pierre',
-        20,
-        { ...AUCUN_FILTRE, pays: ['France'], taux: { min: 4, max: null } },
-        { critere: 'nom', sens: 'desc' },
-      );
+      expect(depot.candidatsRecherche).toHaveBeenCalledWith(2025, {
+        ...AUCUN_FILTRE,
+        pays: ['France'],
+        taux: { min: 4, max: null },
+      });
+      expect(depot.cartesRecherche).toHaveBeenCalledWith(2025, [1], [], 20, {
+        critere: 'nom',
+        sens: 'desc',
+      });
+    });
+
+    it('fautes de frappe : SCPI approchantes après les exactes', async () => {
+      const { service, depot } = preparer();
+      // « Piere » : une lettre en moins dans « Pierre » ; « Corun » : société de gestion
+      await service.rechercher('Piere');
+      expect(depot.cartesRecherche).toHaveBeenLastCalledWith(2025, [], [1], 20, TRI_PAR_DEFAUT);
+      await service.rechercher('Corun');
+      expect(depot.cartesRecherche).toHaveBeenLastCalledWith(2025, [], [3], 20, TRI_PAR_DEFAUT);
+      // « avenir rivoli » : mots dans le désordre -> exacte
+      await service.rechercher('avenir rivoli');
+      expect(depot.cartesRecherche).toHaveBeenLastCalledWith(2025, [2], [], 20, TRI_PAR_DEFAUT);
+    });
+
+    it('aucune SCPI trouvée : pas de cartes demandées', async () => {
+      const { service, depot } = preparer();
+      expect(await service.rechercher('introuvable')).toEqual({
+        scpis: [],
+        total: 0,
+        anneeTaux: 2025,
+      });
+      expect(depot.cartesRecherche).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -225,23 +257,23 @@ describe('CatalogueService (US-08)', () => {
       const { service, depot } = preparer();
       const err = await erreurDe(service.rechercher('pierre', requete));
       expect(err).toMatchObject({ status: 400, message });
-      expect(depot.rechercher).not.toHaveBeenCalled();
+      expect(depot.candidatsRecherche).not.toHaveBeenCalled();
     });
 
     it('texte vide ou fait d’espaces : aucune SCPI, la base n’est pas lue', async () => {
       const { service, depot } = preparer();
       expect(await service.rechercher('')).toEqual({ scpis: [], total: 0, anneeTaux: 2025 });
       expect(await service.rechercher('   ')).toEqual({ scpis: [], total: 0, anneeTaux: 2025 });
-      expect(depot.rechercher).not.toHaveBeenCalled();
+      expect(depot.candidatsRecherche).not.toHaveBeenCalled();
     });
 
     it('AN-12 : moins de 2 caractères (espaces retirés) : aucune SCPI, la base n’est pas lue', async () => {
       const { service, depot } = preparer();
       expect(await service.rechercher('m')).toEqual({ scpis: [], total: 0, anneeTaux: 2025 });
       expect(await service.rechercher(' m  ')).toEqual({ scpis: [], total: 0, anneeTaux: 2025 });
-      expect(depot.rechercher).not.toHaveBeenCalled();
+      expect(depot.candidatsRecherche).not.toHaveBeenCalled();
       expect(await service.rechercher('up')).toEqual({ scpis: [SCPI], total: 1, anneeTaux: 2025 });
-      expect(depot.rechercher).toHaveBeenCalledTimes(1);
+      expect(depot.candidatsRecherche).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -252,7 +284,7 @@ describe('CatalogueService (US-08)', () => {
       const err = await erreurDe(service.rechercher(q));
       expect(err.status).toBe(400);
       expect(err.message).toBe('Recherche invalide');
-      expect(depot.rechercher).not.toHaveBeenCalled();
+      expect(depot.candidatsRecherche).not.toHaveBeenCalled();
     });
   });
 });
@@ -286,6 +318,7 @@ describe('paramètres sur la ligne de log de la requête', () => {
       pays: 'France',
       tri: 'taux-desc',
       resultats: 1,
+      approchantes: 0,
     });
   });
 

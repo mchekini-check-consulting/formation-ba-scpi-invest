@@ -1,20 +1,21 @@
 // Liste déroulante avec champ de recherche, au modèle « combobox » des lecteurs d'écran :
-// on tape pour filtrer (accents et majuscules ignorés, les libellés qui commencent par le
-// texte en premier), flèches haut et bas pour parcourir, Entrée pour choisir, Échap pour
+// on tape pour filtrer (accents, majuscules, espaces et tirets ignorés, fautes de frappe
+// tolérées ; les libellés qui commencent par le texte en premier, les approchants à la fin), flèches haut et bas pour parcourir, Entrée pour choisir, Échap pour
 // fermer. Option désactivée : affichée, jamais choisie.
 // Même comportement que ChoixPays (kyc/), qui garde ses drapeaux : à réunir plus tard.
 import { useEffect, useId, useRef, useState } from 'react';
 import './liste-recherche.css';
+import { rechercher } from './rechercheApprochee.js';
 
 const normaliser = (texte) => texte.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
+// Options qui correspondent au texte tapé, fautes de frappe tolérées (rechercheApprochee.js) :
+// exactes d'abord (celles qui commencent par le texte en tête), puis approchantes
 function filtrer(options, texte) {
   const cherche = normaliser(texte);
   if (!cherche) return options;
   const debut = (o) => (normaliser(o.libelle).startsWith(cherche) ? 0 : 1);
-  return options
-    .filter((o) => normaliser(o.libelle).includes(cherche))
-    .sort((a, b) => debut(a) - debut(b));
+  return rechercher(options, texte, (o) => o.libelle).sort((a, b) => debut(a) - debut(b));
 }
 
 // options : [{ cle, libelle, desactivee }] ; valeur : clé choisie (null : aucune)

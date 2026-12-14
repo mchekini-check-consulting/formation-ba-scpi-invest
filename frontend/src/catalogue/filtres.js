@@ -3,6 +3,7 @@
 // actifs. Gardés le temps de la session du navigateur (sessionStorage), effacés à la
 // déconnexion : « les filtres restent actifs tant que l'utilisateur ne quitte pas
 // l'application ».
+import { mots, rechercher } from '../utils/rechercheApprochee.js';
 
 const CLE = 'scpi-invest.catalogue.filtres';
 
@@ -164,21 +165,16 @@ export function parametresFiltres(filtres) {
 
 export const NOMBRE_VISIBLE = 7;
 
-function sansAccent(texte) {
-  return texte
-    .normalize('NFD')
-    .replaceAll(/\p{Diacritic}/gu, '')
-    .toLocaleLowerCase('fr');
-}
-
 // Cases affichées d'une longue liste (société de gestion), sans appel au backend :
-// - texte saisi : les valeurs dont le libellé le contient (majuscules et accents ignorés)
+// - texte saisi : les valeurs dont le libellé correspond (accents, majuscules, espaces et
+//   tirets ignorés, fautes de frappe tolérées : utils/rechercheApprochee.js), les exactes
+//   d'abord puis les approchantes
 // - sinon, liste repliée : les NOMBRE_VISIBLE premières, plus celles déjà cochées
 // cachees : nombre de valeurs non affichées (lien « Voir les … »)
 export function valeursVisibles(valeurs, { choisies, texte = '', tout, libelle = (v) => v }) {
-  const cherche = sansAccent(texte.trim());
+  const cherche = mots(texte).length > 0;
   let visibles;
-  if (cherche) visibles = valeurs.filter((v) => sansAccent(libelle(v)).includes(cherche));
+  if (cherche) visibles = rechercher(valeurs, texte, libelle);
   else if (tout) visibles = valeurs;
   else visibles = valeurs.filter((v, i) => i < NOMBRE_VISIBLE || choisies.includes(v));
   return { visibles, cachees: cherche ? 0 : valeurs.length - visibles.length };
