@@ -45,6 +45,20 @@ describe('liste déroulante avec recherche', () => {
     expect(screen.getByText('Aucun résultat')).toBeDefined();
   });
 
+  it('fautes de frappe, mots dans le désordre, espaces : approchantes après les exactes', () => {
+    render(<Exemple />);
+    // « Corun » : une lettre changée ; « Comète » contient « co » mais pas « corun »
+    fireEvent.change(champ(), { target: { value: 'Corun' } });
+    expect(options()).toEqual(['Corum Origin']);
+    fireEvent.change(champ(), { target: { value: 'zen iroko' } });
+    expect(options()).toEqual(['Iroko Zen']);
+    fireEvent.change(champ(), { target: { value: 'IrokoZne' } });
+    expect(options()).toEqual(['Iroko Zen']);
+    // « com » : exacte (Comète), puis approchante à une faute (Corum Origin)
+    fireEvent.change(champ(), { target: { value: 'com' } });
+    expect(options()).toEqual(['Comète', 'Corum Origin']);
+  });
+
   it('clic : ouvre sur l’option choisie, puis ferme ; un clic sur une option la choisit', () => {
     const changer = vi.fn();
     render(<Exemple initial={2} changer={changer} />);

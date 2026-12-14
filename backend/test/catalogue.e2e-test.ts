@@ -466,9 +466,45 @@ describe('Catalogue (e2e)', () => {
     expect(await noms('UPÉKA')).toEqual(['Upéka']);
     expect(await noms('arkea')).toEqual(['Transitions Europe']);
     expect(await noms('ARKÉA reim')).toEqual(['Transitions Europe']);
-    expect(await noms('coeur')).toEqual(['Cœur de Ville']);
+    // Exacte d'abord, puis approchantes à 2 fautes (choix BA : 2 fautes dès 5 lettres) :
+    // gérant « Corum », et « eur » au début de « Europe »
+    expect(await noms('coeur')).toEqual(['Cœur de Ville', 'Upéka', 'Transitions Europe']);
     expect(await noms('sofidy')).toEqual(['Cœur de Ville']);
     expect(await noms('introuvable')).toEqual([]);
+  });
+
+  it('tolérance aux erreurs de saisie : fautes, mots dans le désordre, espaces et tirets', async () => {
+    const db = createDb(pool);
+    await pool.query('delete from scpi_catalog');
+    await importScpis(
+      db,
+      lignes(
+        scpi('Corum Origin', '6', { Gerant: 'Corum' }),
+        scpi('Iroko Zen', '7', { Gerant: 'Iroko' }),
+        scpi('Pierre-Papier', '5', { Gerant: 'Atlas' }),
+        scpi('Coruna', '8', { Gerant: 'Atlas' }),
+        scpi('Corum XL', '4', { Gerant: 'Corum' }),
+      ),
+    );
+    const recherche = (q: string) => service.rechercher(q);
+    const noms = async (q: string) => (await recherche(q)).scpis.map((s) => s.nom);
+
+    // Fautes de frappe : 1 faute (3-4 lettres), 2 fautes (5 lettres et plus)
+    expect(await noms('Iroko Zne')).toEqual(['Iroko Zen']);
+    expect(await noms('Coprum Origin')).toEqual(['Corum Origin']);
+    // Exactes d'abord (taux décroissant), puis approchantes (taux décroissant)
+    expect(await noms('Corun')).toEqual(['Coruna', 'Corum Origin', 'Corum XL']);
+    expect((await recherche('Corun')).total).toBe(3);
+    // Mots dans le désordre, espaces, tirets et apostrophes ignorés
+    expect(await noms('zen iroko')).toEqual(['Iroko Zen']);
+    expect(await noms('IrokoZen')).toEqual(['Iroko Zen']);
+    expect(await noms('pierre papier')).toEqual(['Pierre-Papier']);
+    // Mot court : aucune faute tolérée
+    expect(await noms('xm')).toEqual([]);
+    // Combinée aux filtres
+    expect(
+      (await service.rechercher('Corun', { gerant: 'Corum' })).scpis.map((s) => s.nom),
+    ).toEqual(['Corum Origin', 'Corum XL']);
   });
 
   it('recherche : 20 SCPI au plus ; à taux égal, triées par nom', async () => {

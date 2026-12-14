@@ -8,12 +8,8 @@ import {
   SEUIL_PRINCIPAL,
   TRANCHES_CAPITALISATION,
 } from '../catalogue/filtres.js';
-import {
-  LETTRES_ACCENTUEES,
-  LETTRES_SANS_ACCENT,
-  LIGATURES,
-  normaliser,
-} from '../catalogue/normalisation.js';
+import { LETTRES_ACCENTUEES, LETTRES_SANS_ACCENT, LIGATURES } from '../catalogue/normalisation.js';
+import type { Candidat } from '../catalogue/recherche-approchee.js';
 import type { DepotCatalogue, ScpiCatalogue, ValeursFiltres } from '../catalogue/service.js';
 import { type CritereTri, TRI_PAR_DEFAUT, type TriCatalogue } from '../catalogue/tri.js';
 import {
@@ -540,13 +536,15 @@ const CRITERES_TEXTE: ReadonlySet<CritereTri> = new Set(['pays', 'secteur', 'ger
 
 // Cartes du Catalogue qui satisfont les conditions (filtres ou recherche par nom), triées
 // selon `tri` (US-11 ; par défaut taux N-1 décroissant) : valeur manquante en fin de
-// liste, égalité -> ordre alphabétique du nom
+// liste, égalité -> ordre alphabétique du nom. avant : critère de tri placé avant le tri
+// choisi (recherche : exactes avant approchantes)
 function cartesCatalogue(
   anneeTaux: number,
   conditions: SQL,
   limite: number,
   decalage: number,
   tri: TriCatalogue = TRI_PAR_DEFAUT,
+  avant: SQL = sql``,
 ) {
   const brute = sql.raw(COLONNES_TRI[tri.critere]);
   const colonne = CRITERES_TEXTE.has(tri.critere) ? sansAccents(brute) : brute;
@@ -568,7 +566,7 @@ function cartesCatalogue(
       left join scpi_taux_distribution t on t.scpi_id = c.id and t.annee = ${anneeTaux}
       where ${conditions}
     ) x
-    order by ${colonne} ${sens} nulls last, ${sansAccents(sql`x.nom`)}, x.nom, x.id
+    order by ${avant}${colonne} ${sens} nulls last, ${sansAccents(sql`x.nom`)}, x.nom, x.id
     limit ${limite} offset ${decalage}`;
 }
 
@@ -581,17 +579,6 @@ function sansAccents(colonne: SQL): SQL {
     expression = sql`replace(${expression}, ${ligature}, ${lettres})`;
   }
   return sql`lower(${expression})`;
-}
-
-// US-12 : nom ou gérant qui contient le texte (accents et majuscules ignorés, % et _
-// cherchés tels quels) ET filtres actifs ; commun à la liste et au nombre de résultats
-function conditionsRecherche(texte: string, filtres: FiltresCatalogue): SQL {
-  const echappe = normaliser(texte).replace(/[\\%_]/g, String.raw`\$&`);
-  const motif = `%${echappe}%`;
-  const nom = sansAccents(sql`c.nom`);
-  const gerant = sansAccents(sql`coalesce(c.gerant, '')`);
-  return sql`(${nom} like ${motif} or ${gerant} like ${motif})
-    and ${conditionsFiltres(filtres)}`;
 }
 
 export function depotCatalogue(db: Db): DepotCatalogue {
@@ -677,25 +664,40 @@ export function depotCatalogue(db: Db): DepotCatalogue {
       return ligne?.fin ?? null;
     },
 
-    // Recherche d'une SCPI par son nom ou sa société de gestion (AN-12), accents et
-    // majuscules ignorés des deux côtés (catalogue/normalisation.ts)
-    // % et _ tapés par l'utilisateur sont cherchés tels quels (pas comme jokers de like)
-    // US-12 : nom ou gérant qui contient le texte ET filtres actifs, dans l'ordre du tri choisi
-    async rechercher(anneeTaux, texte, limite, filtres, tri): Promise<ScpiCatalogue[]> {
-      const resultat = await db.execute<ScpiCatalogue>(
-        cartesCatalogue(anneeTaux, conditionsRecherche(texte, filtres), limite, 0, tri),
-      );
+    // Recherche (US-12) : nom et société de gestion des SCPI qui satisfont les filtres ; la
+    // correspondance avec le texte tapé est calculée par le service (recherche-approchee.ts)
+    async candidatsRecherche(anneeTaux, filtres): Promise<Candidat[]> {
+      const resultat = await db.execute<Candidat>(sql`
+        select c.id, c.nom, nullif(trim(c.gerant), '') as gerant
+        from scpi_catalog c
+        left join scpi_taux_distribution t on t.scpi_id = c.id and t.annee = ${anneeTaux}
+        where ${conditionsFiltres(filtres)}
+        order by c.id`);
       return resultat.rows;
     },
 
-    // AN-14 : nombre total de SCPI trouvées (sans la limite d'affichage), mêmes conditions
-    async compterRecherche(anneeTaux, texte, filtres): Promise<number> {
-      const resultat = await db.execute<{ total: number }>(sql`
-        select count(*)::int as total
-        from scpi_catalog c
-        left join scpi_taux_distribution t on t.scpi_id = c.id and t.annee = ${anneeTaux}
-        where ${conditionsRecherche(texte, filtres)}`);
-      return resultat.rows[0].total;
+    // Cartes des SCPI trouvées : les exactes d'abord, puis les approchantes, chaque groupe
+    // dans l'ordre du tri choisi (même carte et même tri que le Catalogue)
+    async cartesRecherche(anneeTaux, exacts, approchants, limite, tri): Promise<ScpiCatalogue[]> {
+      if (exacts.length + approchants.length === 0) return [];
+      const liste = (ids: number[]) =>
+        sql.join(
+          ids.map((id) => sql`${id}`),
+          sql`, `,
+        );
+      const toutes = [...exacts, ...approchants];
+      const exacte = exacts.length > 0 ? sql`x.id in (${liste(exacts)})` : sql`false`;
+      const resultat = await db.execute<ScpiCatalogue>(
+        cartesCatalogue(
+          anneeTaux,
+          sql`c.id in (${liste(toutes)})`,
+          limite,
+          0,
+          tri,
+          sql`case when ${exacte} then 0 else 1 end, `,
+        ),
+      );
+      return resultat.rows;
     },
   };
 }
