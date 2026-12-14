@@ -72,9 +72,22 @@ export function changerType(ligne, type, scpi) {
 
 // Durée du démembrement choisie. Usufruit (décision BA) : plus aucun revenu après le
 // démembrement, la durée de placement (champ caché) est donc celle du démembrement.
+// Nue-propriété (correction BA) : durée de placement au moins égale au démembrement,
+// remontée automatiquement si elle est plus courte.
 export function changerDemembrement(ligne, dureeDemembrement) {
-  const duree = ligne.type === USUFRUIT ? dureeDemembrement : ligne.duree;
+  let duree = ligne.duree;
+  if (ligne.type === USUFRUIT) duree = dureeDemembrement;
+  if (ligne.type === NUE_PROPRIETE) duree = Math.max(ligne.duree, dureeDemembrement);
   return { ...ligne, dureeDemembrement, duree };
+}
+
+// Durées de placement proposées pour une ligne : de 1 à 30 ans ; en nue-propriété,
+// seulement celles égales ou supérieures à la durée du démembrement.
+export function dureesPlacement(ligne) {
+  const min =
+    ligne.type === NUE_PROPRIETE ? Math.max(DUREE_MIN, ligne.dureeDemembrement) : DUREE_MIN;
+  const max = Math.max(DUREE_MAX, min);
+  return Array.from({ length: max - min + 1 }, (_, i) => min + i);
 }
 
 // Nombre de mois, sur la durée de placement, où la ligne produit un revenu (règles 5 et 6) :

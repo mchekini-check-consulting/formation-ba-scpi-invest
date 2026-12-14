@@ -19,8 +19,6 @@ import ListeAvecRecherche from '../utils/ListeAvecRecherche.jsx';
 import { pluriel } from '../utils/pluriel.js';
 import { estimerFiscalite, lireSimulables } from './api.js';
 import {
-  DUREE_MAX,
-  DUREE_MIN,
   NUE_PROPRIETE,
   PARTS_MAX,
   PLEINE_PROPRIETE,
@@ -31,6 +29,7 @@ import {
   calculerSimulation,
   changerDemembrement,
   changerType,
+  dureesPlacement,
   horizon,
   lignesAEstimer,
   lignesExclues,
@@ -61,7 +60,6 @@ export { MENTION } from './Resultat.jsx';
 // Délai avant de demander l'impôt au backend après une modification (saisie en cours)
 const ATTENTE_ESTIMATION = 300;
 
-const DUREES = Array.from({ length: DUREE_MAX - DUREE_MIN + 1 }, (_, i) => DUREE_MIN + i);
 const ans = (n) => pluriel(n, 'an');
 
 const parts = (n) => pluriel(n, 'part');
@@ -343,7 +341,7 @@ function LigneSimulation({ numero, ligne, scpi, scpis, resultat, changer, retire
                 value={ligne.duree}
                 onChange={(e) => changer({ ...ligne, duree: Number(e.target.value) })}
               >
-                {DUREES.map((n) => (
+                {dureesPlacement(ligne).map((n) => (
                   <option key={n} value={n}>
                     {ans(n)}
                   </option>
