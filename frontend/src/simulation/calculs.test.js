@@ -10,6 +10,7 @@ import {
   calculerSimulation,
   changerDemembrement,
   changerType,
+  dureesPlacement,
   horizon,
   lignesAEstimer,
   lignesExclues,
@@ -181,6 +182,20 @@ describe('Simulation (US-08) : calculs', () => {
     expect(changerDemembrement(usufruit, 10)).toMatchObject({ dureeDemembrement: 10, duree: 10 });
     const nue = changerType({ ...ligne(1), duree: 12 }, NUE_PROPRIETE, DEMEMBREE);
     expect(changerDemembrement(nue, 10)).toMatchObject({ dureeDemembrement: 10, duree: 12 });
+  });
+
+  it('nue-propriété : durée de placement remontée au démembrement si elle est plus courte', () => {
+    const nue = changerType({ ...ligne(1), duree: 3 }, NUE_PROPRIETE, DEMEMBREE);
+    expect(nue).toMatchObject({ dureeDemembrement: 5, duree: 5 });
+    expect(changerDemembrement(nue, 10)).toMatchObject({ dureeDemembrement: 10, duree: 10 });
+    expect(changerDemembrement({ ...nue, duree: 10 }, 5)).toMatchObject({ duree: 10 });
+  });
+
+  it('durées de placement proposées : 1 à 30 ans, à partir du démembrement en nue-propriété', () => {
+    expect(dureesPlacement(ligne(1))).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+    const nue = { ...ligne(1), type: NUE_PROPRIETE, dureeDemembrement: 7 };
+    expect(dureesPlacement(nue)).toEqual(Array.from({ length: 24 }, (_, i) => i + 7));
+    expect(dureesPlacement({ ...nue, dureeDemembrement: 30 })).toEqual([30]);
   });
 });
 
